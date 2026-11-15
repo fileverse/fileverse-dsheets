@@ -123,6 +123,70 @@ describe('sheet store: rows and columns', () => {
     expect(a.doc.getArray(`${ROOT}/t/T/rows`).length).toBe(5);
   });
 
+  /** Sends `to` only what `from` has that `to` lacks. */
+  const push = (from: Y.Doc, to: Y.Doc) =>
+    Y.applyUpdate(
+      to,
+      Y.encodeStateAsUpdate(from, Y.encodeStateVector(to)),
+      'remote',
+    );
+
+  it('keeps a row three devices move at once while each sees only some of the others', async () => {
+    const [a, b, c] = makePeers(3, 8, 1);
+    b.store.apply([
+      { op: 'move', tab: 'T', axis: 'rows', ids: ['r3'], after: 'r0' },
+    ]);
+    push(b.doc, c.doc);
+    a.store.apply([
+      { op: 'move', tab: 'T', axis: 'rows', ids: ['r3'], after: 'r5' },
+    ]);
+    b.store.apply([
+      { op: 'move', tab: 'T', axis: 'rows', ids: ['r3'], after: 'r7' },
+    ]);
+    push(a.doc, c.doc);
+    push(a.doc, b.doc);
+    for (let round = 0; round < 3; round += 1)
+      for (const x of [a, b, c])
+        for (const y of [a, b, c]) if (x !== y) push(x.doc, y.doc);
+    const rows = (await view(a.store)).rows;
+    expect(rows.filter((id) => id === 'r3')).toEqual(['r3']);
+    expect((await view(b.store)).rows).toEqual(rows);
+    expect((await view(c.store)).rows).toEqual(rows);
+  });
+
+  it('loses no row when three devices move rows at once with partial syncs, over 300 random runs', async () => {
+    const random = (seed: number) => () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const lostIn: number[] = [];
+    for (let seed = 0; seed < 300; seed += 1) {
+      const rnd = random(seed + 1);
+      const peers = makePeers(3, 6, 1);
+      const pick = <T>(xs: T[]) => xs[Math.floor(rnd() * xs.length)];
+      for (let step = 0; step < 12; step += 1) {
+        const p = pick(peers);
+        const rows = (await view(p.store)).rows;
+        const id = pick(rows);
+        const after =
+          rnd() < 0.2 ? null : pick(rows.filter((row) => row !== id));
+        p.store.apply([
+          { op: 'move', tab: 'T', axis: 'rows', ids: [id], after },
+        ]);
+        if (rnd() < 0.4) {
+          const x = pick(peers);
+          const y = pick(peers);
+          if (x !== y) push(x.doc, y.doc);
+        }
+      }
+      for (let round = 0; round < 3; round += 1)
+        for (const x of peers)
+          for (const y of peers) if (x !== y) push(x.doc, y.doc);
+      if ((await view(peers[0].store)).rows.length !== 6) lostIn.push(seed);
+    }
+    expect(lostIn).toEqual([]);
+  });
+
   it('a read-only store shows a repeated row once but never writes the clean-up', async () => {
     const [a, b] = makePeers(2);
     const viewer = new Y.Doc();

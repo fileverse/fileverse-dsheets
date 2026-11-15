@@ -211,4 +211,42 @@ describe('sheet store: undo', () => {
     expect(shown.grid['0,0']).toEqual({ v: 'earlier' });
     expect((await view(a.store)).rows).toEqual(shown.rows);
   });
+
+  it("a collaborator's undo of an insert removes the row on every device, also after moving it", async () => {
+    for (const moved of [false, true]) {
+      const [a, b] = makePeers(2, 4, 1);
+      b.store.apply([
+        { op: 'insert', tab: 'T', axis: 'rows', after: 'r1', ids: ['nX'] },
+      ]);
+      sync(a.doc, b.doc);
+      if (moved) {
+        b.store.apply([
+          { op: 'move', tab: 'T', axis: 'rows', ids: ['nX'], after: 'r3' },
+        ]);
+        sync(a.doc, b.doc);
+        b.store.undo();
+        sync(a.doc, b.doc);
+      }
+      b.store.undo();
+      sync(a.doc, b.doc);
+      expect((await view(a.store)).rows).toEqual(['r0', 'r1', 'r2', 'r3']);
+      expect((await view(b.store)).rows).toEqual(['r0', 'r1', 'r2', 'r3']);
+    }
+  });
+
+  it('after two people move the same row at once, undoing one move keeps exactly one copy', async () => {
+    const [a, b] = makePeers(2, 6, 1);
+    a.store.apply([
+      { op: 'move', tab: 'T', axis: 'rows', ids: ['r3'], after: 'r0' },
+    ]);
+    b.store.apply([
+      { op: 'move', tab: 'T', axis: 'rows', ids: ['r3'], after: 'r5' },
+    ]);
+    sync(a.doc, b.doc);
+    b.store.undo();
+    for (let round = 0; round < 3; round += 1) sync(a.doc, b.doc);
+    const rows = (await view(a.store)).rows;
+    expect(rows.filter((id) => id === 'r3')).toEqual(['r3']);
+    expect((await view(b.store)).rows).toEqual(rows);
+  });
 });

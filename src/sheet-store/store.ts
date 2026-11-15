@@ -112,6 +112,8 @@ type TabState = {
   emittedRows: string[];
   emittedCols: string[];
   format: FormatIndex | null;
+  /** IDs seen with two live copies at once, which only concurrent edits make. */
+  repeated: Record<Axis, Set<string>>;
 };
 
 type WorkbookTypes = Record<WorkbookMapName, Y.Map<unknown>> & {
@@ -935,10 +937,51 @@ class Store implements SheetStore {
   }
 
   private refreshOrder(state: TabState, axis: Axis) {
+    const raw = axis === 'rows' ? state.rows : state.cols;
     if (axis === 'rows')
       state.rowOrder = visibleOrder(state.rows, state.maps.deletedRows);
     else state.colOrder = visibleOrder(state.cols, state.maps.deletedCols);
+    const visible = this.order(state, axis);
+    if (raw.length > visible.ids.length) {
+      const seen = new Set<string>();
+      raw.forEach((id) => {
+        if (seen.has(id)) state.repeated[axis].add(id);
+        seen.add(id);
+      });
+    }
     this.ordersToEmit.add(state);
+  }
+
+  /**
+   * Puts back IDs that a remote change left with no copy and no deleted mark,
+   * after the nearest ID before them that is still there. Concurrent
+   * clean-ups on devices with different partial views can each delete the
+   * copy the other keeps; only IDs seen repeated are restored, so undoing an
+   * insert still removes the row.
+   */
+  private restoreLost(
+    lost: Array<{
+      state: TabState;
+      axis: Axis;
+      prev: VisibleOrder;
+      ids: string[];
+    }>,
+  ) {
+    for (const { state, axis, prev, ids } of lost) {
+      const raw = axis === 'rows' ? state.rows : state.cols;
+      const present = new Set(raw.toArray());
+      for (const id of ids) {
+        let at = 0;
+        for (let j = (prev.index.get(id) ?? 0) - 1; j >= 0; j -= 1) {
+          if (present.has(prev.ids[j])) {
+            at = firstRawPosition(raw, prev.ids[j]) + 1;
+            break;
+          }
+        }
+        raw.insert(at, [id]);
+        present.add(id);
+      }
+    }
   }
 
   private formatIndex(state: TabState): FormatIndex {
@@ -989,6 +1032,7 @@ class Store implements SheetStore {
       emittedRows: rowOrder.ids,
       emittedCols: colOrder.ids,
       format: null,
+      repeated: { rows: new Set(), cols: new Set() },
     };
     this.tabs.set(tab, state);
     maps.cells.forEach((content, key) =>
@@ -1151,9 +1195,36 @@ class Store implements SheetStore {
       batch.maps.push(change);
     }
 
+    const before = new Map(
+      [...orderTouched].map((state) => [
+        state,
+        { rows: state.rowOrder, cols: state.colOrder },
+      ]),
+    );
     for (const state of orderTouched) {
       this.refreshOrder(state, 'rows');
       this.refreshOrder(state, 'cols');
+    }
+    const lost: Array<{
+      state: TabState;
+      axis: Axis;
+      prev: VisibleOrder;
+      ids: string[];
+    }> = [];
+    if (origin === 'remote' && !this.options.readOnly) {
+      for (const [state, prev] of before) {
+        for (const axis of ['rows', 'cols'] as const) {
+          const now = this.order(state, axis);
+          const deleted = this.deletedMarks(state, axis);
+          const ids = prev[axis].ids.filter(
+            (id) =>
+              !now.index.has(id) &&
+              !deleted.has(id) &&
+              state.repeated[axis].has(id),
+          );
+          if (ids.length > 0) lost.push({ state, axis, prev: prev[axis], ids });
+        }
+      }
     }
     const toEmit = [...this.ordersToEmit];
     this.ordersToEmit.clear();
@@ -1186,12 +1257,15 @@ class Store implements SheetStore {
       !this.options.readOnly &&
       (origin === 'remote' || origin === 'undo' || origin === 'redo')
     ) {
-      if (this.needsCleanup(orderTouched, tabOrderChanged, mergeTabs)) {
+      if (
+        lost.length > 0 ||
+        this.needsCleanup(orderTouched, tabOrderChanged, mergeTabs)
+      ) {
         const states = new Set([...orderTouched, ...mergeTabs]);
-        this.doc.transact(
-          () => this.cleanOrders(states),
-          STORE_ORIGINS.cleanup,
-        );
+        this.doc.transact(() => {
+          this.restoreLost(lost);
+          this.cleanOrders(states);
+        }, STORE_ORIGINS.cleanup);
       }
     }
   };
@@ -1245,7 +1319,7 @@ class Store implements SheetStore {
    * and of two overlapping merges the one with the higher ID. Clients that
    * have seen the same updates pick the same items. Clients with different
    * partial views can each keep a copy the other deletes, so a row moved on
-   * three devices at once can lose every copy.
+   * three devices at once can lose every copy; `restoreLost` puts it back.
    */
   private cleanOrders(states: Iterable<TabState>) {
     const hiddenTabs = hiddenRawPositions(
