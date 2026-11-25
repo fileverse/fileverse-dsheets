@@ -1,3 +1,4 @@
+import { BroadcastSync } from './broadcast-sync';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { DSheetEditor, CommentAction, remapCommentAnchors } from '../../src/index';
@@ -86,6 +87,20 @@ function App() {
     },
     [],
   );
+
+  // --- Store mode (?store=1): new sheets are v2 and tabs sync over BroadcastChannel ---
+  const [storeMode] = useState(
+    () => new URLSearchParams(window.location.search).get('store') === '1',
+  );
+  const [createdHere] = useState(() => !getSheetIdFromURL());
+  // Each tab keeps its own local copy in store mode, so tabs only share edits over the channel.
+  const [tabStoreId] = useState(() => {
+    if (!storeMode) return undefined;
+    const saved = sessionStorage.getItem('dsheet-demo-tab');
+    const id = saved ?? crypto.randomUUID().slice(0, 8);
+    sessionStorage.setItem('dsheet-demo-tab', id);
+    return `tab-${id}`;
+  });
 
   // --- Sheet identity ---
   const [dsheetId] = useState<string>(() => {
@@ -347,6 +362,9 @@ function App() {
   const renderNavbar = useCallback((editorValues?: any): JSX.Element => {
     return (
       <>
+        {storeMode && (
+          <BroadcastSync ydoc={editorValues?.ydocRef?.current} room={dsheetId} />
+        )}
         <div className="flex items-center gap-[12px]">
           <IconButton variant={'ghost'} icon="Menu" size="md" />
           <div className="relative truncate inline-block xl:!max-w-[300px] !max-w-[108px] color-bg-default text-[14px] font-medium leading-[20px]">
@@ -472,14 +490,15 @@ function App() {
         </div>
       </>
     );
-  }, [title, collabEnabled, collabStatus, collabIsOwner, collaborationId, collabRoomKey, username, isMediaMax1280px, isOwnerEdSecretSet]);
+  }, [title, collabEnabled, collabStatus, collabIsOwner, collaborationId, collabRoomKey, username, isMediaMax1280px, isOwnerEdSecretSet, storeMode, dsheetId]);
 
   const [isNewSheet, setIsNewSheet] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => setIsNewSheet(true), 5000);
+    if (storeMode && !createdHere) return undefined;
+    const timer = setTimeout(() => setIsNewSheet(true), storeMode ? 0 : 5000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [storeMode, createdHere]);
 
   // @ts-expect-error demo proxy
   window.NEXT_PUBLIC_PROXY_BASE_URL = 'https://staging-api-proxy-ca4268d7d581.herokuapp.com';
@@ -504,13 +523,16 @@ function App() {
                 renderNavbar={renderNavbar}
                 {...chromeVisibility}
                 dsheetId={dsheetId}
+                localStoreId={tabStoreId}
                 onChange={handleSheetChange}
                 sheetEditorRef={setSheetEditorHandle}
                 onCopySheetLink={onCopySheetLink}
                 enableIndexeddbSync={true}
                 isAuthorized={false}
                 isNewSheet={isNewSheet}
-                collaboration={collaboration}
+                sheetStore={storeMode}
+                onSheetStoreEvent={(event) => console.info('[sheet-store]', JSON.stringify(event))}
+                collaboration={storeMode ? undefined : collaboration}
                 commentsConfig={{
                   commentsData,
                   onSendComment,

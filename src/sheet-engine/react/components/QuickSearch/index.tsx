@@ -158,6 +158,7 @@ const QuickSearchBar: React.FC = () => {
     setContext,
     refs.globalCache.undoList.length,
     refs.globalCache.redoList.length,
+    context.storeHistory,
   ]);
 
   useEffect(

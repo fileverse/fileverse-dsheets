@@ -1,5 +1,10 @@
 import * as Y from 'yjs';
 import throttle from 'lodash/throttle';
+import {
+  NON_USER_STORE_ORIGINS,
+  readStoreFormat,
+  storeHasContent,
+} from '../../sheet-store';
 
 /**
  * Cheap change signal for hosts (Stabilize A1). Built from the live Y.Doc
@@ -30,6 +35,7 @@ const NON_USER_ORIGINS: ReadonlySet<unknown> = new Set([
   INIT_ORIGIN,
   COMPACTION_ORIGIN,
   'dsheet-package-ingress',
+  ...NON_USER_STORE_ORIGINS,
 ]);
 
 // Y.Map#size walks every entry; keys() is lazy, so this stops at the first.
@@ -52,6 +58,8 @@ const hasAnyEntry = (value: unknown): boolean => {
  * entry, so it does not walk the sheet.
  */
 export function computeHasContent(doc: Y.Doc, dsheetId: string): boolean {
+  if (readStoreFormat(doc, dsheetId) === 2)
+    return storeHasContent(doc, dsheetId);
   const sheets = doc.getArray<unknown>(dsheetId);
   if (sheets.length === 0) return false;
   if (sheets.length > 1) return true;

@@ -61,6 +61,8 @@ class Parser extends Emitter {
     let result = null;
     let error = null;
     this.options = options;
+    this.cryptoDenomination = '';
+    this.cryptoDecimals = 0;
 
     try {
       if (expression === "") {

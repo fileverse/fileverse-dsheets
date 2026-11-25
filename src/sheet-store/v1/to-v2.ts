@@ -41,7 +41,7 @@ export const V1_STYLE_KEYS = [
 /** Per-cell fields that v2 derives instead of storing. */
 const DERIVED_CELL_KEYS = new Set(['mc', 'hl', 'ps', 'error']);
 
-const TAB_PROP_KEYS: Record<string, string> = {
+export const TAB_PROP_KEYS: Record<string, string> = {
   name: 'name',
   color: 'color',
   hide: 'hidden',
@@ -90,7 +90,7 @@ const HANDLED_SHEET_KEYS = new Set([
   'dynamicArray_compute',
 ]);
 
-const ROW_CONFIG: Record<string, string> = {
+export const ROW_CONFIG: Record<string, string> = {
   rowlen: 'len',
   customHeight: 'custom',
   rowhidden: 'hidden',
@@ -98,7 +98,7 @@ const ROW_CONFIG: Record<string, string> = {
   rowhidden_filter: 'hiddenFilter',
   rowReadOnly: 'readOnly',
 };
-const COL_CONFIG: Record<string, string> = {
+export const COL_CONFIG: Record<string, string> = {
   columnlen: 'len',
   customWidth: 'custom',
   colhidden: 'hidden',

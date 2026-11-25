@@ -1,3 +1,4 @@
+import type { SheetStoreEvent } from '../sheet-binding/binding';
 import { Sheet } from '@sheet-engine/react';
 import { RefObject } from 'react';
 import { WorkbookInstance } from '@sheet-engine/react';
@@ -166,6 +167,10 @@ export interface DsheetProps {
    * rows the live doc never loaded, so rebuilding it can drop unpublished
    * edits. Check with `isPersistenceSyncTimeoutError` before rebuilding. */
   onIndexedDbError?: (error: Error) => void;
+  /** Opens new and v2 sheets through the sheet store. v1 sheets open as before. */
+  sheetStore?: boolean;
+  /** Counted events from the sheet store binding, for the host's logs. */
+  onSheetStoreEvent?: (event: SheetStoreEvent) => void;
   username?: string;
   portalContent?: string;
   isReadOnly?: boolean;

@@ -8,6 +8,8 @@ import { encode } from 'punycode';
 import { migrateSheetFactoryForImport } from '../utils/migrate-new-yjs';
 import { isFormatLocked } from './format-gate';
 import { ySheetArrayToPlain } from '../utils/update-ydoc';
+import type { SheetBinding } from '../../sheet-binding/binding';
+import { writeCsvIntoSheet } from './csv-store-import';
 
 export const handleCSVUpload = (
   event: React.ChangeEventHandler<HTMLInputElement> | undefined,
@@ -21,7 +23,10 @@ export const handleCSVUpload = (
   importType?: string,
   handleContentPortal?: any,
   separatorType?: string,
-  options?: { suppressUiWarnings?: boolean },
+  options?: {
+    suppressUiWarnings?: boolean;
+    storeBinding?: SheetBinding | null;
+  },
 ): Promise<void> => {
   const input = event?.target;
   if (!input?.files?.length && !fileArg) {
@@ -147,6 +152,54 @@ export const handleCSVUpload = (
             if (!ydoc) {
               console.error('ydocRef.current is null');
               reject(new Error('ydocRef.current is null'));
+              return;
+            }
+
+            const storeBinding = options?.storeBinding;
+            if (storeBinding) {
+              const intoShownTab = {
+                'replace-current-sheet': 'replace',
+                'append-to-current-sheet': 'append',
+                'replace-data-at-selected-cell': 'at-selection',
+              }[importType as string] as
+                | 'replace'
+                | 'append'
+                | 'at-selection'
+                | undefined;
+              if (intoShownTab) {
+                sheetEditorRef.current?.getWorkbookSetContext?.()?.((draft) =>
+                  writeCsvIntoSheet(
+                    draft,
+                    cellData,
+                    hyperlinkMap,
+                    intoShownTab,
+                  ),
+                );
+              } else {
+                updateDocumentTitle?.(file.name);
+                const [added] = storeBinding.importSheets(
+                  [
+                    {
+                      id: crypto.randomUUID(),
+                      name: file.name || 'Sheet1',
+                      celldata: [...cellData],
+                      row: rowCount,
+                      column: colCount,
+                      status: 1,
+                      order: 0,
+                      config: { merge: {} },
+                      hyperlink: hyperlinkMap,
+                    },
+                  ],
+                  { replace: importType !== 'merge-current-dsheet' },
+                );
+                void storeBinding.idle().then(() => {
+                  if (added)
+                    sheetEditorRef.current?.activateSheet({ id: added });
+                });
+              }
+              if (handleContentPortal) setTimeout(handleContentPortal, 200);
+              resolve();
               return;
             }
 

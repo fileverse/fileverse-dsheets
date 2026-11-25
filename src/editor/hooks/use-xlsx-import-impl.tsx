@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type React from 'react';
+import type { SheetBinding } from '../../sheet-binding/binding';
 import * as Y from 'yjs';
 import { Sheet, WorkbookInstance } from '@sheet-engine/react';
 import { migrateSheetFactoryForImport } from '../utils/migrate-new-yjs';
@@ -103,6 +104,8 @@ export type XlsxImportRuntimeDeps = {
   filterToastShown: boolean;
   setFilterToastShown: React.Dispatch<React.SetStateAction<boolean>>;
   handleContentPortal?: () => void;
+  /** In store mode, imports go to the sheet store as one undo step. */
+  storeBinding?: SheetBinding | null;
 };
 
 export type XlsxImportOptions = {
@@ -190,6 +193,7 @@ export async function runXlsxFileUpload(
     filterToastShown,
     setFilterToastShown,
     handleContentPortal,
+    storeBinding,
   }: XlsxImportRuntimeDeps,
   event: React.ChangeEvent<HTMLInputElement> | undefined,
   fileArg: File,
@@ -250,6 +254,33 @@ export async function runXlsxFileUpload(
 
   const sheets = parsed.sheets;
   const needsFormulaRecalc = sheetsNeedPostImportFormulaRecalc;
+
+  if (storeBinding) {
+    const replace = importType !== 'merge-current-dsheet';
+    if (!replace) {
+      const usedNames = new Set<string>(
+        (sheetEditorRef.current?.getAllSheets() ?? []).map((s) => s.name),
+      );
+      sheets.forEach((sheet) => {
+        sheet.name = makeUniqueSheetName(sheet.name ?? '', usedNames);
+        usedNames.add(sheet.name);
+      });
+    }
+    const [added] = storeBinding.importSheets(sheets as never, {
+      replace,
+      names: excelEntriesToDefinedNames(
+        parsed.definedNameEntries ?? [],
+        sheets,
+      ) as never,
+    });
+    await storeBinding.idle();
+    if (added) sheetEditorRef.current?.activateSheet({ id: added });
+    setTimeout(() => {
+      handleContentPortal?.();
+    }, 200);
+    updateDocumentTitle?.(removeFileExtension(parsed.workbookName));
+    return;
+  }
 
   if (!ydocRef.current) {
     console.error('ydocRef.current is null');

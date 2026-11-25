@@ -55,6 +55,7 @@ export const useEditorData = (
   onDataBlockEvent?: (event: DataBlockEvent) => void,
   allowComments?: boolean,
   collabEnabled = false,
+  storeMode = false,
 ) => {
   const [sheetData, setSheetData] = useState<Sheet[]>([]);
   const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
@@ -171,8 +172,10 @@ export const useEditorData = (
       const anchoredCommentData = commentsForMarkers(commentDataRef.current);
       applyCommentMarkers(plain, anchoredCommentData, allowCommentsRef.current);
       currentDataRef.current = plain;
-      initialiseLiveQueryData(plain);
-      syncDataBlockCalcFromPlain(plain);
+      if (!storeMode) {
+        initialiseLiveQueryData(plain);
+        syncDataBlockCalcFromPlain(plain);
+      }
       dataInitialized.current = true;
       setIsDataLoaded(true);
 
@@ -191,6 +194,7 @@ export const useEditorData = (
     syncDataBlockCalcFromPlain,
     commentsForMarkers,
     ydocRef,
+    storeMode,
   ]);
 
   // Stamp markers onto the live workbook. Comments often arrive before the
@@ -1245,6 +1249,7 @@ export const useEditorData = (
   // state. Returns true when a rebuild was performed.
   const rehydrateWorkbookFromYdoc = useCallback(
     (reason = 'host'): boolean => {
+      if (storeMode) return true;
       if (!ydocRef.current || !dsheetId) return false;
 
       try {
@@ -1290,6 +1295,7 @@ export const useEditorData = (
       initialiseLiveQueryData,
       setForceSheetRender,
       commentsForMarkers,
+      storeMode,
     ],
   );
 

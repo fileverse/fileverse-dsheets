@@ -16,7 +16,18 @@ import { IndexeddbPersistence } from 'y-indexeddb';
 import { fromUint8Array } from 'js-base64';
 
 import { ySheetArrayToPlain } from '../utils/update-ydoc';
-import { lockWorkbookReadOnly, watchFormatGate } from '../utils/format-gate';
+import {
+  bindingMountKey,
+  useSheetStore,
+  type DataBlockList,
+  type SheetStoreState,
+} from '../hooks/use-sheet-store';
+import type { SheetStoreEvent } from '../../sheet-binding/binding';
+import {
+  STORE_SUPPORTED_FORMAT,
+  lockWorkbookReadOnly,
+  watchFormatGate,
+} from '../utils/format-gate';
 import { useEditorSync } from '../hooks/use-editor-sync';
 import {
   getWorkbookHydrationReason,
@@ -56,6 +67,7 @@ import type {
 import type { Awareness } from 'y-protocols/awareness';
 import type { DSheetContentSnapshot } from '../../persistence';
 import { attachDSheetEditorHandle } from '../utils/editor-handle';
+import { isEditorLoading } from '../utils/editor-loading';
 import {
   createContentChangeNotifier,
   type DSheetContentChange,
@@ -71,7 +83,13 @@ export interface EditorContextType {
   isAuthorized: boolean;
   /** True once the sheet's meta.format is above what this client supports. */
   formatLocked?: boolean;
+  /** Store mode is on for this editor. */
+  sheetStore: boolean;
+  /** The store binding and its engine sheets, once a v2 sheet is open in store mode. */
+  sheetStoreState: SheetStoreState | null;
   dataBlockCalcFunction: { [key: string]: { [key: string]: any } };
+  /** In store mode, the data-block list last read from the store. */
+  storeDataBlocksRef: React.MutableRefObject<DataBlockList | null>;
   setDataBlockCalcFunction: React.Dispatch<
     React.SetStateAction<{ [key: string]: { [key: string]: any } }>
   >;
@@ -103,6 +121,8 @@ export interface EditorContextType {
 
   // Sync status
   syncStatus: 'initializing' | 'syncing' | 'synced' | 'error';
+  /** IndexedDB, when attached, has replayed into the doc (see useEditorSync). */
+  isLocalStoreSynced: () => boolean;
 
   // Socket.IO collaboration
   collabEnabled?: boolean;
@@ -175,6 +195,8 @@ interface EditorProviderProps {
   ) => void;
   onCollaborationInitializationComplete?: (result: 'ready' | 'error') => void;
   onIndexedDbError?: (error: Error) => void;
+  sheetStore?: boolean;
+  onSheetStoreEvent?: (event: SheetStoreEvent) => void;
 }
 
 // Provider component that wraps the app
@@ -206,6 +228,8 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   onContentSyncStatusChange,
   onCollaborationInitializationComplete,
   onIndexedDbError,
+  sheetStore,
+  onSheetStoreEvent,
 }) => {
   // Comments are driven entirely by commentsConfig (the legacy
   // commentData/allowComments props were removed).
@@ -347,6 +371,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     rebuildLocalStore,
     getContentSnapshot,
     getContentFingerprint,
+    isLocalStoreSynced,
     getContentChange,
     mergeContent,
     collabState,
@@ -365,6 +390,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     onRemoteApplied,
     onIndexedDbError,
     localStoreId,
+    !!sheetStore,
   );
 
   // A collaborator may upgrade the sheet to a format this client cannot write.
@@ -374,15 +400,37 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   useEffect(() => {
     const ydoc = ydocRef.current;
     if (!isContentBootstrapReady || !ydoc) return undefined;
-    const unwatch = watchFormatGate(ydoc, dsheetId, () => {
-      lockWorkbookReadOnly(sheetEditorRef.current);
-      setFormatLocked(true);
-    });
+    const unwatch = watchFormatGate(
+      ydoc,
+      dsheetId,
+      () => {
+        lockWorkbookReadOnly(sheetEditorRef.current);
+        setFormatLocked(true);
+      },
+      sheetStore ? STORE_SUPPORTED_FORMAT : undefined,
+    );
     return () => {
       unwatch();
       setFormatLocked(false);
     };
-  }, [isContentBootstrapReady, ydocRef, dsheetId]);
+  }, [isContentBootstrapReady, ydocRef, dsheetId, sheetStore]);
+
+  // Set once the host notifier below exists.
+  const onStoreUserEditRef = useRef<() => void>(() => {});
+  const sheetStoreState = useSheetStore({
+    enabled: !!sheetStore,
+    ready: isContentBootstrapReady,
+    ydoc: ydocRef.current,
+    dsheetId,
+    readOnly: isReadOnly,
+    getFingerprint: () => getContentFingerprint(),
+    onEvent: onSheetStoreEvent,
+    onUserEdit: () => onStoreUserEditRef.current(),
+  });
+
+  // The Workbook's key names its binding; the active-sheet keeper mirrors it.
+  const bindingKeyRef = useRef('');
+  bindingKeyRef.current = bindingMountKey(sheetStoreState?.binding);
 
   // Let host apps gate collab start/resume on real sync completion.
   useEffect(() => {
@@ -452,7 +500,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
       );
       activeSheetKeeperRef.current.onAttach(
         workbook,
-        `${dsheetIdRef.current}-${forceSheetRenderRef.current}`,
+        `${dsheetIdRef.current}-${forceSheetRenderRef.current}${bindingKeyRef.current}`,
       );
     },
     [externalEditorRef, legacyEditorRef],
@@ -464,7 +512,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   const notifyActiveSheetChange = useCallback(() => {
     activeSheetKeeperRef.current.onAttach(
       sheetEditorRef.current,
-      `${dsheetIdRef.current}-${forceSheetRenderRef.current}`,
+      `${dsheetIdRef.current}-${forceSheetRenderRef.current}${bindingKeyRef.current}`,
     );
   }, []);
 
@@ -543,6 +591,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
       flushPortalUpdate();
     });
   }, [flushPortalUpdate]);
+  onStoreUserEditRef.current = handleOnChangePortalUpdate;
 
   useEffect(() => {
     window.addEventListener('beforeunload', flushPendingChanges);
@@ -592,7 +641,26 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     onDataBlockEvent,
     resolvedAllowComments,
     collaboration?.enabled === true,
+    !!sheetStore,
   );
+
+  // In store mode data blocks and live queries come from the store, and data
+  // blocks are read again whenever a change can add, move or remove one.
+  const initialiseLiveQueryDataRef = useRef(initialiseLiveQueryData);
+  initialiseLiveQueryDataRef.current = initialiseLiveQueryData;
+  const storeDataBlocksRef = useRef<DataBlockList | null>(null);
+  useEffect(() => {
+    if (!sheetStoreState) return undefined;
+    const { binding, sheets } = sheetStoreState;
+    initialiseLiveQueryDataRef.current(sheets);
+    const read = () => {
+      const blocks = binding.dataBlocks();
+      storeDataBlocksRef.current = blocks;
+      setDataBlockCalcFunction(blocks);
+    };
+    read();
+    return binding.onDataBlocks(read);
+  }, [sheetStoreState]);
 
   useCelldataCompaction({
     dsheetId,
@@ -671,13 +739,13 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   ]);
 
   // Loading state is based on data loading, sync status, and data availability in read-only mode
-  const loading =
-    !isDataLoaded ||
-    syncStatus === 'initializing' ||
-    syncStatus === 'syncing' ||
-    // In read-only mode, continue showing the loading state if we have no data yet
-    (isReadOnly &&
-      (!currentDataRef.current || currentDataRef.current.length === 0));
+  const loading = isEditorLoading({
+    isDataLoaded,
+    syncStatus,
+    isReadOnly,
+    v1SheetCount: currentDataRef.current?.length ?? 0,
+    storeLoaded: !!sheetStoreState,
+  });
 
   const collabIsOwner = useMemo(() => {
     if (collaboration?.enabled !== true) return true;
@@ -693,6 +761,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
       getDocumentTitle,
       updateDocumentTitle,
       dataBlockCalcFunction,
+      storeDataBlocksRef,
       setDataBlockCalcFunction,
       sheetEditorRef,
       setSheetEditorRef,
@@ -711,6 +780,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
       forceSheetRender,
       setForceSheetRender,
       syncStatus,
+      isLocalStoreSynced,
       isAuthorized,
       refreshIndexedDB,
       rebuildLocalStore,
@@ -718,6 +788,8 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
       initialiseLiveQueryData,
       isReadOnly,
       formatLocked,
+      sheetStore: !!sheetStore,
+      sheetStoreState,
       handleOnChangePortalUpdate,
       // Socket.IO collab
       collabEnabled: collaboration?.enabled === true,
@@ -762,11 +834,14 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     forceSheetRender,
     setForceSheetRender,
     syncStatus,
+    isLocalStoreSynced,
     isAuthorized,
     handleLiveQuery,
     initialiseLiveQueryData,
     isReadOnly,
     formatLocked,
+    sheetStore,
+    sheetStoreState,
     collaboration?.enabled,
     isLiveCollabSession,
     collabIsOwner,

@@ -63,6 +63,23 @@ export type FormulaAsyncEvalJob = {
   debug?: FormulaEvalDebug;
 };
 
+/** The job a chunk was read from, and the index it started at. */
+export type FormulaEvalChunkFrom = { jobKey: string; startIndex: number };
+
+/**
+ * Whether a chunk read from `chunkFrom` may be applied to the live job. One
+ * read from a job since replaced, even by a job of the same size, is dropped.
+ */
+export function chunkAppliesToJob(
+  liveJob: Pick<FormulaAsyncEvalJob, 'workerSnapshotKey' | 'nextIndex'>,
+  chunkFrom: FormulaEvalChunkFrom,
+): boolean {
+  return (
+    liveJob.workerSnapshotKey === chunkFrom.jobKey &&
+    liveJob.nextIndex === chunkFrom.startIndex
+  );
+}
+
 export function isFormulaEvalPending(ctx: {
   isFormulaCalculating?: boolean;
   formulaAsyncEval?: FormulaAsyncEvalJob | null;
@@ -71,7 +88,7 @@ export function isFormulaEvalPending(ctx: {
 }
 
 const WORKER_UNSAFE_FORMULA_RE =
-  /\b(SEQUENCE|FILTER|SORT|SORTBY|UNIQUE|TRANSPOSE|ARRAYFORMULA|INDIRECT|OFFSET|INDEX|SPARKLINE)\s*\(/i;
+  /\b(SEQUENCE|FILTER|SORT|SORTBY|UNIQUE|TRANSPOSE|ARRAYFORMULA|INDIRECT|OFFSET|INDEX|SPARKLINE|EOA|ETHERSCAN|FLVURL)\s*\(/i;
 
 /**
  * The worker snapshot evaluator intentionally handles only scalar formulas that

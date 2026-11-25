@@ -256,10 +256,6 @@ export function deleteSheet(ctx: Context, id: string) {
           requestAnimationFrame(() => sync());
         });
       }
-      // Lazy import avoids circular deps (formula ↔ namedRanges ↔ sheet).
-      void import('./formula').then(({ refreshFormulasUsingDefinedNames }) => {
-        refreshFormulasUsingDefinedNames(ctx, removed);
-      });
     }
   }
 

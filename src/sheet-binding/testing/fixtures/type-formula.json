@@ -1,0 +1,36 @@
+[
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   6,
+   0
+  ],
+  "value": {
+   "v": 8,
+   "f": "=A1+B1",
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "tb": "1",
+   "m": "8"
+  }
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "calcChain",
+   1
+  ],
+  "value": {
+   "r": 6,
+   "c": 0,
+   "id": "s1"
+  }
+ }
+]

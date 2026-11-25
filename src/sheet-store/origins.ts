@@ -7,6 +7,8 @@ export const STORE_ORIGINS = {
   init: 'sheet-store-init',
   migration: 'sheet-store-migration',
   inbox: 'sheet-store-inbox',
+  anchors: 'sheet-store-anchors',
+  entries: 'sheet-store-entries',
 } as const;
 
 /** Store origins that are not a user edit (for the editor layer's change signal). */

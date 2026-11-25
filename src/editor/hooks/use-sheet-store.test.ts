@@ -1,0 +1,132 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { updateCell } from '../../sheet-engine/core/modules/cell';
+import type { DataBlock } from '../../sheet-binding/queries';
+import { loadEngineLocale } from '../../sheet-binding/testing/engine-harness';
+import { TAB, makeBoundPair } from '../../sheet-binding/testing/bound-engines';
+import { createContentChangeNotifier } from '../utils/content-change';
+import {
+  bindingMountKey,
+  syncEditorDataBlocks,
+  watchUserEdits,
+} from './use-sheet-store';
+
+beforeAll(loadEngineLocale);
+
+const block = (row: number, readRow: number): DataBlock => ({
+  formulaName: 'COINGECKO',
+  formula: '=COINGECKO(A1)',
+  row,
+  column: 1,
+  rowRefrenced: [readRow],
+  columnRefrenced: [0],
+});
+
+describe("the editor's data-block sync", () => {
+  it("keeps a collaborator's change made after the editor read the list, and stores the block the editor added", async () => {
+    const { a, b, sync } = await makeBoundPair();
+    a.binding.writeDataBlocks(TAB, { '2_1': block(2, 0) });
+    await a.binding.idle();
+    sync();
+    await b.binding.idle();
+    // B's editor reads the list and renders with it.
+    const read = b.binding.dataBlocks();
+    // A collaborator changes the block before B's sync effect runs.
+    a.binding.writeDataBlocks(TAB, { '2_1': block(2, 1) });
+    await a.binding.idle();
+    sync();
+    await b.binding.idle();
+    // B's effect runs with the list of its render, plus a block B added.
+    syncEditorDataBlocks(
+      b.binding,
+      { [TAB]: { ...read[TAB], '4_1': block(4, 3) } },
+      read,
+    );
+    await b.binding.idle();
+    sync();
+    await a.binding.idle();
+    for (const engine of [a, b])
+      expect(engine.binding.dataBlocks()).toEqual({
+        [TAB]: { '2_1': block(2, 1), '4_1': block(4, 3) },
+      });
+  });
+
+  it('stores a change the editor made to a block it read', async () => {
+    const { a, b, sync } = await makeBoundPair();
+    a.binding.writeDataBlocks(TAB, { '2_1': block(2, 0) });
+    await a.binding.idle();
+    const read = a.binding.dataBlocks();
+    syncEditorDataBlocks(a.binding, { [TAB]: { '2_1': block(2, 3) } }, read);
+    await a.binding.idle();
+    sync();
+    await b.binding.idle();
+    expect(b.binding.dataBlocks()).toEqual({ [TAB]: { '2_1': block(2, 3) } });
+  });
+});
+
+describe('the host hears of edits made in store mode', () => {
+  it("a recorded edit fires onContentChange once; a collaborator's batch fires nothing", async () => {
+    const { a, b, sync } = await makeBoundPair();
+    const onContentChange = vi.fn();
+    const notifier = createContentChangeNotifier(
+      () => ({ hasContent: true, userEdited: true, fingerprint: null }),
+      () => onContentChange,
+    );
+    const notify = vi.fn(() => notifier.notify());
+    watchUserEdits(a.store, notify);
+    a.edit((d) => updateCell(d, 0, 0, null, '=1+1'));
+    await a.binding.idle();
+    notifier.flush();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(onContentChange).toHaveBeenCalledTimes(1);
+    expect(onContentChange.mock.calls[0]).toEqual([
+      { hasContent: true, userEdited: true, fingerprint: null },
+    ]);
+
+    b.edit((d) => updateCell(d, 1, 0, null, 'theirs'));
+    await b.binding.idle();
+    sync();
+    await a.binding.idle();
+    notifier.flush();
+    expect(a.ctx.luckysheetfile[0].data?.[1]?.[0]?.v).toBe('theirs');
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(onContentChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('an undo, a redo, a data block and a comment anchor written here each notify', async () => {
+    const { a } = await makeBoundPair();
+    const notify = vi.fn();
+    const stop = watchUserEdits(a.store, notify);
+    a.edit((d) => updateCell(d, 0, 0, null, 'x'));
+    await a.binding.idle();
+    a.binding.undo();
+    await a.binding.idle();
+    a.binding.redo();
+    await a.binding.idle();
+    a.binding.writeDataBlocks(TAB, {
+      '0_1': { row: 0, column: 1, rowRefrenced: [0], columnRefrenced: [0] },
+    });
+    a.binding.anchorComments([{ aliases: ['thread-1'], key: `${TAB}_0_0` }]);
+    await a.binding.idle();
+    expect(notify).toHaveBeenCalledTimes(5);
+    stop();
+    a.edit((d) => updateCell(d, 2, 0, null, 'y'));
+    await a.binding.idle();
+    expect(notify).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe("the Workbook's key in store mode", () => {
+  it('names the binding: a new binding mounts a new Workbook, the same one keeps it', async () => {
+    const { a, b } = await makeBoundPair();
+    expect(bindingMountKey(null)).toBe('');
+    expect(bindingMountKey(undefined)).toBe('');
+    const first = bindingMountKey(a.binding);
+    expect(first).not.toBe('');
+    // Every render of the same binding gives the same key: one Workbook, one apply.
+    expect(bindingMountKey(a.binding)).toBe(first);
+    const second = bindingMountKey(b.binding);
+    expect(second).not.toBe('');
+    expect(second).not.toBe(first);
+    expect(bindingMountKey(a.binding)).toBe(first);
+  });
+});

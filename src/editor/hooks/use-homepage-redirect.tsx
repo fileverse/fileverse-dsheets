@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { WorkbookInstance } from '@sheet-engine/react';
 import * as Y from 'yjs';
+import type { SheetBinding } from '../../sheet-binding/binding';
 
 export const usehandleHomepageRedirect = ({
   setIsDataLoaded,
@@ -14,7 +15,16 @@ export const usehandleHomepageRedirect = ({
   setForceSheetRender,
   sheetEditorRef,
   updateDocumentTitle,
+  storeBinding,
+  latestImports,
 }: {
+  storeBinding?: SheetBinding | null;
+  /** The latest render's import handlers and binding. */
+  latestImports: React.MutableRefObject<{
+    handleXLSXUpload: (event: undefined, file: File) => unknown;
+    handleODSUpload: (event: undefined, file: File) => unknown;
+    storeBinding?: SheetBinding | null;
+  }>;
   setIsDataLoaded: React.Dispatch<React.SetStateAction<boolean>>;
   setSelectedTemplate?: React.Dispatch<React.SetStateAction<string>>;
   handleXLSXUpload: any;
@@ -28,6 +38,10 @@ export const usehandleHomepageRedirect = ({
   updateDocumentTitle: any;
 }) => {
   useEffect(() => {
+    // In store mode the binding can be rebuilt while a file is fetched: the
+    // import then uses the latest render's binding and handlers.
+    const mounted = { handleXLSXUpload, handleODSUpload, storeBinding };
+    const now = () => (storeBinding ? latestImports.current : mounted);
     const params = new URLSearchParams(window.location.search);
     const fileUrl = params.get('xlsx');
 
@@ -38,9 +52,11 @@ export const usehandleHomepageRedirect = ({
         .then((blob) => {
           const file = new File([blob], 'import.xlsx');
           if (file) {
-            Promise.resolve(handleXLSXUpload(undefined, file)).finally(() => {
-              setIsDataLoaded(true);
-            });
+            Promise.resolve(now().handleXLSXUpload(undefined, file)).finally(
+              () => {
+                setIsDataLoaded(true);
+              },
+            );
           }
         })
         .finally(() => {
@@ -63,9 +79,11 @@ export const usehandleHomepageRedirect = ({
         .then((blob) => {
           const file = new File([blob], 'import.ods');
           if (file) {
-            Promise.resolve(handleODSUpload(undefined, file)).finally(() => {
-              setIsDataLoaded(true);
-            });
+            Promise.resolve(now().handleODSUpload(undefined, file)).finally(
+              () => {
+                setIsDataLoaded(true);
+              },
+            );
           }
         })
         .finally(() => {
@@ -101,6 +119,7 @@ export const usehandleHomepageRedirect = ({
                 undefined,
                 undefined,
                 separatorType,
+                { storeBinding: now().storeBinding },
               ),
             ).finally(() => {
               setIsDataLoaded(true);

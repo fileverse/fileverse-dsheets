@@ -1,0 +1,21 @@
+[
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   1,
+   2
+  ],
+  "value": {
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "v": "typed",
+   "tb": "1",
+   "m": "typed"
+  }
+ }
+]

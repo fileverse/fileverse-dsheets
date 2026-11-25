@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
   SUPPORTED_FORMAT,
+  formatLockedFor,
   isFormatLocked,
   lockWorkbookReadOnly,
   readFormatVersion,
@@ -228,5 +229,24 @@ describe('lockWorkbookReadOnly', () => {
     unwatch();
     expect(order).toEqual(['read-only', 'state']);
     expect(ctx.isFlvReadOnly).toBe(true);
+  });
+});
+
+describe('formatLockedFor', () => {
+  const docWithFormat = (format?: number) => {
+    const doc = new Y.Doc();
+    if (format !== undefined) doc.getMap('d1/meta').set('format', format);
+    return doc;
+  };
+
+  it('locks a v2 sheet only for a client without the store', () => {
+    expect(formatLockedFor(docWithFormat(2), 'd1', false)).toBe(true);
+    expect(formatLockedFor(docWithFormat(2), 'd1', true)).toBe(false);
+  });
+
+  it('never locks a v1 sheet, and locks a format above 2 for every client', () => {
+    expect(formatLockedFor(docWithFormat(), 'd1', false)).toBe(false);
+    expect(formatLockedFor(docWithFormat(), 'd1', true)).toBe(false);
+    expect(formatLockedFor(docWithFormat(3), 'd1', true)).toBe(true);
   });
 });

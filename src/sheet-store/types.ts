@@ -74,7 +74,11 @@ export type RangeEntry = {
 export type MergeEntry = { range: RangeRef };
 export type RuleEntry = { ranges: RangeRef[]; rule: Json; seq?: number };
 
-export type DeletedMark = { at: number; prev: string | null };
+export type DeletedMark = {
+  at: number;
+  prev: string | null;
+  next?: string | null;
+};
 
 export type TabMapName =
   | 'cells'
@@ -186,7 +190,9 @@ export type BatchOrigin =
   | 'compaction'
   | 'init'
   | 'migration'
-  | 'inbox';
+  | 'inbox'
+  | 'anchors'
+  | 'entries';
 
 export type MapChange = {
   tab: TabId | null;

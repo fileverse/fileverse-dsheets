@@ -164,6 +164,8 @@ export type Context = {
 
   luckysheet_select_status: boolean;
   luckysheet_select_save: Sheet['luckysheet_select_save'];
+  /** Undo and redo counts of the sheet store, when one is bound. */
+  storeHistory?: { undo: number; redo: number };
   /**
    * Sheet row/column (0-based) for the extra primary-cell outline. Kept in context so
    * features can move it via `setPrimaryCellActive`; it is auto-synced from the

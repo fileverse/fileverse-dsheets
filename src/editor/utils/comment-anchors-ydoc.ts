@@ -28,13 +28,15 @@ export function readCommentAnchorsFromYdoc(
   return anchors;
 }
 
-type CommentAnchorRecord = {
+export type CommentAnchorRecord = {
   id?: string;
   key?: string;
   contentHash?: string;
 };
 
-function commentAliases(comment: CommentAnchorRecord | null | undefined): string[] {
+export function commentAliases(
+  comment: CommentAnchorRecord | null | undefined,
+): string[] {
   const aliases: string[] = [];
   if (typeof comment?.id === 'string' && comment.id.length > 0) {
     aliases.push(comment.id);

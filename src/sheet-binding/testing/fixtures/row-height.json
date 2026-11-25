@@ -1,0 +1,14 @@
+[
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "config",
+   "rowlen"
+  ],
+  "value": {
+   "1": 40
+  }
+ }
+]

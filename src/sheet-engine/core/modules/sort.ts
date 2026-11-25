@@ -19,6 +19,23 @@ import {
   getDataVerificationColumnSpan,
   permuteDataVerificationByRowMap,
 } from './sort-data-verification';
+import { permuteAxis } from '../utils/permute-axis';
+
+/** Every cell of rows `str`..`edr` outside columns `stc`..`edc` is empty, so sorting the range moves whole rows. */
+function sortsWholeRows(
+  data: CellMatrix,
+  str: number,
+  edr: number,
+  stc: number,
+  edc: number,
+): boolean {
+  for (let r = str; r <= edr; r += 1) {
+    const row = data[r] ?? [];
+    for (let c = 0; c < row.length; c += 1)
+      if ((c < stc || c > edc) && row[c] != null) return false;
+  }
+  return true;
+}
 
 export function orderbydata(
   isAsc: boolean,
@@ -97,8 +114,20 @@ export function sortDataRange(
   // the index, not just the flag; the next full pass or the warm-up rebuilds it.
   ctx.formulaCache.resetDependencyIndexes();
   const { sortedData, rowMap } = orderbydata(isAsc, index, dataRange);
+  const sorted = getSheetIndex(ctx, ctx.currentSheetId);
+  const sortedSheet = sorted == null ? null : ctx.luckysheetfile[sorted];
+  const wholeRows =
+    !!sortedSheet?.rowIds && sortsWholeRows(sheetData, str, edr, stc, edc);
 
-  for (let r = str; r <= edr; r += 1) {
+  if (wholeRows) {
+    const ids = [...sortedSheet!.rowIds!];
+    Object.entries(rowMap).forEach(([oldLocal, newLocal]) => {
+      ids[str + newLocal] = sortedSheet!.rowIds![str + Number(oldLocal)];
+    });
+    permuteAxis(ctx, sortedSheet!, 'rows', ids);
+  }
+
+  for (let r = str; r <= edr && !wholeRows; r += 1) {
     for (let c = stc; c <= edc; c += 1) {
       const cell = sortedData[r - str][c - stc];
       // if (cell?.f) {
@@ -146,7 +175,7 @@ export function sortDataRange(
   // cell position, so it must follow its cell to the new row.
   let dvChanges: ReturnType<typeof permuteDataVerificationByRowMap>['changes'] =
     [];
-  if (sheet) {
+  if (sheet && !wholeRows) {
     const dvResult = permuteDataVerificationByRowMap(
       sheet.dataVerification,
       absoluteRowMap,
@@ -160,12 +189,14 @@ export function sortDataRange(
   }
 
   // Keep formula dependency locations aligned with row permutation.
-  sheet?.calcChain?.forEach((item: any) => {
-    const mapped = absoluteRowMap[item.r];
-    if (!_.isNil(mapped)) {
-      item.r = mapped;
-    }
-  });
+  if (!wholeRows) {
+    sheet?.calcChain?.forEach((item: any) => {
+      const mapped = absoluteRowMap[item.r];
+      if (!_.isNil(mapped)) {
+        item.r = mapped;
+      }
+    });
+  }
 
   // let allParam = {};
   // if (ctx.config.rowlen != null) {

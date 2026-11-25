@@ -91,20 +91,24 @@ function readValidation(raw: Plain): Record<string, Plain> {
   return out;
 }
 
+/** One plain v1 sheet object (a stored one, or one an import parsed) as the migration reads it. */
+export function readPlainV1Sheet(raw: Plain, index: number): V1Sheet {
+  return {
+    index,
+    raw,
+    cells: readCells(raw.celldata),
+    config: isObject(raw.config) ? raw.config : {},
+    dataVerification: readValidation(raw),
+  };
+}
+
 /** The v1 workbook stored under `getArray(root)` and its two sibling maps, as plain values. */
 export function readV1Workbook(doc: Y.Doc, root: string): V1Workbook {
   const sheets: V1Sheet[] = [];
   if (doc.share.has(root)) {
     doc.getArray<unknown>(root).forEach((item, index) => {
       const raw = toPlain(item);
-      if (!isObject(raw)) return;
-      sheets.push({
-        index,
-        raw,
-        cells: readCells(raw.celldata),
-        config: isObject(raw.config) ? raw.config : {},
-        dataVerification: readValidation(raw),
-      });
+      if (isObject(raw)) sheets.push(readPlainV1Sheet(raw, index));
     });
   }
   const readMap = (name: string): Plain =>

@@ -1247,7 +1247,11 @@ const Toolbar: React.FC<{
               iconId={name}
               tooltip={tooltip}
               key={name}
-              disabled={refs.globalCache.undoList.length === 0}
+              disabled={
+                context.storeHistory
+                  ? context.storeHistory.undo === 0
+                  : refs.globalCache.undoList.length === 0
+              }
               onClick={() => handleUndo()}
             />
           );
@@ -1258,7 +1262,11 @@ const Toolbar: React.FC<{
               iconId={name}
               tooltip={tooltip}
               key={name}
-              disabled={refs.globalCache.redoList.length === 0}
+              disabled={
+                context.storeHistory
+                  ? context.storeHistory.redo === 0
+                  : refs.globalCache.redoList.length === 0
+              }
               onClick={() => handleRedo()}
             />
           );

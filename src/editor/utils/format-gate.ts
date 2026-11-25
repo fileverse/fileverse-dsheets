@@ -3,6 +3,23 @@ import * as Y from 'yjs';
 /** Highest `meta.format` this client can write. */
 export const SUPPORTED_FORMAT = 1;
 
+/** Highest `meta.format` this client opens when the sheet store is on. */
+export const STORE_SUPPORTED_FORMAT = 2;
+
+/**
+ * Whether the sheet's format is above what this client opens: v1 only, or
+ * v2 too in store mode. Unlike `isFormatLocked`, a v2 sheet is not locked for
+ * a store-mode client, so format-agnostic bootstrap steps still run for it.
+ */
+export function formatLockedFor(
+  doc: Y.Doc,
+  dsheetId: string,
+  sheetStore: boolean,
+): boolean {
+  const supported = sheetStore ? STORE_SUPPORTED_FORMAT : SUPPORTED_FORMAT;
+  return readFormatVersion(doc, dsheetId) > supported;
+}
+
 /** Shown to the user once the sheet is locked. */
 export const FORMAT_LOCKED_MESSAGE =
   'This sheet was updated. Reload to continue.';
@@ -34,7 +51,9 @@ export function isFormatLocked(
   if (!doc) return false;
   const ids = lockedDocs.get(doc);
   if (dsheetId === undefined) return !!ids && ids.size > 0;
-  return !!ids?.has(dsheetId) || readFormatVersion(doc, dsheetId) > SUPPORTED_FORMAT;
+  return (
+    !!ids?.has(dsheetId) || readFormatVersion(doc, dsheetId) > SUPPORTED_FORMAT
+  );
 }
 
 /**
@@ -80,12 +99,13 @@ export function watchFormatGate(
   doc: Y.Doc,
   dsheetId: string,
   onLocked: (format: number) => void,
+  supported = SUPPORTED_FORMAT,
 ): () => void {
   let notified = false;
   const check = () => {
     if (notified) return;
     const format = readFormatVersion(doc, dsheetId);
-    if (format <= SUPPORTED_FORMAT) return;
+    if (format <= supported) return;
     notified = true;
     const ids = lockedDocs.get(doc) ?? new Set<string>();
     ids.add(dsheetId);

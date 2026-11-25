@@ -219,6 +219,8 @@ export function copySheet(ctx: Context, sheetId: string) {
   ctx.formulaCache.markDepGraphIncomplete();
   delete sheetData.id;
   delete sheetData.status;
+  delete sheetData.rowIds;
+  delete sheetData.colIds;
   sheetData.celldata = dataToCelldata(sheetData.data);
   delete sheetData.data;
   api.addSheet(
