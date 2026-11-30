@@ -25,6 +25,7 @@ import { useMediaQuery } from 'usehooks-ts';
 import { crypto as cryptoUtils } from './crypto';
 import { collabStore } from './storage/collab-store';
 import {
+  getInviteURL,
   getKeyFromURLParams,
   getSheetIdFromURL,
   setURLParams,
@@ -88,12 +89,13 @@ function App() {
     [],
   );
 
-  // --- Store mode (?store=1): new sheets are v2 and tabs sync over BroadcastChannel ---
+  // --- Store mode (?store=1): new sheets are v2. Tabs sync over the collaboration
+  // server when collaboration is on, otherwise over a BroadcastChannel ---
   const [storeMode] = useState(
     () => new URLSearchParams(window.location.search).get('store') === '1',
   );
   const [createdHere] = useState(() => !getSheetIdFromURL());
-  // Each tab keeps its own local copy in store mode, so tabs only share edits over the channel.
+  // Each tab keeps its own local copy in store mode, so tabs only share edits through sync.
   const [tabStoreId] = useState(() => {
     if (!storeMode) return undefined;
     const saved = sessionStorage.getItem('dsheet-demo-tab');
@@ -226,10 +228,10 @@ function App() {
 
   const isOwnerEdSecretSet = Boolean(import.meta.env.VITE_OWNER_ED_SECRET);
 
-  // Restore saved collab config on mount
+  // Restore saved collab config on mount, only for the sheet it was started on
   useEffect(() => {
     const stored = collabStore.getCollabConf();
-    if (stored) {
+    if (stored && stored.sheetId === dsheetId) {
       setCollabRoomKey(stored.roomKey);
       setCollaborationId(stored.roomId);
       setUsernameState(stored.username);
@@ -241,7 +243,7 @@ function App() {
       });
       setCollabEnabled(true);
     }
-  }, []);
+  }, [dsheetId]);
 
   // Auto-join from URL params (invite link)
   useEffect(() => {
@@ -279,6 +281,7 @@ function App() {
       wsUrl: import.meta.env.VITE_COLLAB_WS_URL,
       isOwner: true,
       username: name,
+      sheetId: dsheetId,
       ...extras,
     });
 
@@ -289,7 +292,12 @@ function App() {
     setCollabExtras(extras);
     setCollabEnabled(true);
 
-    const inviteUrl = `${window.location.origin}${window.location.pathname}?collaborationId=${newCollabId}&sheet=${dsheetId}#key=${privateKeyBase64}`;
+    const inviteUrl = getInviteURL({
+      roomId: newCollabId,
+      roomKey: privateKeyBase64,
+      sheetId: dsheetId,
+      storeMode,
+    });
     await navigator.clipboard.writeText(inviteUrl).catch(() => { });
 
     toast({
@@ -362,7 +370,7 @@ function App() {
   const renderNavbar = useCallback((editorValues?: any): JSX.Element => {
     return (
       <>
-        {storeMode && (
+        {storeMode && !collabEnabled && (
           <BroadcastSync ydoc={editorValues?.ydocRef?.current} room={dsheetId} />
         )}
         <div className="flex items-center gap-[12px]">
@@ -454,7 +462,12 @@ function App() {
                     <Button
                       variant={'ghost'}
                       onClick={async () => {
-                        const inviteUrl = `${window.location.origin}${window.location.pathname}?collaborationId=${collaborationId}&sheet=${dsheetId}#key=${collabRoomKey}`;
+                        const inviteUrl = getInviteURL({
+                          roomId: collaborationId,
+                          roomKey: collabRoomKey,
+                          sheetId: dsheetId,
+                          storeMode,
+                        });
                         await navigator.clipboard.writeText(inviteUrl).catch(() => { });
                         toast({ title: 'Invite link copied', variant: 'success', toastType: 'mini', iconType: 'icon' });
                       }}
@@ -532,7 +545,7 @@ function App() {
                 isNewSheet={isNewSheet}
                 sheetStore={storeMode}
                 onSheetStoreEvent={(event) => console.info('[sheet-store]', JSON.stringify(event))}
-                collaboration={storeMode ? undefined : collaboration}
+                collaboration={collaboration}
                 commentsConfig={{
                   commentsData,
                   onSendComment,
