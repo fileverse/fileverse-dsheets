@@ -165,7 +165,13 @@ export const useEditorData = (
 
       // A collaboration-only new room may legitimately have no local baseline;
       // wait for its first durable hydration rather than mounting default data.
-      if (!shouldRenderBootstrappedWorkbook(collabEnabled, plain.length)) {
+      if (
+        !shouldRenderBootstrappedWorkbook(
+          collabEnabled,
+          plain.length,
+          storeMode,
+        )
+      ) {
         return;
       }
 
