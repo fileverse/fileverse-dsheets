@@ -331,6 +331,8 @@ function App() {
         roomId: collaborationId,
         wsUrl: import.meta.env.VITE_COLLAB_WS_URL,
         isOwner: collabIsOwner,
+        // Connect on open: a joining window has no sheet to edit until the room hydrates it.
+        livePresence: true,
         ownerEdSecret: collabExtras.ownerEdSecret,
         contractAddress: collabExtras.contractAddress,
         ownerAddress: collabExtras.ownerAddress,
