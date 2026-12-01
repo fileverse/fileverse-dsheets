@@ -113,3 +113,33 @@ export function reregisterRestoredFormulas(
     delFunctionGroupBatch(ctx, id, toDelete);
   });
 }
+
+/**
+ * Undo and redo patches of one cell's properties (`data[r][c].v`) throw when a
+ * collaborator has since cleared that cell: the cell is null and the patch has
+ * nothing to write into, so the state update fails and the workbook unmounts
+ * (TEC-3426). Gives each such cell an empty object first, so the patch writes
+ * the properties it recorded. Mutates `ctx`: call it on an Immer draft. A
+ * patch whose row is gone (the grid shrank) is left to the caller.
+ */
+export function ensureCellsForDataPatches(ctx: Context, patches: Patch[]) {
+  patches.forEach((p) => {
+    const { path } = p;
+    if (path[0] !== 'luckysheetfile' || path[2] !== 'data' || path.length < 6)
+      return;
+    const [, sheetIndex, , r, c] = path;
+    if (typeof sheetIndex !== 'number') return;
+    if (typeof r !== 'number' || typeof c !== 'number') return;
+    const row = ctx.luckysheetfile?.[sheetIndex]?.data?.[r];
+    if (!row) return;
+    if (row[c] == null) row[c] = {};
+    // A property that holds an object (`ct`) and is itself missing.
+    let node = row[c] as unknown as Record<string | number, unknown>;
+    for (let i = 5; i < path.length - 1; i += 1) {
+      const key = path[i];
+      if (node[key] == null)
+        node[key] = typeof path[i + 1] === 'number' ? [] : {};
+      node = node[key] as Record<string | number, unknown>;
+    }
+  });
+}

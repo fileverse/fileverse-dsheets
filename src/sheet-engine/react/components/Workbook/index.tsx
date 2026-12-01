@@ -89,6 +89,7 @@ import { setActiveDraftContext } from '@sheet-engine/core/utils/active-draft-con
 import { clearRangeValuePassCache } from '@sheet-engine/core/modules/formula-range-cache';
 import { selectionCache } from '@sheet-engine/core/modules/selection';
 import {
+  ensureCellsForDataPatches,
   planHistoryPatches,
   reregisterRestoredFormulas,
   type RestoredCell,
@@ -759,6 +760,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
           }
           ctx_ = produce(ctx_, (draft: Context) => {
             ensureFlowdataForDataPatches(draft, history.inversePatches);
+            ensureCellsForDataPatches(draft, history.inversePatches);
           });
           // Patches restore formulas without evaluating them (C8).
           ctx_.formulaCache.markDepGraphIncomplete();
@@ -832,6 +834,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
         setContext((ctx_) => {
           ctx_ = produce(ctx_, (draft: Context) => {
             ensureFlowdataForDataPatches(draft, history.patches);
+            ensureCellsForDataPatches(draft, history.patches);
           });
           // Patches restore formulas without evaluating them (C8).
           ctx_.formulaCache.markDepGraphIncomplete();
