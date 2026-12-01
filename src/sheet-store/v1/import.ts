@@ -1,4 +1,9 @@
-import { migratedAxisId, isValidTabId } from '../ids';
+import {
+  migratedAxisId,
+  isValidTabId,
+  newTabId,
+  SHORT_TAB_ID_LENGTH,
+} from '../ids';
 import { splitKey } from '../layout';
 import type {
   CellRef,
@@ -24,7 +29,7 @@ export type ImportedSheets = { tabs: V2Tab[]; names: Record<string, Json> };
 
 const freshTabId = (taken: ReadonlySet<string>): TabId => {
   let id: string;
-  do id = `t${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+  do id = newTabId();
   while (taken.has(id));
   return id;
 };
@@ -32,7 +37,8 @@ const freshTabId = (taken: ReadonlySet<string>): TabId => {
 /**
  * Converts plain v1 sheet objects (as an XLSX, CSV or template import parses
  * them) the way the migration converts a stored sheet. A sheet whose ID is
- * taken by an existing tab, or is not a valid tab ID, gets a new one; defined
+ * taken by an existing tab, is not a valid tab ID, or is longer than a short
+ * ID (an engine uuid), gets a new short one; defined
  * names follow their sheet's new ID. Formulas resolve tab names among the
  * imported sheets.
  */
@@ -54,7 +60,11 @@ export function importV1Sheets(
   const used = new Set(taken);
   const refs = planTabs(workbook).map((ref) => {
     const tab =
-      used.has(ref.tab) || !isValidTabId(ref.tab) ? freshTabId(used) : ref.tab;
+      used.has(ref.tab) ||
+      !isValidTabId(ref.tab) ||
+      ref.tab.length > SHORT_TAB_ID_LENGTH
+        ? freshTabId(used)
+        : ref.tab;
     used.add(tab);
     return { ...ref, tab };
   });

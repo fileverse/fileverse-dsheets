@@ -5,7 +5,7 @@ export {
   storeHasContent,
 } from './store';
 export type { SheetStore, SheetStoreOptions } from './store';
-export { newColId, newEntryId, newRowId, isValidTabId } from './ids';
+export { newColId, newEntryId, newRowId, newTabId, isValidTabId } from './ids';
 export { NON_USER_STORE_ORIGINS, STORE_ORIGINS } from './origins';
 export { byPrecedence, resolveFormat } from './format-index';
 export { orderFromIds } from './order';

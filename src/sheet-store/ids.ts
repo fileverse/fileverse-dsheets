@@ -16,6 +16,16 @@ const randomBase62 = (length: number): string => {
 
 export const newRowId = (): string => randomBase62(10);
 export const newColId = (): string => randomBase62(6);
+/** New tab ID: `t` plus 12 hex characters (48 random bits). Tab IDs are repeated in every top-level Yjs name of the tab, so a uuid costs about 24 more bytes per stored cell. */
+export const newTabId = (): string => {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return `t${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+};
+
+/** Longest tab ID the store treats as short; the engine's uuids (36 characters) are not. */
+export const SHORT_TAB_ID_LENGTH = 16;
+
 export const newEntryId = (): string => randomBase62(10);
 
 /** Row or column ID of a migrated sheet: `m_` plus the v1 index. `_` is not base62, so no random ID has this form. */

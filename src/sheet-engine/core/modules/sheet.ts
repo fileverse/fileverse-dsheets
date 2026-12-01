@@ -180,7 +180,7 @@ export function addSheet(
       }
     : sheetData;
   if (sheetName !== undefined) sheetconfig.name = sheetName;
-  if (sheetconfig.id === undefined) sheetconfig.id = uuidv4();
+  if (sheetconfig.id === undefined) sheetconfig.id = id ?? uuidv4();
   if (ctx.hooks.beforeAddSheet?.(sheetconfig) === false) {
     return;
   }

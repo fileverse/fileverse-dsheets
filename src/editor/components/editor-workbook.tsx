@@ -76,6 +76,7 @@ import {
 } from '../hooks/use-sheet-store';
 import { readStoreFormat } from '../../sheet-store';
 import { hooksForMode } from './store-mode-hooks';
+import { storeSheetIdSettings } from '../utils/store-tab-ids';
 // import { useEditorData } from '../hooks/use-editor-data';
 // Use the types defined in types.ts
 type OnboardingHandler = OnboardingHandlerType;
@@ -514,6 +515,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
         // @ts-ignore
         data={workbookData}
         storeBinding={sheetStoreState?.binding}
+        {...storeSheetIdSettings(!!sheetStoreState)}
         toolbarItems={toolbarItems}
         cellContextMenu={cellContextMenu}
         headerContextMenu={headerContextMenu}

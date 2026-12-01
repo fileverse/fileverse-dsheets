@@ -5,6 +5,7 @@ import {
   migratedAxisId,
   newColId,
   newRowId,
+  newTabId,
 } from './ids';
 import { parseTypeName, tabTypeName, workbookTypeName } from './layout';
 
@@ -37,5 +38,14 @@ describe('IDs and type names', () => {
     });
     expect(parseTypeName('S', 'S')).toBeNull();
     expect(parseTypeName('S', 'other/meta')).toBeNull();
+  });
+
+  it('makes short tab IDs: t plus 12 hex characters, valid in type names', () => {
+    const tabs = new Set(Array.from({ length: 2000 }, newTabId));
+    expect(tabs.size).toBe(2000);
+    for (const id of tabs) {
+      expect(id).toMatch(/^t[0-9a-f]{12}$/);
+      expect(isValidTabId(id)).toBe(true);
+    }
   });
 });
