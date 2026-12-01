@@ -58,6 +58,30 @@ export function collectSheetIdsFromFormulaText(
   return ids;
 }
 
+/**
+ * Tabs the dropdowns of `sheetId` read their lists from (`Lists!A1:A3`). The
+ * dropdown shows no options, and rejects every value, while that tab is
+ * demoted to sparse celldata.
+ */
+function dropdownSourceSheets(ctx: Context, sheetId: string): string[] {
+  const index = getSheetIndex(ctx, sheetId);
+  const verification =
+    index != null ? ctx.luckysheetfile[index]?.dataVerification : undefined;
+  if (!verification) return [];
+  const ids = new Set<string>();
+  Object.values(verification).forEach((item) => {
+    const { type, value1 } = (item ?? {}) as {
+      type?: string;
+      value1?: unknown;
+    };
+    if (type !== 'dropdown' || typeof value1 !== 'string') return;
+    collectSheetIdsFromFormulaText(ctx, value1).forEach((id) => {
+      if (id !== sheetId) ids.add(id);
+    });
+  });
+  return [...ids].sort();
+}
+
 function buildCelldataFormulaMap(
   file: Sheet,
 ): Map<string, string> | undefined {
@@ -156,7 +180,11 @@ function sheetsRequiredDenseFingerprint(
   // In-progress cross-sheet formula pick keeps origin dense via rangetosheet.
   const formulaOrigin = ctx.formulaCache.rangetosheet ?? '';
 
+  // Identity, for the same reason as `referenced` above.
+  const dropdownSources = dropdownSourceSheets(ctx, activeSheetId).join(',');
+
   return [
+    dropdownSources,
     activeCalcLen,
     [...referenced].sort().join(','),
     wideParts.join('|'),
@@ -357,6 +385,8 @@ function computeSheetsRequiredDense(
       celldataFormulas,
     );
   }
+
+  dropdownSourceSheets(ctx, activeSheetId).forEach((id) => required.add(id));
 
   // While a formula edit survives sheet switches, keep the origin sheet dense
   // so commit/eval don't fight demote-on-switch. Cheap: one id, no scans.

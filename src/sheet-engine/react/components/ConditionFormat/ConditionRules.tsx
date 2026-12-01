@@ -6,6 +6,8 @@ import React, {
   useState,
   useMemo,
 } from 'react';
+import _ from 'lodash';
+import { resolveRuleKey } from '@sheet-engine/core/modules/cf-rule-key';
 import './index.css';
 import {
   cn,
@@ -192,6 +194,8 @@ const ConditionRules: React.FC<{ context?: any }> = ({ context }) => {
     string | null
   >(null);
   const editKeyRef = useRef<string | null>(null);
+  /** A copy of the rule the dialog opened, to find it again if the list changes under it. */
+  const openedRuleRef = useRef<unknown>(null);
   const firstRenderRef = useRef<boolean>(true);
   const rangeDialogWasOpenRef = useRef(false);
   const [editConditionRange, setEditConditionRange] = useState<string | null>(
@@ -452,6 +456,22 @@ const ConditionRules: React.FC<{ context?: any }> = ({ context }) => {
   const close = useCallback(
     (closeType: string) => {
       const applyConditionRulesByRange = (ctx: any, shouldEdit = false) => {
+        // The rule list can have changed while the dialog was open: find the
+        // rule being edited again, and add the edit as a new rule when a
+        // collaborator deleted it, rather than replace another one.
+        let editKey = editConditionFormatKey;
+        let edit = shouldEdit;
+        if (shouldEdit && openedRuleRef.current != null) {
+          const sheet =
+            ctx.luckysheetfile[getSheetIndex(ctx, ctx.currentSheetId)!];
+          const found = resolveRuleKey(
+            sheet?.luckysheet_conditionformat_save,
+            openedRuleRef.current,
+            editConditionFormatKey,
+          );
+          if (found === null) edit = false;
+          else editKey = found;
+        }
         const typedRanges = (editConditionRange ?? '').trim();
         const parsedRanges = typedRanges ? getRangeByTxt(ctx, typedRanges) : [];
         const previousSelection = ctx.luckysheet_select_save;
@@ -465,8 +485,8 @@ const ConditionRules: React.FC<{ context?: any }> = ({ context }) => {
           generalDialog,
           conditionformat,
           ctx.conditionRules,
-          shouldEdit,
-          shouldEdit ? (editConditionFormatKey as string) : undefined,
+          edit,
+          edit ? (editKey as string) : undefined,
         );
 
         ctx.luckysheet_select_save = previousSelection;
@@ -807,6 +827,9 @@ const ConditionRules: React.FC<{ context?: any }> = ({ context }) => {
                   }}
                   onClick={() => {
                     setEditConditionFormatKey(key);
+                    openedRuleRef.current = _.cloneDeep(
+                      allConditionFormats[key],
+                    );
                     const fmtRule = allConditionFormats[key];
                     setContext((ctx) => {
                       const index = getSheetIndex(
@@ -1035,7 +1058,14 @@ const ConditionRules: React.FC<{ context?: any }> = ({ context }) => {
                           const ruleArr =
                             ctx.luckysheetfile[index]
                               .luckysheet_conditionformat_save || [];
-                          ruleArr.splice(Number(key), 1);
+                          // The list may have changed since it was shown.
+                          const at = resolveRuleKey(
+                            ruleArr,
+                            allConditionFormats?.[key],
+                            key,
+                          );
+                          if (at === null) return ctx;
+                          ruleArr.splice(Number(at), 1);
                           ctx.luckysheetfile[
                             index
                           ].luckysheet_conditionformat_save = ruleArr;

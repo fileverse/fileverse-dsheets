@@ -333,6 +333,13 @@ export class FormulaCache {
 
   rangetosheet?: string;
 
+  /**
+   * Formula cells the next `execFunctionGroup` must run themselves, besides
+   * the ones that read an updated cell. Set by a refresh after a defined name
+   * changed: such a formula holds no cell the change touched, only the name.
+   */
+  forcedFormulaCells?: { r: number; c: number; i: string }[];
+
   rangedrag_column_start?: boolean;
 
   rangedrag_row_start?: boolean;
@@ -777,7 +784,9 @@ export class FormulaCache {
         const cell =
           context?.formulaCache.execFunctionGlobalData?.[cacheKey] ||
           flowdata?.[startRow]?.[startCol];
-        done(that.tryGetCellAsNumber(cell));
+        // The parser reads `undefined` as "no such name" (#NAME?), so an
+        // empty cell is given as null, the empty value.
+        done(that.tryGetCellAsNumber(cell) ?? null);
         return;
       }
 
@@ -2650,8 +2659,10 @@ export function refreshFormulasUsingDefinedNames(
   if (!touched.length) return;
 
   ctx.formulaCache.execFunctionExist = touched;
+  ctx.formulaCache.forcedFormulaCells = touched;
   // @ts-expect-error: full named-range refresh passes null for origin
   execFunctionGroup(ctx, null, null, null, null, getFlowdata(ctx));
+  ctx.formulaCache.forcedFormulaCells = undefined;
   ctx.formulaCache.execFunctionExist = undefined;
 }
 
@@ -3091,6 +3102,20 @@ export function execFunctionGroup(
       updateValueArray.push(formulaObject);
     }
   });
+
+  const forcedCells = ctx.formulaCache.forcedFormulaCells;
+  ctx.formulaCache.forcedFormulaCells = undefined;
+  if (forcedCells && !isForce) {
+    const queued = new Set(
+      updateValueArray.map((fo: { key: string }) => fo.key),
+    );
+    forcedCells.forEach((cell) => {
+      const key = `r${cell.r}c${cell.c}i${cell.i}`;
+      if (queued.has(key) || !(key in formulaObjects)) return;
+      queued.add(key);
+      updateValueArray.push(formulaObjects[key]);
+    });
+  }
 
   // Named ranges (and other non-A1 refs) never appear in formulaArray, so the
   // text-scan above misses them. Seed the run list from the reverse dep graph

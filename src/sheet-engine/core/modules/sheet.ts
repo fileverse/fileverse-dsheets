@@ -215,9 +215,12 @@ export function deleteSheet(ctx: Context, id: string) {
 
   // $(`#luckysheet-sheets-item${index}`).remove();
   // $(`#luckysheet-datavisual-selection-set-${index}`).remove();
+  // Read once: the map below lowers the deleted sheet's own order too, and
+  // the sheets after it in the list would then compare against that.
+  const deletedOrder = ctx.luckysheetfile[arrIndex].order as number;
   ctx.luckysheetfile = ctx.luckysheetfile.map((sheet) => {
     sheet.order =
-      (sheet.order as number) < (ctx.luckysheetfile[arrIndex].order as number)
+      (sheet.order as number) < deletedOrder
         ? sheet.order
         : (sheet.order as number) - 1;
     return sheet;

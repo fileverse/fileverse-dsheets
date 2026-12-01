@@ -5013,6 +5013,11 @@ export function handleRowHeaderMouseDown(
     // 允许编辑后的后台更新时
     // server.saveParam("mv", ctx.currentSheetId, ctx.luckysheet_select_save);
   }
+  // A right-click opens the context menu, and the button-up lands on the menu,
+  // not here. Left set, the header selection kept growing under the pointer
+  // as it moved to a menu item, so "Insert 1 rows" inserted every row it
+  // passed over (TEC-3426).
+  if (e.button === 2) ctx.luckysheet_rows_selected_status = false;
 }
 
 export function handleColumnHeaderMouseDown(
@@ -5425,6 +5430,11 @@ export function handleColumnHeaderMouseDown(
     // // 允许编辑后的后台更新时
     // server.saveParam("mv", ctx.currentSheetId, ctx.luckysheet_select_save);
   }
+  // A right-click opens the context menu, and the button-up lands on the menu,
+  // not here. Left set, the header selection kept growing under the pointer
+  // as it moved to a menu item, so "Insert 1 rows" inserted every row it
+  // passed over (TEC-3426).
+  if (e.button === 2) ctx.luckysheet_cols_selected_status = false;
 }
 
 export function handleColSizeHandleMouseDown(
