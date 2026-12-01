@@ -387,6 +387,8 @@ export function handleCellAreaMouseDown(
       target?.id === 'luckysheet-functionbox-cell';
     if (!clickedInEditor) {
       ctx.luckysheetCellUpdate = [];
+      // The edit ends here, so its formula origin must not outlive it.
+      ctx.formulaCache.rangetosheet = undefined;
       resetFormulaArrowSession(ctx);
       globalCache.enteredEditByTyping = false;
       delete globalCache.pendingTypeOverCell;
@@ -5639,6 +5641,8 @@ export function handleColFreezeHandleMouseDown(
   cancelActiveImgItem(ctx, globalCache);
 
   ctx.luckysheetCellUpdate = [];
+  // The edit ends here, so its formula origin must not outlive it.
+  ctx.formulaCache.rangetosheet = undefined;
   resetFormulaArrowSession(ctx);
 
   // let mouse = mouseposition(event.pageX, event.pageY);
@@ -5696,6 +5700,8 @@ export function handleRowFreezeHandleMouseDown(
   cancelActiveImgItem(ctx, globalCache);
 
   ctx.luckysheetCellUpdate = [];
+  // The edit ends here, so its formula origin must not outlive it.
+  ctx.formulaCache.rangetosheet = undefined;
   resetFormulaArrowSession(ctx);
 
   // let mouse = mouseposition(event.pageX, event.pageY);

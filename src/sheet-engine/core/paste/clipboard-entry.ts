@@ -70,6 +70,8 @@ export function handlePaste(ctx: Context, e: ClipboardEvent) {
 
   if (selectionCache.isPasteAction) {
     ctx.luckysheetCellUpdate = [];
+    // The edit ends here, so its formula origin must not outlive it.
+    ctx.formulaCache.rangetosheet = undefined;
     selectionCache.isPasteAction = false;
     const pasteValuesOnly = selectionCache.isPasteValuesOnly;
     selectionCache.isPasteValuesOnly = false;

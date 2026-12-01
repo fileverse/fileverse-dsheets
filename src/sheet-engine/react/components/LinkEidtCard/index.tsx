@@ -406,6 +406,8 @@ export const LinkEditCard: React.FC<LinkCardProps> = ({
           linkAddress,
         );
         draftCtx.luckysheetCellUpdate = [];
+        // The edit ends here, so its formula origin must not outlive it.
+        draftCtx.formulaCache.rangetosheet = undefined;
         jfrefreshgrid(draftCtx, null, undefined);
         return;
       }
@@ -422,9 +424,13 @@ export const LinkEditCard: React.FC<LinkCardProps> = ({
       });
       if (!applyToSelection) {
         draftCtx.luckysheetCellUpdate = [];
+        // The edit ends here, so its formula origin must not outlive it.
+        draftCtx.formulaCache.rangetosheet = undefined;
         jfrefreshgrid(draftCtx, null, undefined);
       } else if (!wasInCellEdit) {
         draftCtx.luckysheetCellUpdate = [];
+        // The edit ends here, so its formula origin must not outlive it.
+        draftCtx.formulaCache.rangetosheet = undefined;
         jfrefreshgrid(draftCtx, null, undefined);
       }
     });
