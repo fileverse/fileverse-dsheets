@@ -5,7 +5,11 @@ import {
   execfunction,
   groupValuesRefresh,
 } from '../sheet-engine/core/modules/formula';
-import { isFormulaEvalPending } from '../sheet-engine/core/modules/formula-async-eval';
+import {
+  FORMULA_ASYNC_EVAL_THRESHOLD,
+  isFormulaEvalPending,
+  type FormulaAsyncEvalJob,
+} from '../sheet-engine/core/modules/formula-async-eval';
 import { clearRangeValuePassCache } from '../sheet-engine/core/modules/formula-range-cache';
 import { collectTransitiveFormulaDependents } from '../sheet-engine/core/modules/formula-transitive-deps';
 import type { CellResult, TabId } from '../sheet-store';
@@ -58,6 +62,56 @@ export function takePendingJob(ctx: Context): void {
 export const hasTakenCells = (ctx: Context): boolean =>
   (taken.get(ctx.formulaCache)?.size ?? 0) > 0;
 
+let rebuiltJobs = 0;
+
+/** A cell a rebuilt job will compute, at the position its row and column ID hold now. */
+type JobCell = { tab: TabId; r: number; c: number; formula: string };
+
+/**
+ * Puts the cells a taken job had still to compute back as a background job,
+ * at the positions their row and column IDs hold now. A job the group pass
+ * has already started keeps its own cells, after these.
+ */
+function startRebuiltJob(
+  ctx: Context,
+  cells: JobCell[],
+  calcChainKeys: string[],
+): void {
+  const started = ctx.formulaAsyncEval;
+  const mine = new Set(cells.map(({ tab, r, c }) => `${tab}:${r}:${c}`));
+  const list: FormulaAsyncEvalJob['formulaRunList'] = cells.map(
+    ({ tab, r, c, formula }) => ({ r, c, id: tab, calc_funcStr: formula }),
+  );
+  if (started)
+    for (const item of started.formulaRunList.slice(started.nextIndex))
+      if (!mine.has(`${item.id}:${item.r}:${item.c}`)) list.push(item);
+  rebuiltJobs += 1;
+  ctx.formulaAsyncEval = {
+    formulaRunList: list,
+    calcChainKeys: started?.calcChainKeys ?? calcChainKeys,
+    impactedByCircular: started?.impactedByCircular ?? [],
+    cycleNodes: started?.cycleNodes ?? [],
+    workerSnapshotKey: `formula-job-rebuilt-${rebuiltJobs}`,
+    fullPassEpoch: null,
+    nextIndex: 0,
+    total: list.length,
+    debug: started?.debug ?? {
+      mode: 'main-thread',
+      lastChunkMs: 0,
+      lastChunkSize: 0,
+      completedChunks: 0,
+      fallbackChunks: 0,
+      workerAvailable: false,
+      unsafeFormulaCount: 0,
+      workerFormulaCount: 0,
+      totalWorkerFormulas: 0,
+      totalMainThreadFormulas: 0,
+      lastError: null,
+    },
+  };
+  ctx.isFormulaCalculating = true;
+}
+
 /**
  * Computes the cells whose content the store changed, on any tab, and
  * everything that depends on them: a changed formula is evaluated (and its
@@ -74,8 +128,9 @@ export const hasTakenCells = (ctx: Context): boolean =>
  * the pass computes their dependents from it and does not compute them first.
  * A pending formula job is taken first (`takePendingJob`); with `pending`,
  * for a recorded recipe, the cells taken from jobs are computed too, where
- * they are now. Returns the formula cells recomputed and the results they
- * show.
+ * they are now: 15 or more of them are rebuilt as a background job (the
+ * engine's own threshold), fewer are computed at once. Returns the formula
+ * cells recomputed and the results they show.
  */
 export function recalculate(
   ctx: Context,
@@ -90,14 +145,7 @@ export function recalculate(
   takePendingJob(ctx);
   let cells = given;
   const own = options.pending ? taken.get(ctx.formulaCache) : undefined;
-  if (own) {
-    taken.delete(ctx.formulaCache);
-    const asked = new Set(given.map(idKey));
-    cells = [
-      ...given,
-      ...[...own.values()].filter((c) => !asked.has(idKey(c))),
-    ];
-  }
+  if (own) taken.delete(ctx.formulaCache);
   const index = PositionIndex.fromSheets(ctx.luckysheetfile);
   const dataOf = (tab: TabId) =>
     ctx.luckysheetfile.find((s) => s.id === tab)?.data;
@@ -108,6 +156,22 @@ export function recalculate(
   const kept = (tab: TabId, r: number, c: number) =>
     !!options.keep?.(tab, r, c) ||
     (!!options.keepVolatile && VOLATILE.test(formulaOf(tab, r, c) ?? ''));
+  // The cells a taken job had still to compute, where they are now. A job's
+  // worth of them stays a background job instead of freezing the main thread.
+  let jobCells: JobCell[] = [];
+  if (own) {
+    const asked = new Set(given.map(idKey));
+    const fresh = [...own.values()].filter((c) => !asked.has(idKey(c)));
+    const shown: JobCell[] = [];
+    for (const { tab, row, col } of fresh) {
+      const r = index.indexOf(tab, 'rows', row);
+      const c = index.indexOf(tab, 'cols', col);
+      const formula = r >= 0 && c >= 0 ? formulaOf(tab, r, c) : null;
+      if (formula && !kept(tab, r, c)) shown.push({ tab, r, c, formula });
+    }
+    if (shown.length >= FORMULA_ASYNC_EVAL_THRESHOLD) jobCells = shown;
+    else cells = [...given, ...fresh];
+  }
   const changed: Array<{ r: number; c: number; i: TabId }> = [];
   // The calc chain's entries once, read from the committed state: without
   // the set, each evaluation scans the chain through the draft.
@@ -135,6 +199,10 @@ export function recalculate(
     const c = index.indexOf(tab, 'cols', col);
     if (dataOf(tab) && r >= 0 && c >= 0) changed.push({ r, c, i: tab });
   }
+  // The job's cells are not computed here, but the pass still finds what
+  // depends on them.
+  for (const { tab, r, c } of jobCells) changed.push({ r, c, i: tab });
+  const passFrom = ctx.groupValuesRefreshData.length;
   if (changed.length > 0) {
     ctx.formulaCache.execFunctionExist = changed.reverse();
     // @ts-expect-error: a pass over every changed cell passes null for the origin
@@ -142,6 +210,31 @@ export function recalculate(
     ctx.formulaCache.execFunctionExist = undefined;
     if (!isFormulaEvalPending(ctx))
       ctx.formulaCache.execFunctionGlobalData = null as never;
+  }
+  if (jobCells.length > 0) {
+    // What the pass computed read the job's cells as they were, so it is
+    // computed again after them, in the order the pass ran it, and the values
+    // it gave are not shown or stored meanwhile.
+    const mine = new Set(jobCells.map(({ tab, r, c }) => `${tab}:${r}:${c}`));
+    const later: JobCell[] = [];
+    const queued = new Set<string>();
+    for (const item of (
+      ctx.groupValuesRefreshData as Array<{ r: number; c: number; id: TabId }>
+    ).slice(passFrom)) {
+      const key = `${item.id}:${item.r}:${item.c}`;
+      const formula = formulaOf(item.id, item.r, item.c);
+      if (mine.has(key) || queued.has(key) || !formula) continue;
+      if (kept(item.id, item.r, item.c)) continue;
+      queued.add(key);
+      later.push({ tab: item.id, r: item.r, c: item.c, formula });
+    }
+    ctx.groupValuesRefreshData = (
+      ctx.groupValuesRefreshData as Array<{ r: number; c: number; id: TabId }>
+    ).filter((item) => {
+      const key = `${item.id}:${item.r}:${item.c}`;
+      return !mine.has(key) && !queued.has(key);
+    }) as never;
+    startRebuiltJob(ctx, [...jobCells, ...later], [...chained]);
   }
   const refreshed = ctx.groupValuesRefreshData as Array<{
     r: number;

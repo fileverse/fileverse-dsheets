@@ -246,6 +246,7 @@ describe("this client's formula job when a collaborator's batch arrives first", 
       later?.restore();
       a.drain();
       await a.binding.idle();
+      a.binding.flushRepairs();
       toB.all();
       await b.binding.idle();
       b.drain();
@@ -281,6 +282,7 @@ describe("this client's formula job when a collaborator's batch arrives first", 
       later?.restore();
       a.drain();
       await a.binding.idle();
+      a.binding.flushRepairs();
       toB.all();
       await b.binding.idle();
       b.drain();
@@ -318,6 +320,7 @@ describe("this client's formula job when a collaborator's batch arrives first", 
       later?.restore();
       a.drain();
       await a.binding.idle();
+      a.binding.flushRepairs();
       toB.all();
       await b.binding.idle();
       b.drain();
@@ -366,6 +369,7 @@ describe("this client's formula job when a collaborator's batch arrives first", 
     stale();
     a.drain();
     await a.binding.idle();
+    a.binding.flushRepairs();
     toB.all();
     await b.binding.idle();
     b.drain();
@@ -433,6 +437,7 @@ describe("this client's formula job when a collaborator's batch arrives first", 
     await a.binding.idle();
     a.drain();
     await a.binding.idle();
+    a.binding.flushRepairs();
     toB.all();
     await b.binding.idle();
     const want = column(b, 2);
@@ -472,13 +477,20 @@ describe("this client's formula job when a collaborator's batch arrives first", 
     await a.binding.idle();
     a.drain();
     await a.binding.idle();
+    a.binding.flushRepairs();
     const want = Object.fromEntries(
       Array.from({ length: 20 }, (_, i) => [
         `r${i}`,
         `=$A$2*${i + 1}|${2 * (i + 1)}`,
       ]),
     );
-    expect(first).toEqual(want);
+    // Right after the batch each formula is on its own row; its value waits
+    // for the rebuilt background job.
+    const formulas = (col: Record<string, string>) =>
+      Object.fromEntries(
+        Object.entries(col).map(([id, text]) => [id, text.split('|')[0]]),
+      );
+    expect(formulas(first)).toEqual(formulas(want));
     expect(a.ctx.formulaAsyncEval).toBeNull();
     expect(column(a, 1)).toEqual(want);
     expect(column(await reopened(a), 1)).toEqual(want);
@@ -800,4 +812,234 @@ describe("a collaborator's results-only batch", () => {
         expect(shownOn(engine, TAB, 0, 3)).toBe(300);
       }
     });
+});
+
+describe("a collaborator's change arriving mid-job keeps the job in the background", () => {
+  /** The row IDs the pending job will compute, by the positions it holds now. */
+  const jobRows = (engine: BoundEngine) =>
+    (engine.ctx.formulaAsyncEval?.formulaRunList ?? [])
+      .map((f) => sheetOf(engine).rowIds![f.r])
+      .sort();
+
+  const rowsR = (from: number, to: number) =>
+    Array.from({ length: to - from }, (_, i) => `r${from + i}`).sort();
+
+  const insertAbove = (engine: BoundEngine) =>
+    engine.edit((d) =>
+      insertRowCol(
+        d,
+        {
+          type: 'row',
+          index: 0,
+          count: 1,
+          direction: 'lefttop',
+          id: TAB,
+        } as never,
+        false,
+      ),
+    );
+
+  const wantRows = (rate: number, first: number, count: number) =>
+    Object.fromEntries(
+      Array.from({ length: count }, (_, i) => [
+        `r${first + i}`,
+        `=$A$${rate}*${i + 1}|${2 * (i + 1)}`,
+      ]),
+    );
+
+  it("a row inserted above: the job is rebuilt for the formulas' rows, not finished at once", async () => {
+    const pair = await manualPair(30, 3);
+    const { a, b, toA, toB } = pair;
+    await rated(pair, 0, 0);
+    a.edit(set(0, 0, '2'));
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    insertAbove(b);
+    await b.binding.idle();
+    toA.all();
+    await a.binding.idle();
+    await Promise.resolve();
+    expect(a.ctx.formulaAsyncEval).not.toBeNull();
+    expect(a.ctx.isFormulaCalculating).toBe(true);
+    expect(a.ctx.formulaAsyncEval?.nextIndex).toBe(0);
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    expect(jobRows(a)).toEqual(rowsR(0, 20));
+    a.drain();
+    await a.binding.idle();
+    a.binding.flushRepairs();
+    toB.all();
+    await b.binding.idle();
+    b.drain();
+    await b.binding.idle();
+    for (const engine of [a, b, await reopened(a)])
+      expect(column(engine, 1)).toEqual(wantRows(2, 0, 20));
+  });
+
+  it("a row deleted above one of the job's formulas: the job drops it and keeps the rest", async () => {
+    const pair = await manualPair(30, 3);
+    const { a, b, toA, toB } = pair;
+    await rated(pair, 0, 2);
+    a.edit(set(0, 0, '2'));
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    // Row 5 holds the formula `=$A$1*4` (rows 2..21 hold 1..20).
+    b.edit((d) =>
+      deleteRowCol(d, { type: 'row', start: 5, end: 5, id: TAB } as never),
+    );
+    b.drain();
+    await b.binding.idle();
+    toA.all();
+    await a.binding.idle();
+    await Promise.resolve();
+    expect(a.ctx.formulaAsyncEval).not.toBeNull();
+    expect(a.ctx.formulaAsyncEval?.total).toBe(19);
+    expect(jobRows(a)).not.toContain('r5');
+    a.drain();
+    await a.binding.idle();
+    a.binding.flushRepairs();
+    toB.all();
+    await b.binding.idle();
+    b.drain();
+    await b.binding.idle();
+    // Formula n sits on row r(n + 1); the one on r5 (n = 4) is gone.
+    const wantAfter = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => i + 1)
+        .filter((n) => n !== 4)
+        .map((n) => [`r${n + 1}`, `=$A$1*${n}|${2 * n}`]),
+    );
+    for (const engine of [a, b, await reopened(a)])
+      expect(column(engine, 1)).toEqual(wantAfter);
+  });
+
+  it('rows sorted by a collaborator: the job is rebuilt on the same rows', async () => {
+    const pair = await manualPair(30, 3);
+    const { a, b, toA, toB } = pair;
+    await rated(pair, 25, 0);
+    a.edit(set(25, 0, '2'));
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    const rows = sheetOf(b).rowIds!;
+    b.store.apply([
+      {
+        op: 'sort',
+        tab: TAB,
+        axis: 'rows',
+        orderedIds: [...rows.slice(0, 20).reverse(), ...rows.slice(20)],
+      },
+    ]);
+    await b.binding.idle();
+    toA.all();
+    await a.binding.idle();
+    await Promise.resolve();
+    expect(a.ctx.formulaAsyncEval).not.toBeNull();
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    expect(jobRows(a)).toEqual(rowsR(0, 20));
+    a.drain();
+    await a.binding.idle();
+    a.binding.flushRepairs();
+    toB.all();
+    await b.binding.idle();
+    b.drain();
+    await b.binding.idle();
+    for (const engine of [a, b, await reopened(a)])
+      expect(column(engine, 1)).toEqual(wantRows(26, 0, 20));
+  });
+
+  it("a collaborator's new formula reading a cell the job has not computed yet is computed after it", async () => {
+    const pair = await manualPair(30, 4);
+    const { a, b, toA, toB } = pair;
+    await rated(pair, 0, 0);
+    a.edit(set(0, 0, '2'));
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    // B20 is still 20 here; the job will make it 40.
+    b.edit(set(25, 2, '=B20+1'));
+    await b.binding.idle();
+    toA.all();
+    await a.binding.idle();
+    await Promise.resolve();
+    expect(a.ctx.formulaAsyncEval).not.toBeNull();
+    a.drain();
+    await a.binding.idle();
+    // This client's own value, before the collaborator's recomputed one arrives.
+    expect(shown(a, 19, 1)).toBe(40);
+    expect(shown(a, 25, 2)).toBe(41);
+    a.binding.flushRepairs();
+    toB.all();
+    await b.binding.idle();
+    b.drain();
+    await b.binding.idle();
+    b.binding.flushRepairs();
+    toA.all();
+    await a.binding.idle();
+    for (const engine of [a, b, await reopened(a)]) {
+      expect(shown(engine, 19, 1)).toBe(40);
+      expect(shown(engine, 25, 2)).toBe(41);
+    }
+  });
+
+  it('two collaborator batches in a row mid-job rebuild the job twice and still land every value', async () => {
+    const pair = await manualPair(30, 3);
+    const { a, b, toA, toB } = pair;
+    await rated(pair, 0, 0);
+    a.edit(set(0, 0, '2'));
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    insertAbove(b);
+    insertAbove(b);
+    await b.binding.idle();
+    toA.next();
+    await a.binding.idle();
+    await Promise.resolve();
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    toA.all();
+    await a.binding.idle();
+    await Promise.resolve();
+    expect(a.ctx.formulaAsyncEval).not.toBeNull();
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    expect(jobRows(a)).toEqual(rowsR(0, 20));
+    a.drain();
+    await a.binding.idle();
+    a.binding.flushRepairs();
+    toB.all();
+    await b.binding.idle();
+    b.drain();
+    await b.binding.idle();
+    for (const engine of [a, b, await reopened(a)])
+      expect(column(engine, 1)).toEqual(wantRows(3, 0, 20));
+  });
+
+  it('only the cells the job had still to compute are rebuilt', async () => {
+    const pair = await manualPair(80, 3);
+    const { a, b, toA, toB } = pair;
+    a.edit(set(0, 0, '1'));
+    for (let r = 0; r < 70; r += 1) a.edit(set(r + 1, 1, `=$A$1*${r + 1}`));
+    a.drain();
+    toB.all();
+    await b.binding.idle();
+    b.drain();
+    toA.all();
+    await a.binding.idle();
+    a.edit(set(0, 0, '2'));
+    expect(a.ctx.formulaAsyncEval?.total).toBe(70);
+    expect(a.runChunk()).toBe(true);
+    expect(a.ctx.formulaAsyncEval?.nextIndex).toBe(50);
+    insertAbove(b);
+    await b.binding.idle();
+    toA.all();
+    await a.binding.idle();
+    await Promise.resolve();
+    expect(a.ctx.formulaAsyncEval?.total).toBe(20);
+    expect(a.ctx.formulaAsyncEval?.nextIndex).toBe(0);
+    a.drain();
+    await a.binding.idle();
+    a.binding.flushRepairs();
+    toB.all();
+    await b.binding.idle();
+    b.drain();
+    await b.binding.idle();
+    const want = Object.fromEntries(
+      Array.from({ length: 70 }, (_, i) => [
+        `r${i + 1}`,
+        `=$A$2*${i + 1}|${2 * (i + 1)}`,
+      ]),
+    );
+    for (const engine of [a, b, await reopened(a)])
+      expect(column(engine, 1)).toEqual(want);
+  });
 });
