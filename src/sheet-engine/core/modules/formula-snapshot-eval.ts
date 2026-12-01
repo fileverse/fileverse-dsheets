@@ -3,6 +3,7 @@ import { Parser, ERROR_REF } from '@sheet-engine/formula-parser';
 import type { Cell, CellMatrix } from '../types';
 import {
   cellAsFormulaValue,
+  cryptoUnitOfCell,
   formulaOutput,
   normalizeDateArithmeticForParser,
   prepareFormulaText,
@@ -175,7 +176,12 @@ export function evalFormulasInSnapshot(
     const cacheKey = `${cellCoord.row.index}_${cellCoord.column.index}_${sheetId}`;
     const cell =
       globalData[cacheKey] || flowdata?.[cellCoord.row.index]?.[cellCoord.column.index];
-    done(cellAsFormulaValue(cell as Cell));
+    const unit = cryptoUnitOfCell(cell as Cell);
+    done(
+      cellAsFormulaValue(cell as Cell),
+      unit?.cryptoDenomination,
+      unit?.cryptoDecimal,
+    );
   });
 
   parser.on(

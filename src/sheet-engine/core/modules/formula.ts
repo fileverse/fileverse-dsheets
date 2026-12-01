@@ -3,6 +3,7 @@ import { Parser, ERROR_REF } from '@sheet-engine/formula-parser';
 import {
   CIRCULAR_REF_ERROR,
   cellAsFormulaValue,
+  cryptoUnitOfCell,
   definedNamePattern,
   formulaOutput,
   normalizeDateArithmeticForParser,
@@ -639,7 +640,8 @@ export class FormulaCache {
           context?.formulaCache.execFunctionGlobalData?.[cacheKey] ||
           flowdata?.[cellCoord.row.index]?.[cellCoord.column.index];
         const v = that.tryGetCellAsNumber(cell);
-        done(v);
+        const unit = cryptoUnitOfCell(cell);
+        done(v, unit?.cryptoDenomination, unit?.cryptoDecimal);
       },
     );
 

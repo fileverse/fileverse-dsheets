@@ -63,6 +63,27 @@ export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
 }
 
 /**
+ * The crypto unit and decimals a cell shows ("9.00 ETH" is ETH with 2), or
+ * null when its shown text carries none. A formula that reads a single cell
+ * takes its result's unit from this, as a range does from its cells.
+ */
+export function cryptoUnitOfCell(
+  cell: Cell | null | undefined,
+): { cryptoDenomination: string; cryptoDecimal: number } | null {
+  const shown = (cell as { m?: unknown } | null | undefined)?.m;
+  if (typeof shown !== 'string') return null;
+  if (!['ETH', 'SOL', 'BTC'].some((unit) => shown.includes(unit))) return null;
+  const [amount, unit] = shown.split(' ');
+  if (!unit) return null;
+  return {
+    cryptoDenomination: unit,
+    cryptoDecimal: amount.includes('.')
+      ? (amount.split('.')[1]?.length ?? 0)
+      : 0,
+  };
+}
+
+/**
  * A range's values as a formula reads them, and the crypto denomination its
  * cells share ('' when they have none or mix two).
  */

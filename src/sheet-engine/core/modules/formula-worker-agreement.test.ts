@@ -128,6 +128,31 @@ describe("the formula worker gives the main thread's results", () => {
   });
 });
 
+describe('a single-cell reference to a crypto cell carries its unit', () => {
+  // A1 and A2 show "6.00 ETH"; A4 is a plain 4; C1 holds a number in `m`.
+  for (const [what, formula, expected] of [
+    ['a bare reference', '=A1', '6.00 ETH'],
+    ['arithmetic on it', '=A1*2', '12.00 ETH'],
+    ['arithmetic with a plain cell', '=A1+A4', '10.00 ETH'],
+    ['two crypto cells added', '=A1+A2', '12.00 ETH'],
+    ['an absolute reference', '=$A$1*2', '12.00 ETH'],
+    ['a range of one crypto cell', '=SUM(A1:A1)', '6.00 ETH'],
+    ['plain cells carry no unit', '=A4*2+1', 9],
+    ['a cell whose display value is a number', '=C1+C2', 11],
+  ] as const)
+    it(`${what}: both evaluators show ${JSON.stringify(expected)}`, () => {
+      expect(mainResults([formula])).toEqual([expected]);
+      expect(workerResults([formula])).toEqual([expected]);
+    });
+
+  it('the unit does not leak into the next formula, on either evaluator', () => {
+    const formulas = ['=A1*2', '=A4*2+1', '=A1+A4', '=C1+C2'];
+    const expected = ['12.00 ETH', 9, '10.00 ETH', 11];
+    expect(mainResults(formulas)).toEqual(expected);
+    expect(workerResults(formulas)).toEqual(expected);
+  });
+});
+
 describe("the main thread's results the shared helpers give", () => {
   for (const [what, formula, expected] of [
     ['an unknown function shows #ERROR', '=NOSUCHFUNCTION(1)', '#ERROR'],
@@ -227,7 +252,7 @@ function settle(ctx: any) {
 }
 
 describe('a crypto sum typed into a cell that has a dependent', () => {
-  it('keeps its denomination, and the dependent reads its amount', () => {
+  it('keeps its denomination, and the dependent reads its amount and carries the unit', () => {
     const data = fixtures();
     data[0][1] = { v: 0, m: '0', f: '=A7*2' };
     const ctx = makeCtx(data, [{ r: 0, c: 1, id: 's1' }]);
@@ -236,7 +261,8 @@ describe('a crypto sum typed into a cell that has a dependent', () => {
     updateCell(ctx, 6, 0, null, '=SUM(A1:A2)');
     settle(ctx);
     expect(data[6][0]?.v).toBe('12.00 ETH');
-    expect(data[0][1]?.v).toBe(24);
+    // A single-cell reference to a crypto cell sets the unit (TEC-3416).
+    expect(data[0][1]?.v).toBe('24.00 ETH');
   });
 });
 
