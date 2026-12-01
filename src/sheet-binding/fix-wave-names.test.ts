@@ -191,9 +191,9 @@ function deferRecipes(engine: BoundEngine) {
   };
 }
 
-describe('a name the store repairs after a collaborator deleted its end row', () => {
+describe('a name a collaborator repointed onto a row that was deleted at the same time', () => {
   for (const deferred of [false, true])
-    it(`gives the formulas naming it the new value as soon as the repair is made (${deferred ? 'deferred' : 'eager'} apply)`, async () => {
+    it(`is hidden on the engine that saw the delete, stays stored, and comes back when the delete is undone (${deferred ? 'deferred' : 'eager'} apply)`, async () => {
       const pair = await makeRelayedPair(10, 6);
       const { a, b, toA, toB } = pair;
       const both = async () => {
@@ -234,8 +234,8 @@ describe('a name the store repairs after a collaborator deleted its end row', ()
       await later?.run();
       b.binding.flushRepairs();
       await b.binding.idle();
-      expect(b.ctx.definedNames.map((dn) => dn.range.row)).toEqual([[3, 3]]);
-      expect(valueAt(b, 0, 5)).toBe(4);
+      expect(b.ctx.definedNames).toEqual([]);
+      expect(valueAt(b, 0, 5)).not.toBe(9);
       await both();
       const writes = new Map([
         [a, 0],
@@ -248,7 +248,16 @@ describe('a name the store repairs after a collaborator deleted its end row', ()
       await both();
       expect([...writes.values()]).toEqual([0, 0]);
       const again = await reopened(b);
-      for (const engine of [a, b, again]) expect(valueAt(engine, 0, 5)).toBe(4);
+      expect(again.ctx.definedNames).toEqual([]);
+      expect(Object.keys((await a.store.open()).names)).toHaveLength(1);
+      b.binding.undo();
+      await both();
+      for (const engine of [a, b]) {
+        expect(engine.ctx.definedNames.map((dn) => dn.range.row)).toEqual([
+          [3, 4],
+        ]);
+        expect(valueAt(engine, 0, 5)).toBe(9);
+      }
       expect([...a.events, ...b.events]).toEqual([]);
     });
 });

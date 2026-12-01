@@ -20,8 +20,6 @@ import {
 } from './layout';
 import {
   deleteRawPositions,
-  deletedGap,
-  nextSurvivor,
   firstRawPosition,
   hiddenRawPositions,
   insertedNextToRepeats,
@@ -34,7 +32,6 @@ import {
 } from './order';
 import { STORE_ORIGINS } from './origins';
 import {
-  deletedEnds,
   keepPositions,
   rangeSpan,
   shrinkEnds,
@@ -47,7 +44,6 @@ import {
 import { resultsEqual } from './results';
 import type {
   Axis,
-  AxisPoint,
   BatchOrigin,
   CellContent,
   CellRef,
@@ -132,21 +128,6 @@ type WorkbookTypes = Record<WorkbookMapName, Y.Map<unknown>> & {
 };
 
 const UNDO_EXCLUDED: ReadonlySet<TabMapName> = new Set(['results']);
-
-type RangeHolder = 'ranges' | 'merges' | 'dv' | 'cf' | 'props';
-const RANGE_HOLDERS: ReadonlySet<string> = new Set<RangeHolder>([
-  'ranges',
-  'merges',
-  'dv',
-  'cf',
-  'props',
-]);
-
-/** Entry IDs to visit in each map that holds ranges; `props` visits the filter when it lists `filterRange`. */
-type EntryKeys = Map<RangeHolder, Set<string>>;
-
-/** Where a batch may have left a range end on a deleted row or column: whole tabs whose deleted marks changed, entries it wrote, and names it wrote. */
-type EndScope = { tabs: Map<TabState, EntryKeys | 'all'>; names: Set<string> };
 
 const isRange = (value: unknown): value is RangeRef =>
   value !== null &&
@@ -714,7 +695,6 @@ class Store implements SheetStore {
       const mark: DeletedMark = {
         at,
         prev: previousSurvivor(before, id, removing),
-        next: nextSurvivor(before, id, removing),
       };
       this.deletedMarks(state, axis).set(id, mark);
     }
@@ -760,23 +740,7 @@ class Store implements SheetStore {
     }
   }
 
-  /** Rewrites the tab's ranges, merges, rules and filter with `update`: all of them, or only the entries `keys` lists. */
-  private updateTabRanges(
-    state: TabState,
-    axis: Axis,
-    update: EndsUpdate,
-    keys?: EntryKeys,
-  ) {
-    const visit = (
-      name: RangeHolder,
-      each: (value: unknown, id: string) => void,
-    ) => {
-      const map = state.maps[name];
-      if (!keys) map.forEach(each);
-      else
-        for (const id of keys.get(name) ?? [])
-          if (map.has(id)) each(map.get(id), id);
-    };
+  private updateTabRanges(state: TabState, axis: Axis, update: EndsUpdate) {
     const updateOne = (range: RangeRef) => updateRange(range, axis, update);
     /** Undefined when no range changes; otherwise the ranges left. */
     const updateList = (ranges: RangeRef[]): RangeRef[] | undefined => {
@@ -793,18 +757,18 @@ class Store implements SheetStore {
       return changed ? out : undefined;
     };
     const filter = state.maps.props.get('filterRange');
-    if (isRange(filter) && (!keys || keys.get('props')?.has('filterRange'))) {
+    if (isRange(filter)) {
       const next = updateOne(filter);
       if (next === null) state.maps.props.delete('filterRange');
       else if (next) state.maps.props.set('filterRange', next);
     }
-    visit('ranges', (value, id) => {
+    state.maps.ranges.forEach((value, id) => {
       const entry = value as RangeEntry;
       const next = updateOne(entry.range);
       if (next === null) state.maps.ranges.delete(id);
       else if (next) state.maps.ranges.set(id, { ...entry, range: next });
     });
-    visit('merges', (value, id) => {
+    state.maps.merges.forEach((value, id) => {
       const entry = value as MergeEntry;
       const next = updateOne(entry.range);
       if (next === null) state.maps.merges.delete(id);
@@ -812,7 +776,7 @@ class Store implements SheetStore {
     });
     for (const name of ['dv', 'cf'] as const) {
       const map = state.maps[name];
-      visit(name, (value, id) => {
+      map.forEach((value, id) => {
         const entry = value as RuleEntry;
         const ranges = updateList(entry.ranges);
         const rule = entry.rule as JsonObject | null;
@@ -835,15 +799,14 @@ class Store implements SheetStore {
     }
   }
 
-  /** Rewrites the defined names, or the ones `ids` lists, whose reference is on `tab`; `cells` updates single-cell references too. */
+  /** Rewrites the defined names whose reference is on `tab`; `cells` updates single-cell references too. */
   private updateNames(
     tab: TabId,
     axis: Axis,
     update: EndsUpdate,
     cells = false,
-    ids?: Iterable<string>,
   ) {
-    const each = (value: unknown, id: string) => {
+    this.wb.names.forEach((value, id) => {
       const entry = value as { ref?: RefToken } | null;
       const ref = entry?.ref;
       if (!ref || typeof ref !== 'object' || !('tab' in ref) || ref.tab !== tab)
@@ -857,11 +820,7 @@ class Store implements SheetStore {
         cells,
       );
       if (fx) this.wb.names.set(id, { ...entry, ref: fx.refs[0] });
-    };
-    if (!ids) this.wb.names.forEach(each);
-    else
-      for (const id of ids)
-        if (this.wb.names.has(id)) each(this.wb.names.get(id), id);
+    });
   }
 
   private move(tab: TabId, axis: Axis, ids: string[], after: string | null) {
@@ -1092,98 +1051,6 @@ class Store implements SheetStore {
         present.add(id);
       }
     }
-  }
-
-  private endScope(
-    changes: Array<{
-      tab: TabId | null;
-      name: string;
-      keys: Set<string | null>;
-    }>,
-  ): EndScope {
-    const scope: EndScope = { tabs: new Map(), names: new Set() };
-    for (const { tab, name, keys } of changes) {
-      const ids = [...keys].filter((key): key is string => key !== null);
-      if (tab === null) {
-        if (name === 'names') ids.forEach((id) => scope.names.add(id));
-        continue;
-      }
-      const state = this.tabs.get(tab);
-      if (!state || this.wb.deletedTabs.has(tab)) continue;
-      if (name === 'deletedRows' || name === 'deletedCols') {
-        scope.tabs.set(state, 'all');
-        continue;
-      }
-      if (!RANGE_HOLDERS.has(name)) continue;
-      let entries = scope.tabs.get(state);
-      if (entries === 'all') continue;
-      if (!entries) scope.tabs.set(state, (entries = new Map()));
-      const holder = name as RangeHolder;
-      const set = entries.get(holder) ?? new Set<string>();
-      ids.forEach((id) => set.add(id));
-      entries.set(holder, set);
-    }
-    return scope;
-  }
-
-  /**
-   * Moves each range end in `scope` that names a deleted row or column inward
-   * to the nearest one shown, as a delete does to the ranges it sees. This
-   * repairs ranges written at the same time as a delete; every client works it
-   * out from the doc alone, so two that repair one entry write the same value.
-   * With `dry`, writes nothing and says whether any end would move.
-   */
-  private repairDeletedEnds(scope: EndScope, dry: boolean): boolean {
-    let moves = false;
-    const updates = new Map<TabState, Partial<Record<Axis, EndsUpdate>>>();
-    const updateFor = (state: TabState, axis: Axis): EndsUpdate | null => {
-      const deleted = this.deletedMarks(state, axis);
-      if (deleted.size === 0) return null;
-      const known = updates.get(state) ?? {};
-      updates.set(state, known);
-      if (known[axis]) return known[axis];
-      const raw = axis === 'rows' ? state.rows : state.cols;
-      const named = (p: AxisPoint) => typeof p === 'string' && deleted.has(p);
-      let repair: EndsUpdate | null = null;
-      return (known[axis] = (a, b) => {
-        if (!named(a) && !named(b)) return undefined;
-        if (!repair) {
-          const order = visibleOrder(raw, deleted);
-          const gap = (id: string) => deletedGap(id, deleted, order);
-          repair = (x, y) => deletedEnds(x, y, order, gap);
-        }
-        const next = repair(a, b);
-        if (next !== undefined) moves = true;
-        return dry ? undefined : next;
-      });
-    };
-    const wholeTabs = new Set<TabId>();
-    for (const [state, keys] of scope.tabs) {
-      if (keys === 'all') wholeTabs.add(state.id);
-      for (const axis of ['rows', 'cols'] as const) {
-        const update = updateFor(state, axis);
-        if (!update) continue;
-        this.updateTabRanges(
-          state,
-          axis,
-          update,
-          keys === 'all' ? undefined : keys,
-        );
-        if (keys === 'all') this.updateNames(state.id, axis, update);
-      }
-    }
-    for (const id of scope.names) {
-      const tab = (this.wb.names.get(id) as { ref?: { tab?: unknown } } | null)
-        ?.ref?.tab;
-      if (typeof tab !== 'string' || wholeTabs.has(tab)) continue;
-      const state = this.tabs.get(tab);
-      if (!state || this.wb.deletedTabs.has(tab)) continue;
-      for (const axis of ['rows', 'cols'] as const) {
-        const update = updateFor(state, axis);
-        if (update) this.updateNames(tab, axis, update, false, [id]);
-      }
-    }
-    return moves;
   }
 
   private formatIndex(state: TabState): FormatIndex {
@@ -1459,17 +1326,13 @@ class Store implements SheetStore {
       !this.options.readOnly &&
       (origin === 'remote' || origin === 'undo' || origin === 'redo')
     ) {
-      const scope = this.endScope(mapChanges);
-      const repair = this.repairDeletedEnds(scope, true);
       if (
         lost.length > 0 ||
-        repair ||
         this.needsCleanup(orderTouched, tabOrderChanged, mergeTabs)
       ) {
         const states = new Set([...orderTouched, ...mergeTabs]);
         this.doc.transact(() => {
           this.restoreLost(lost);
-          if (repair) this.repairDeletedEnds(scope, false);
           this.cleanOrders(states);
         }, STORE_ORIGINS.cleanup);
       }

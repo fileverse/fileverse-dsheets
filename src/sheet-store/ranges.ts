@@ -87,39 +87,6 @@ export function shrinkEnds(
 }
 
 /**
- * Ends of a range written without seeing a delete: an end on a deleted ID
- * moves inward to the nearest shown row or column, as `shrinkEnds` moves it
- * for a range the delete saw. `gap` places a deleted ID by how many shown IDs
- * come before it: undefined when the ID is not deleted, -1 when it cannot be
- * placed. Undefined when nothing changes, null when no shown row or column
- * lies between the ends.
- */
-export function deletedEnds(
-  a: AxisPoint,
-  b: AxisPoint,
-  order: VisibleOrder,
-  gap: (id: string) => number | undefined,
-): { a: AxisPoint; b: AxisPoint } | null | undefined {
-  const ga = typeof a === 'string' ? gap(a) : undefined;
-  const gb = typeof b === 'string' ? gap(b) : undefined;
-  if ((ga === undefined && gb === undefined) || ga === -1 || gb === -1)
-    return undefined;
-  const pa = ga === undefined ? pointPosition(a, order) : ga - 0.5;
-  const pb = gb === undefined ? pointPosition(b, order) : gb - 0.5;
-  if (pa === -1 || pb === -1) return undefined;
-  const lo = Math.ceil(Math.min(pa, pb));
-  const hi = Math.floor(Math.max(pa, pb));
-  if (lo > hi) return null;
-  const shown = order.ids.length;
-  const at = (p: number): AxisPoint => (p >= shown ? p : order.ids[p]);
-  const aIsLo = pa <= pb;
-  return {
-    a: ga === undefined ? a : at(aIsLo ? lo : hi),
-    b: gb === undefined ? b : at(aIsLo ? hi : lo),
-  };
-}
-
-/**
  * Ends of a range after the IDs in `sorted` are reordered: an end in the run
  * moves to the ID now at its old position, so the range keeps the rows or
  * columns it showed. Undefined when nothing changes.

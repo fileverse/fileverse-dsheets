@@ -84,57 +84,6 @@ export function rawPositionsOf(
   return positions;
 }
 
-/**
- * Where a deleted ID sits among the shown ones, as the number of shown IDs
- * before it: right after the row its mark's `prev` chain reaches, provided the
- * row its `next` chain reaches comes right after that one, so a move or sort
- * that separated them leaves the ID unplaced. Marks written without `next`
- * place by `prev` alone. Marks stay, where copies of a deleted ID in the order
- * are cleaned up at different times on different devices, so every device
- * places it the same way. Undefined for an ID that is not deleted, -1 when
- * the `prev` chain reaches an ID that is neither shown nor deleted or the two
- * rows are apart.
- */
-export function deletedGap(
-  id: string,
-  deleted: Y.Map<unknown>,
-  visible: VisibleOrder,
-): number | undefined {
-  if (!deleted.has(id)) return undefined;
-  const walk = (side: 'prev' | 'next'): number | null | undefined => {
-    let at = id;
-    for (let steps = 0; steps <= deleted.size; steps += 1) {
-      const mark = deleted.get(at) as DeletedMark | undefined;
-      if (!mark) return undefined;
-      const to = mark[side];
-      if (to === undefined) return null;
-      if (to === null) return side === 'prev' ? -1 : visible.ids.length;
-      const i = visible.index.get(to);
-      if (i !== undefined) return i;
-      at = to;
-    }
-    return undefined;
-  };
-  const before = walk('prev');
-  if (before === undefined || before === null) return -1;
-  const after = walk('next');
-  if (after !== undefined && after !== null && after !== before + 1) return -1;
-  return before + 1;
-}
-
-/** Nearest shown ID after `id` that is not in `removing`, or null. */
-export function nextSurvivor(
-  visible: VisibleOrder,
-  id: string,
-  removing: ReadonlySet<string>,
-): string | null {
-  const i = visible.index.get(id);
-  if (i === undefined) return null;
-  for (let j = i + 1; j < visible.ids.length; j += 1)
-    if (!removing.has(visible.ids[j])) return visible.ids[j];
-  return null;
-}
-
 /** Nearest shown ID before `id` that is not in `removing`, or null. */
 export function previousSurvivor(
   visible: VisibleOrder,

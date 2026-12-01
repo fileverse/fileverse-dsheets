@@ -1435,11 +1435,7 @@ export class SheetBinding implements StoreBinding {
         recalculate(draft, changed, { keep: this.networkCells(draft) });
         this.evaluateTaken(draft);
       }, true);
-    // A clean-up batch can repair a name whose end row a collaborator deleted.
-    if (
-      (RECALCULATED.has(batch.origin) || batch.origin === 'cleanup') &&
-      names.length > 0
-    )
+    if (RECALCULATED.has(batch.origin) && names.length > 0)
       apply((draft) => {
         recalculate(draft, formulasNaming(draft, names), {
           keep: this.networkCells(draft),
