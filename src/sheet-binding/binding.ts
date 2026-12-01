@@ -99,12 +99,13 @@ export type SheetStoreEvent =
   | { type: 'store-warning'; warnings: StoreWarning[] }
   | { type: 'self-check-mismatch'; tab: TabId; cells: number }
   | { type: 'apply-failed'; tabs: TabId[]; error: string }
-  | { type: 'formula-roundtrip'; tab: TabId; cells: number };
+  | { type: 'formula-roundtrip'; tab: TabId; cells: number }
+  | { type: 'load-failed'; error: string };
 
 type Apply = (recipe: (draft: Context) => void, record?: boolean) => void;
 
 /** An error's name only: a message can quote the sheet's own data. */
-const errorName = (error: unknown): string =>
+export const errorName = (error: unknown): string =>
   error instanceof Error ? error.name : typeof error;
 
 /** How many formulas each tab's cell writes keep as A1 text, because they did not convert to tokens and back. */

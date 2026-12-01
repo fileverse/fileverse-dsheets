@@ -6,6 +6,7 @@ import { TAB, makeBoundPair } from '../../sheet-binding/testing/bound-engines';
 import { createContentChangeNotifier } from '../utils/content-change';
 import {
   bindingMountKey,
+  loadSheetBinding,
   syncEditorDataBlocks,
   watchUserEdits,
 } from './use-sheet-store';
@@ -128,5 +129,71 @@ describe("the Workbook's key in store mode", () => {
     expect(second).not.toBe('');
     expect(second).not.toBe(first);
     expect(bindingMountKey(a.binding)).toBe(first);
+  });
+});
+
+describe('a v2 sheet that fails to load', () => {
+  const handlers = (live = true) => ({
+    onLoaded: vi.fn(),
+    onEvent: vi.fn(),
+    isLive: () => live,
+  });
+
+  it('reports a load-failed event with the error name only, and shows no sheet', async () => {
+    const { a } = await makeBoundPair();
+    vi.spyOn(a.store, 'open').mockRejectedValue(
+      new TypeError('cell A1 held the secret 4111'),
+    );
+    const h = handlers();
+    await loadSheetBinding(a.binding, h);
+    expect(h.onLoaded).not.toHaveBeenCalled();
+    expect(h.onEvent).toHaveBeenCalledTimes(1);
+    expect(h.onEvent).toHaveBeenCalledWith({
+      type: 'load-failed',
+      error: 'TypeError',
+    });
+    expect(JSON.stringify(h.onEvent.mock.calls)).not.toContain('secret');
+  });
+
+  it('reports a failure while reading a tab, not only while opening', async () => {
+    const { a } = await makeBoundPair();
+    vi.spyOn(a.store, 'readTab').mockRejectedValue(new RangeError('boom'));
+    const h = handlers();
+    await loadSheetBinding(a.binding, h);
+    expect(h.onLoaded).not.toHaveBeenCalled();
+    expect(h.onEvent).toHaveBeenCalledWith({
+      type: 'load-failed',
+      error: 'RangeError',
+    });
+  });
+
+  it('hands the sheets over and reports nothing when the load works', async () => {
+    const { a } = await makeBoundPair();
+    const h = handlers();
+    await loadSheetBinding(a.binding, h);
+    expect(h.onEvent).not.toHaveBeenCalled();
+    expect(h.onLoaded).toHaveBeenCalledTimes(1);
+    expect(h.onLoaded.mock.calls[0][0].length).toBeGreaterThan(0);
+  });
+
+  it('says nothing once the hook has been torn down, for a failure or a success', async () => {
+    const { a } = await makeBoundPair();
+    const gone = handlers(false);
+    await loadSheetBinding(a.binding, gone);
+    expect(gone.onLoaded).not.toHaveBeenCalled();
+    vi.spyOn(a.store, 'open').mockRejectedValue(new Error('boom'));
+    await loadSheetBinding(a.binding, gone);
+    expect(gone.onEvent).not.toHaveBeenCalled();
+  });
+
+  it('survives a host handler that throws: no unhandled rejection', async () => {
+    const { a } = await makeBoundPair();
+    vi.spyOn(a.store, 'open').mockRejectedValue(new Error('boom'));
+    const h = handlers();
+    h.onEvent.mockImplementation(() => {
+      throw new Error('host bug');
+    });
+    await expect(loadSheetBinding(a.binding, h)).resolves.toBeUndefined();
+    expect(h.onEvent).toHaveBeenCalledTimes(1);
   });
 });

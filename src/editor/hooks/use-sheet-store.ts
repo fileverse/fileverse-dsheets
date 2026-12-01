@@ -9,6 +9,7 @@ import {
 } from '../../sheet-store';
 import {
   SheetBinding,
+  errorName,
   type SheetStoreEvent,
 } from '../../sheet-binding/binding';
 import type { DataBlock } from '../../sheet-binding/queries';
@@ -79,6 +80,32 @@ export function syncEditorDataBlocks(
 }
 
 /**
+ * Loads the binding's sheets. A failed load is reported as a `load-failed`
+ * event (the error's name only) instead of leaving the editor on an empty
+ * area with no event; nothing is said once the hook has been torn down.
+ */
+export async function loadSheetBinding(
+  binding: Pick<SheetBinding, 'load'>,
+  handlers: {
+    onLoaded: (sheets: Sheet[]) => void;
+    onEvent: (event: SheetStoreEvent) => void;
+    isLive: () => boolean;
+  },
+): Promise<void> {
+  try {
+    const sheets = await binding.load();
+    if (handlers.isLive()) handlers.onLoaded(sheets);
+  } catch (error) {
+    if (!handlers.isLive()) return;
+    try {
+      handlers.onEvent({ type: 'load-failed', error: errorName(error) });
+    } catch {
+      // The host's own error; there is nothing more to report it through.
+    }
+  }
+}
+
+/**
  * In store mode, opens the sheet store once the doc is bootstrapped and holds
  * a v2 sheet, and builds the engine sheets from it.
  */
@@ -129,8 +156,10 @@ export function useSheetStore({
       callbacks.current.onUserEdit?.(),
     );
     let live = true;
-    void binding.load().then((sheets) => {
-      if (live) setState({ binding, sheets });
+    void loadSheetBinding(binding, {
+      onLoaded: (sheets) => setState({ binding, sheets }),
+      onEvent: (event) => callbacks.current.onEvent?.(event),
+      isLive: () => live,
     });
     return () => {
       live = false;
