@@ -407,8 +407,11 @@ export function onCellsMoveEnd(
     nextCalcChain.push(calc);
   }
   file.calcChain = nextCalcChain.concat(movedCalcChain);
-  // Moved formulas are not evaluated at their new position (C8).
-  ctx.formulaCache.markDepGraphIncomplete();
+  // Moved formulas are not evaluated at their new position (C8), so the index
+  // still holds their edges under the cells they left and the cycle check
+  // would report #CIRC! with no cycle (TEC-3426). Drop the index, not just the
+  // flag; the next full pass or the warm-up rebuilds it.
+  ctx.formulaCache.resetDependencyIndexes();
   for (let r = last.row[0]; r <= last.row[1]; r += 1) {
     // if (r in cfg.rowlen) {
     //   RowlChange = true;

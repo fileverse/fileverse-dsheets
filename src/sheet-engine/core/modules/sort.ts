@@ -91,8 +91,11 @@ export function sortDataRange(
   stc: number,
   edc: number,
 ) {
-  // Formula rows move and are remapped without being evaluated (C8).
-  ctx.formulaCache.markDepGraphIncomplete();
+  // Formula rows move and are remapped without being evaluated (C8), so the
+  // index still holds their edges under the cells they left, and the cycle
+  // check would follow them and report #CIRC! with no cycle (TEC-3426). Drop
+  // the index, not just the flag; the next full pass or the warm-up rebuilds it.
+  ctx.formulaCache.resetDependencyIndexes();
   const { sortedData, rowMap } = orderbydata(isAsc, index, dataRange);
 
   for (let r = str; r <= edr; r += 1) {
