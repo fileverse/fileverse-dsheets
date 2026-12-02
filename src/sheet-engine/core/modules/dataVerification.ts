@@ -21,6 +21,7 @@ import {
   setCellValue,
 } from '..';
 import { getRowHeight, setRowHeight } from '../api';
+import type { Cell } from '../types';
 
 // TODO: 后期增加鼠标可以选择多个选区
 // 开启范围选区
@@ -68,6 +69,21 @@ export function dataRangeSelection(
   // ctx.formulaCache.rangechangeindex = 0;
 }
 
+const sparseCellCache = new WeakMap<object, Map<string, Cell>>();
+
+/** `r_c` lookup over a sheet's sparse celldata, built once per celldata array. */
+function sparseCells(celldata: { r: number; c: number; v: Cell | null }[]) {
+  let cells = sparseCellCache.get(celldata);
+  if (!cells) {
+    cells = new Map();
+    celldata.forEach((item) => {
+      if (item.v) cells!.set(`${item.r}_${item.c}`, item.v);
+    });
+    if (!isDraft(celldata)) sparseCellCache.set(celldata, cells);
+  }
+  return cells;
+}
+
 export function getDropdownList(ctx: Context, txt: string) {
   const list: (string | number | boolean)[] = [];
   if (iscelldata(txt)) {
@@ -75,15 +91,19 @@ export function getDropdownList(ctx: Context, txt: string) {
     if (!range) return list;
     const index = getSheetIndex(ctx, range.sheetId);
     if (index == null || !ctx.luckysheetfile[index]) return list;
-    const d = ctx.luckysheetfile[index].data;
-    if (!d) return [];
+    const source = ctx.luckysheetfile[index];
+    const d = source.data;
+    // A source tab demoted to sparse celldata is read from there, without
+    // hydrating it: this runs while the canvas draws, on frozen state.
+    const sparse = !d && source.celldata ? sparseCells(source.celldata) : null;
+    if (!d && !sparse) return [];
     for (let r = range.row[0]; r <= range.row[1]; r += 1) {
       for (let c = range.column[0]; c <= range.column[1]; c += 1) {
-        if (!d[r]) {
+        if (d && !d[r]) {
           continue;
         }
 
-        const cell = d[r][c];
+        const cell = d ? d[r][c] : sparse!.get(`${r}_${c}`);
 
         if (!cell || !cell.v) {
           continue;
@@ -143,7 +163,10 @@ export function getDropdownOptions(ctx: Context, txt: string): DropdownOptions {
   if (iscelldata(txt)) {
     const range = getcellrange(ctx, txt);
     const index = range ? getSheetIndex(ctx, range.sheetId) : null;
-    const d = index == null ? null : ctx.luckysheetfile[index]?.data;
+    const source = index == null ? null : ctx.luckysheetfile[index];
+    // The identity of the source's data (or, when demoted, its celldata)
+    // keys the cache, so an edit there re-reads the range.
+    const d = source ? (source.data ?? source.celldata) : null;
     if (!d || isDraft(d)) return toDropdownOptions(getDropdownList(ctx, txt));
     let perData = rangeDropdownCache.get(d);
     if (!perData) rangeDropdownCache.set(d, (perData = new Map()));
