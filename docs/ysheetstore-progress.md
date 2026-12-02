@@ -2,9 +2,9 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-02 (TEC-3420 short per-tab layout)
+- **Last updated:** 2026-12-02 (TEC-3427 slice 1, task 1: content inspection)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
-- **Branch head when written:** `be4fe9e` (matches `origin`) plus the uncommitted TEC-3420 per-tab layout change
+- **Branch head when written:** `f77eacc` or later, plus the uncommitted TEC-3427 slice 1 task 1 change
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
 - **Manual QA doc (one section per ticket, update with each ticket):** [ysheetstore-manual-qa.md](ysheetstore-manual-qa.md)
 - **Spec:** Linear TEC-3278 (October design; where it disagrees with the code, trust the code)
@@ -27,8 +27,8 @@ Status key: `[x]` done, `[~]` in progress, `[ ]` not started, `[?]` done by some
 ## Branch facts
 
 - 8 commits on `main` (`957f185`): store core, store fix, binding, three demo/editor fixes by Nadeem on 2026-11-30, then Maitra's TEC-3417 (`a4551e7`) and TEC-3416 (`51317f1`), local and not pushed.
-- Tests: `npx vitest run --dir src` gave 1,714 passed, 1 skipped (186 files) on `be4fe9e` plus the uncommitted TEC-3420 layout change (2026-12-02); 1,712 passed before it.
-- Typecheck (`npx tsc --noEmit -p tsconfig.json`): clean; ESLint clean on the 14 changed files (2026-12-02).
+- Tests: `npx vitest run --dir src` gave 1,726 passed, 1 skipped (187 files) with the slice 1 task 1 change (2026-12-02); 1,714 passed before it.
+- Typecheck (`npx tsc --noEmit -p tsconfig.json`): clean; ESLint clean on the task 1 files (2026-12-02).
 - Manual QA plan: run by Maitra (results not recorded here).
 
 ## Tasks
@@ -47,7 +47,7 @@ Status key: `[x]` done, `[~]` in progress, `[ ]` not started, `[?]` done by some
 | Ticket | Task | Priority | Status |
 | -- | -- | -- | -- |
 | TEC-3419 | Revert range-end repair (`repairDeletedEnds`, `deletedGap`, `next` on deleted marks); hidden ranges, undo restores | Medium | `[x]` committed `a022a9c`: removed `repairDeletedEnds`, `endScope`, `deletedGap`, `nextSurvivor`, `deletedEnds`, `next` on `DeletedMark`, and the `keys`/`ids` filters on `updateTabRanges`/`updateNames` (only the repair used them); `restoreLost` kept (independent). Binding: dropped the `cleanup` name recalculation in `binding.ts`. `range-end-repair.test.ts` replaced by `hidden-end-ranges.test.ts` (38 tests: stays as written on both stores and after reopen, no writes after settle, undo of the delete shows it again); `fix-wave-names.test.ts` name case rewritten to the hidden behaviour; manual QA section written, not run by hand |
-| TEC-3420 | Short tab IDs and short root key in store mode | Medium | `[~]` short tab IDs committed `be4fe9e`; per-tab types now named `t/<tab>/<name>` with no root, uncommitted (2026-12-02). Bytes per cell, 4,000 cells (`layout-size.test.ts`): uuid tab under a 43-character root 125.5 to 81.4; short tab, same root 102.4 to 58.4; short tab under `sheet` 64.4 to 58.4. Design approved by Maitra, not yet by Nadeem. One store write adding a 104,000-cell tab (import commands, throwaway test, `be4fe9e` against the change, 2026-12-02): 12.44 MB to 7.86 MB (11.86 to 7.50 MiB), 119.6 to 75.6 B/cell. The UI copy path and the size on the wire to the collaboration server were not measured |
+| TEC-3420 | Short tab IDs and short root key in store mode | Medium | `[~]` short tab IDs committed `be4fe9e`; per-tab types named `t/<tab>/<name>` with no root, committed `f77eacc`. Bytes per cell, 4,000 cells (`layout-size.test.ts`): uuid tab under a 43-character root 125.5 to 81.4; short tab, same root 102.4 to 58.4; short tab under `sheet` 64.4 to 58.4. Design approved by Maitra, not yet by Nadeem. One store write adding a 104,000-cell tab (import commands, throwaway test, `be4fe9e` against the change, 2026-12-02): 12.44 MB to 7.86 MB (11.86 to 7.50 MiB), 119.6 to 75.6 B/cell. The UI copy path and the size on the wire to the collaboration server were not measured |
 
 ### Engine bugs (TEC-3426) to `main`: each High its own PR; all Medium in one PR (decided 2026-12-01); Low not decided
 
@@ -118,15 +118,25 @@ Found, investigated, not fixed. Each entry says what is known and what is missin
 
 Rule order drag races; piled-up format entries; overlapping merges; inline picture data URLs; range stretching over a moved row; hiding the last two tabs at once; stale dependent result after a double-run edit; worker-path `#CIRC!` on first pass; host events (`onChange` not fired for results-only writes, a throwing `onSheetStoreEvent` can stop the queue); 10,000-row engine limit.
 
+## TEC-3427 milestone 4 (spec A)
+
+Going ahead with the current specs (decided by Maitra, 2026-12-02), taking the recommendations in spec A section 0.
+
+| Slice | Status |
+| -- | -- |
+| 1. `./content`, task 1: `inspectDsheetContent` | `[~]` built, uncommitted. `computeHasContent` moved to `content/has-content.ts`. Beyond the plan: content with per-tab types and no v2 root is `invalid`, never empty or v1 |
+| 1. task 2: `mergeDsheetUpdates` | `[ ]` |
+| 1. task 3: `moveDsheetToRoot` | `[ ]` |
+| 1. task 4: package export, build boundary, sizes, timing | `[ ]` |
+| 2 to 6 (spec A section 15) | `[ ]` |
+
 ## Next things to do
 
-1. Commit the TEC-3420 layout change.
-2. Get Nadeem's review of the short layout and milestone 4 spec A (`docs/superpowers/specs/`).
-3. Check a 104,000-cell tab copy from the UI over the collaboration server (the TEC-3420 failure case): only the store write has been measured.
-4. Update the `./content` slice 1 plan after the review, then build it.
-5. Record the QA results and take PR #476 out of draft.
-6. Port the randomized two-client test into the repo and re-run it (TEC-3419).
-7. TEC-3426: open the remaining PRs and decide the Low bugs (re-check which branches have merged since 2026-12-01).
+1. Commit slice 1 task 1, then build tasks 2 to 4.
+2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
+3. Record the QA results and take PR #476 out of draft.
+4. Port the randomized two-client test into the repo and re-run it (TEC-3419).
+5. TEC-3426: open the remaining PRs and decide the Low bugs.
 
 ## Open items to ask Nadeem
 

@@ -223,3 +223,11 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Expected:** both windows match before and after the reload; the formula reads `=A2*2` and shows 10.
 
 **Status:** run once in the demo on 2026-12-02 (BroadcastChannel, no collaboration server): passed. Adding a tab was seen in both windows; its contents were not edited. Copy tab, import and the collaboration server were not run.
+
+## TEC-3427 slice 1, task 1: content inspection
+
+**Setup:** none. `inspectDsheetContent` is not exported from the package until slice 1 task 4, and no screen uses it.
+
+**Test:** nothing to run by hand yet. The moved `computeHasContent` still drives `onContentChange`: in the demo with the flag off, `hasContent` should be false for a new sheet and true after typing in a cell.
+
+**Status:** not run by hand. Covered by `content/inspect.test.ts` and `content-change.test.ts`.

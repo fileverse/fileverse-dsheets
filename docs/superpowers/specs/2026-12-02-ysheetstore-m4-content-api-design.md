@@ -2,7 +2,7 @@
 
 - **Ticket:** TEC-3427 (apps adopt the store), under TEC-3278
 - **Date:** 2026-12-02
-- **Status:** draft for review (Nadeem). Nothing here is implemented.
+- **Status:** going ahead as written (Maitra, 2026-12-02), with the recommendations in section 0. Implementation started with slice 1.
 - **Revised:** 2026-12-02, for the short per-tab layout ([2026-12-02-ysheetstore-short-layout-design.md](2026-12-02-ysheetstore-short-layout-design.md)) and a comparison with TEC-3427, TEC-3278 and the milestone 3 handoff doc. Review that spec first: sections 5.1 and 5.3 depend on it.
 - **Code read:** `fileverse-dsheet` `nk/ysheetstore` @ `be4fe9e`, `dsheets.new` `staging` @ `d4f42e6e`, `ddocs.new` `staging` @ `01131a51`
 
@@ -175,7 +175,7 @@ inspectDsheetContent(content: Uint8Array | string): DsheetInspection;
 
 Rules for finding roots:
 
-1. A root `R` is v2 or later when the map `R/meta` has a numeric `format` above 1. Its members are `R`, every `R:*`, every `R/*` and every `t/*` type (per-tab types carry no root in the short layout). This holds for migrated sheets, which also keep the v1 array. Content with two v2 roots is `invalid`, because their `t/*` types cannot be told apart.
+1. A root `R` is v2 or later when the map `R/meta` has a numeric `format` above 1. Its members are `R`, every `R:*`, every `R/*` and every `t/*` type (per-tab types carry no root in the short layout). This holds for migrated sheets, which also keep the v1 array. Content with two v2 roots is `invalid`, because their `t/*` types cannot be told apart. So is content with `t/*` types and no v2 root: it is never read as empty or as v1.
 2. Otherwise a root `R` is v1 when it is a non-empty array that does not belong to a root found by rule 1. `R:commentAnchors` and `R:definedNames` belong to `R`.
 3. Map-shaped types are never read as arrays (the rule `readSheetRoots` already follows, because `getArray` types a decoded root permanently).
 

@@ -1,7 +1,7 @@
 # YSheetStore: short layout for per-tab types (rest of TEC-3420)
 
 - **Date:** 2026-12-02
-- **Status:** draft for review (Nadeem). Maitra approved approach B on 2026-12-02. Nothing here is implemented.
+- **Status:** approach B approved by Maitra on 2026-12-02 and implemented in `f77eacc`.
 - **Code read:** `fileverse-dsheet` `nk/ysheetstore` @ `be4fe9e`; `dsheets.new` `staging` @ `d4f42e6e`
 - **Size of work:** small change, in the package only
 
