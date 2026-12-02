@@ -2,7 +2,7 @@ import _ from 'lodash';
 import type { Context } from '../context';
 import { getcellFormula } from './cell';
 import { clearRangeValuePassCache } from './formula-range-cache';
-import { finishFullFormulaPass } from './formula';
+import { finishFullFormulaPass, parseCellKey } from './formula';
 import type { FormulaAsyncEvalJob } from './formula-async-eval';
 
 /**
@@ -53,16 +53,38 @@ export const deleteMove =
 
 let rebuiltJobs = 0;
 
+/** `${sheetId}:${r}:${c}`, the key of impactedByCircular and cycleNodes. */
 const parseCycleKey = (key: string) => {
-  const parts = key.split(':');
-  const c = Number(parts.pop());
-  const r = Number(parts.pop());
-  return { id: parts.join(':'), r, c };
+  const parsed = parseCellKey(key);
+  return parsed ? { id: parsed.sheetId, r: parsed.r, c: parsed.c } : null;
 };
 
 const parseChainKey = (key: string) => {
   const [r, c, ...rest] = key.split('_');
   return { id: rest.join('_'), r: Number(r), c: Number(c) };
+};
+
+/**
+ * The formula text of a cell. A tab demoted to sparse `celldata` has no
+ * `data`, so it is read from there; `getcellFormula` alone would report no
+ * formula and the item would be dropped.
+ */
+const makeFormulaReader = (ctx: Context) => {
+  const sparse = new Map<string, Map<string, string>>();
+  return (id: string, r: number, c: number): string | null | undefined => {
+    const sheet = ctx.luckysheetfile.find((s) => s.id === id);
+    if (!sheet) return null;
+    if (sheet.data) return getcellFormula(ctx, r, c, id);
+    let cells = sparse.get(id);
+    if (!cells) {
+      cells = new Map();
+      (sheet.celldata ?? []).forEach((cd) => {
+        if (cd.v?.f != null) cells!.set(`${cd.r}:${cd.c}`, cd.v.f);
+      });
+      sparse.set(id, cells);
+    }
+    return cells.get(`${r}:${c}`);
+  };
 };
 
 /**
@@ -73,18 +95,29 @@ const parseChainKey = (key: string) => {
  * it is now, and results of a chunk already sent for the old job are ignored
  * (the Workbook compares the key). With nothing left, the job ends.
  *
- * Does nothing without a pending job. Call it after the edit has moved the
+ * `pendingBefore` is the job that was pending before the edit. Does nothing
+ * unless it is still the live job: an edit that finished it or replaced it
+ * with a job of its own (the edit's recalculation starts one, already at the
+ * new positions) must not be shifted a second time. Also does nothing when
+ * the edit moved none of the job's cells and changed none of its formulas, so
+ * the worker keeps its in-flight chunk. Call it after the edit has moved the
  * cells and rewritten their formulas.
  */
-export function remapFormulaJob(ctx: Context, move: CellMove): void {
+export function remapFormulaJob(
+  ctx: Context,
+  move: CellMove,
+  pendingBefore: FormulaAsyncEvalJob | null | undefined,
+): void {
   const job = ctx.formulaAsyncEval;
-  if (!job) return;
+  if (!job || !pendingBefore || job !== pendingBefore) return;
 
+  const readFormula = makeFormulaReader(ctx);
+  const pending = job.formulaRunList.slice(job.nextIndex);
   const formulaRunList: FormulaAsyncEvalJob['formulaRunList'] = [];
-  for (const item of job.formulaRunList.slice(job.nextIndex)) {
+  for (const item of pending) {
     const to = move(item);
     if (!to) continue;
-    const text = getcellFormula(ctx, to.r, to.c, item.id);
+    const text = readFormula(item.id, to.r, to.c);
     if (_.isNil(text)) continue;
     formulaRunList.push({ ...item, r: to.r, c: to.c, calc_funcStr: text });
   }
@@ -97,13 +130,26 @@ export function remapFormulaJob(ctx: Context, move: CellMove): void {
   };
   const cycleKeys = (keys: string[]) =>
     keys
-      .map((key) => keep(parseCycleKey(key)))
+      .map((key) => {
+        const parsed = parseCycleKey(key);
+        return parsed ? keep(parsed) : null;
+      })
       .filter((p): p is { id: string; r: number; c: number } => p != null)
       .map(({ id, r, c }) => `${id}:${r}:${c}`);
   const chainKeys = job.calcChainKeys
     .map((key) => keep(parseChainKey(key)))
     .filter((p): p is { id: string; r: number; c: number } => p != null)
     .map(({ id, r, c }) => `${r}_${c}_${id}`);
+
+  const impactedByCircular = cycleKeys(job.impactedByCircular);
+  const cycleNodes = cycleKeys(job.cycleNodes);
+  if (
+    _.isEqual(formulaRunList, pending) &&
+    _.isEqual(chainKeys, job.calcChainKeys) &&
+    _.isEqual(impactedByCircular, job.impactedByCircular) &&
+    _.isEqual(cycleNodes, job.cycleNodes)
+  )
+    return;
 
   // Results this job already computed sit in the cells (queued values are
   // written after each step); the cache keys them by position, so drop it.
@@ -122,8 +168,8 @@ export function remapFormulaJob(ctx: Context, move: CellMove): void {
   ctx.formulaAsyncEval = {
     formulaRunList,
     calcChainKeys: chainKeys,
-    impactedByCircular: cycleKeys(job.impactedByCircular),
-    cycleNodes: cycleKeys(job.cycleNodes),
+    impactedByCircular,
+    cycleNodes,
     workerSnapshotKey: `${job.workerSnapshotKey}-moved-${rebuiltJobs}`,
     fullPassEpoch: job.fullPassEpoch,
     nextIndex: 0,

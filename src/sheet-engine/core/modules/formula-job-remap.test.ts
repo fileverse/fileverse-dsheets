@@ -198,3 +198,100 @@ describe('a local row edit while a background formula job is pending', () => {
     expect(ctx.formulaAsyncEval ?? null).toBeNull();
   });
 });
+
+describe('review follow-ups', () => {
+  it('a job the edit itself starts is not shifted a second time', () => {
+    const ctx = makeCtx();
+    // A running total (B1 = A1, B2 = B1 + A2, ...): every formula depends on
+    // the one above, so the delete's own recalculation builds a job.
+    ctx.luckysheetfile[0].data.forEach((row: any[], r: number) => {
+      if (row[1]?.f) row[1] = { f: r === 0 ? '=A1' : `=B${r}+A${r + 1}` };
+    });
+    // Settle every value first, so no job is pending before the edit.
+    execFunctionGroup(
+      ctx,
+      null as any,
+      null as any,
+      null,
+      undefined,
+      undefined,
+      true,
+    );
+    drain(ctx);
+    expect(ctx.formulaAsyncEval ?? null).toBeNull();
+
+    deleteRowCol(ctx, { type: 'row', start: 5, end: 5, id: 's1' });
+
+    // The edit's own recalculation may have started a job, already at the
+    // post-delete positions: each of its items must sit on a formula with
+    // the same text, and the last formula row must still be in it.
+    const job = ctx.formulaAsyncEval;
+    expect(job).not.toBeNull();
+    const rows = job.formulaRunList.map((i: any) => i.r);
+    job.formulaRunList.forEach((i: any) => {
+      expect(cell(ctx, i.r, i.c)?.f).toBe(i.calc_funcStr);
+    });
+    expect(Math.max(...rows)).toBe(FORMULAS - 2);
+    drain(ctx);
+    expect(ctx.formulaAsyncEval ?? null).toBeNull();
+  });
+
+  it('keeps the job and its snapshot key when the edit moved nothing', () => {
+    const ctx = makeCtx();
+    startJob(ctx);
+    const job = ctx.formulaAsyncEval;
+    const key = job.workerSnapshotKey;
+
+    insertRowCol(ctx, {
+      type: 'row',
+      index: ROWS - 2,
+      count: 1,
+      direction: 'lefttop',
+      id: 's1',
+    });
+
+    expect(ctx.formulaAsyncEval).toBe(job);
+    expect(ctx.formulaAsyncEval.workerSnapshotKey).toBe(key);
+  });
+
+  it('keeps pending items of a tab that was demoted to sparse celldata', () => {
+    const ctx = makeCtx();
+    const s1 = ctx.luckysheetfile[0];
+    const s2data = s1.data.map((row: any[]) => row.map((c) => c && { ...c }));
+    ctx.luckysheetfile.push({
+      id: 's2',
+      name: 'Sheet2',
+      order: 1,
+      status: 0,
+      data: s2data,
+      config: {},
+      calcChain: s1.calcChain.map((c: any) => ({ ...c, id: 's2' })),
+      row: ROWS,
+      column: 4,
+    });
+    startJob(ctx);
+    const itemsOn = (id: string) =>
+      ctx.formulaAsyncEval.formulaRunList
+        .slice(ctx.formulaAsyncEval.nextIndex)
+        .filter((i: any) => i.id === id).length;
+    const before = itemsOn('s2');
+    expect(before).toBeGreaterThan(0);
+
+    // Demote Sheet2 the way an inactive tab is.
+    const s2 = ctx.luckysheetfile[1];
+    s2.celldata = s2.data.flatMap((row: any[], r: number) =>
+      row.flatMap((v, c) => (v ? [{ r, c, v }] : [])),
+    );
+    delete s2.data;
+
+    insertRowCol(ctx, {
+      type: 'row',
+      index: 2,
+      count: 1,
+      direction: 'lefttop',
+      id: 's1',
+    });
+
+    expect(itemsOn('s2')).toBe(before);
+  });
+});

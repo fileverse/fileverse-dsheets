@@ -400,11 +400,12 @@ export function insertRowCol(
   op: Parameters<typeof insertRowColEdit>[1],
   changeSelection: boolean = true,
 ) {
+  const pending = ctx.formulaAsyncEval;
   let move: CellMove | null = null;
   insertRowColEdit(ctx, op, changeSelection, (m) => {
     move = m;
   });
-  if (move) remapFormulaJob(ctx, move);
+  if (move) remapFormulaJob(ctx, move, pending);
 }
 
 function insertRowColEdit(
@@ -1910,11 +1911,12 @@ export function deleteRowCol(
   ctx: Context,
   op: Parameters<typeof deleteRowColEdit>[1],
 ) {
+  const pending = ctx.formulaAsyncEval;
   let move: CellMove | null = null;
   deleteRowColEdit(ctx, op, (m) => {
     move = m;
   });
-  if (move) remapFormulaJob(ctx, move);
+  if (move) remapFormulaJob(ctx, move, pending);
 }
 
 function deleteRowColEdit(
