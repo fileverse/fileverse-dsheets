@@ -120,7 +120,8 @@ export function reregisterRestoredFormulas(
  * nothing to write into, so the state update fails and the workbook unmounts
  * (TEC-3426). Gives each such cell an empty object first, so the patch writes
  * the properties it recorded. Mutates `ctx`: call it on an Immer draft. A
- * patch whose row is gone (the grid shrank) is left to the caller.
+ * patch whose row or column is gone (the grid shrank) is skipped here; drop it
+ * with `dropOutOfRangeCellPatches`.
  */
 export function ensureCellsForDataPatches(ctx: Context, patches: Patch[]) {
   patches.forEach((p) => {
@@ -141,5 +142,33 @@ export function ensureCellsForDataPatches(ctx: Context, patches: Patch[]) {
         node[key] = typeof path[i + 1] === 'number' ? [] : {};
       node = node[key] as Record<string | number, unknown>;
     }
+  });
+}
+
+/**
+ * Returns `patches` without the cell-level patches (`data[r][c]...`) whose row
+ * or column no longer exists, which happens when a collaborator's delete made
+ * the sheet shorter or narrower than the recorded cell. Applying such a patch
+ * throws (row gone) or writes a cell past the end of the row (column gone).
+ * Whole-row patches and patches on a sheet without `data` are kept. Does not
+ * mutate `ctx`; call it after the sheet has been hydrated.
+ */
+export function dropOutOfRangeCellPatches(
+  ctx: Context,
+  patches: Patch[],
+): Patch[] {
+  return patches.filter((p) => {
+    const { path } = p;
+    if (path[0] !== 'luckysheetfile' || path[2] !== 'data' || path.length < 5)
+      return true;
+    const [, sheetIndex, , r, c] = path;
+    if (typeof sheetIndex !== 'number') return true;
+    if (typeof r !== 'number' || typeof c !== 'number') return true;
+    const data = ctx.luckysheetfile?.[sheetIndex]?.data;
+    if (!data) return true;
+    const row = data[r];
+    if (!row) return false;
+    // `add` at the row's end appends; anything else must hit an existing column.
+    return p.op === 'add' ? c <= row.length : c < row.length;
   });
 }
