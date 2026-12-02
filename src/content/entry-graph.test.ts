@@ -1,10 +1,10 @@
 // @vitest-environment node
+import fs from 'fs';
 import path from 'path';
 import { build } from 'vite';
 import { describe, expect, it } from 'vitest';
 
 const SRC = path.resolve(__dirname, '..');
-const ENTRY = path.join(SRC, 'content.ts');
 // As in vite.config.ts, so that a forbidden import resolves and is reported.
 const alias = Object.fromEntries(
   ['core', 'react', 'formula-parser'].map((name) => [
@@ -14,7 +14,7 @@ const alias = Object.fromEntries(
 );
 
 /** Every module the entry pulls in, tree-shaken ones included. */
-async function modulesOfEntry(): Promise<string[]> {
+async function modulesOfEntry(entry: string): Promise<string[]> {
   const ids = new Set<string>();
   await build({
     configFile: false,
@@ -22,7 +22,7 @@ async function modulesOfEntry(): Promise<string[]> {
     resolve: { alias },
     build: {
       write: false,
-      lib: { entry: ENTRY, formats: ['es'], fileName: 'content' },
+      lib: { entry: path.join(SRC, entry), formats: ['es'], fileName: 'out' },
       rollupOptions: { external: ['yjs', /^yjs\//, 'lodash', 'immer'] },
     },
     plugins: [
@@ -39,7 +39,7 @@ async function modulesOfEntry(): Promise<string[]> {
 
 describe('the ./content entry', () => {
   it('imports neither the engine, the binding nor React', async () => {
-    const ids = await modulesOfEntry();
+    const ids = await modulesOfEntry('content.ts');
     expect(ids.some((id) => id.endsWith('/src/content/move.ts'))).toBe(true);
     expect(
       ids.filter((id) =>
@@ -49,4 +49,34 @@ describe('the ./content entry', () => {
       ),
     ).toEqual([]);
   }, 60_000);
+});
+
+describe('the ./content-read entry', () => {
+  it('imports no React and no editor UI', async () => {
+    const ids = await modulesOfEntry('content-read.ts');
+    expect(ids.some((id) => id.endsWith('/src/content/read.ts'))).toBe(true);
+    expect(
+      ids.filter((id) =>
+        /\/node_modules\/(react|react-dom|@fileverse\/ui)\/|\/src\/editor\/components\//.test(
+          id,
+        ),
+      ),
+    ).toEqual([]);
+  }, 60_000);
+});
+
+describe('imports of lodash', () => {
+  // lodash is CommonJS, so plain Node finds no named exports on it. The built
+  // entries share chunks, so one such import in any module can reach them.
+  it('use only the default export', () => {
+    const named = fs
+      .readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
+      .filter((file) =>
+        /import\s+(?!type\b)[^;'"]*\{[^}]*\}\s*from\s+['"]lodash['"]/.test(
+          fs.readFileSync(path.join(SRC, file), 'utf8'),
+        ),
+      );
+    expect(named).toEqual([]);
+  });
 });

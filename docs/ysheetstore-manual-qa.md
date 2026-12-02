@@ -287,3 +287,11 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:** export a real v1 sheet and a real v2 sheet. Open both files in a spreadsheet app. Expected: values, formulas, number formats, dates, merges, dropdowns, checkboxes, conditional formats, images, rich text, borders on filled cells and named ranges look as in the editor.
 
 **Status:** not run by hand and not opened in a spreadsheet app. Covered by `editor/utils/xlsx-export-content.test.ts`.
+
+## TEC-3427 slice 2, task 5: the `./content-read` subpath
+
+**Setup:** `npm run build`.
+
+**Test:** from Node, import `@fileverse-dev/dsheet/content-read` and call `readDsheetSheets` on the bytes of a real sheet. Export a real v2 sheet from bytes in a development build and open the file in a spreadsheet app. Also copy and paste cells in the editor, with a merged cell in the target and with a formula in the source: two `lodash` calls in that code changed how they are imported. Expected: the read returns every tab, the file looks as in the editor, and paste behaves as before.
+
+**Status:** run on 2026-12-02 only from the repo root in Node on the rich test fixture, v1 and v2 bytes: both reads returned `ok`. Not run on a real sheet, from a host app, in a spreadsheet app or in the editor.

@@ -2,9 +2,9 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-02 (TEC-3427 slice 2, task 4: XLSX export from bytes)
+- **Last updated:** 2026-12-02 (TEC-3427 slice 2, task 5: the `./content-read` subpath)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
-- **Branch head when written:** `a508b87` or later, plus the uncommitted slice 2 task 4 change
+- **Branch head when written:** `dd53466` or later, plus the uncommitted slice 2 task 5 change
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
 - **Manual QA doc (one section per ticket, update with each ticket):** [ysheetstore-manual-qa.md](ysheetstore-manual-qa.md)
 - **Spec:** Linear TEC-3278 (October design; where it disagrees with the code, trust the code)
@@ -27,8 +27,8 @@ Status key: `[x]` done, `[~]` in progress, `[ ]` not started, `[?]` done by some
 ## Branch facts
 
 - 8 commits on `main` (`957f185`): store core, store fix, binding, three demo/editor fixes by Nadeem on 2026-11-30, then Maitra's TEC-3417 (`a4551e7`) and TEC-3416 (`51317f1`), local and not pushed.
-- Tests: `npx vitest run --dir src` gave 1,803 passed, 1 skipped (194 files) with the slice 2 task 4 change (2026-12-02); 1,793 passed before it. `npm run build` succeeds.
-- Typecheck (`npx tsc --noEmit -p tsconfig.json`): clean; ESLint clean on `src/content*` (2026-12-02).
+- Tests: `npx vitest run --dir src` gave 1,805 passed, 1 skipped (194 files) with the slice 2 task 5 change (2026-12-02); 1,803 passed before it. `npm run build` succeeds.
+- Typecheck (`npx tsc --noEmit -p tsconfig.json`): clean; ESLint clean on `src/content*` (2026-12-02). `selection.ts` and `paste-internals.ts` have lint errors that are the same in number before and after slice 2 task 5 (36 and 51).
 - Manual QA plan: run by Maitra (results not recorded here).
 
 ## Tasks
@@ -128,7 +128,7 @@ Going ahead with the current specs (decided by Maitra, 2026-12-02), taking the r
 | 1. task 2: `mergeDsheetUpdates` | `[x]` committed `254cbc4`. Changes that miss their base are `invalid` in both merge and inspect (decided by Maitra 2026-12-02) |
 | 1. task 3: `moveDsheetToRoot` | `[x]` committed `b841f0a`. A v2 move first runs the order clean-up on its private copy (`settleOrders` in `store.ts`), so a sheet migrated on two devices keeps inserted rows and columns in place (decided by Maitra 2026-12-02) |
 | 1. task 4: package export, build boundary, sizes, timing | `[x]` committed `14b5e3d`. Numbers below. Self-review of slice 1 found `moveDsheetToRoot` throwing on damaged merge entries; it now returns `invalid` |
-| 2. `./content-read` and headless export | `[~]` plan: `superpowers/plans/2026-12-02-ysheetstore-m4-content-read.md` (5 tasks). Task 1 (v1 read) committed `cfb6367`, task 2 (v2 read) `fef31ba`, task 3 (builder split) `a508b87`. Task 4 (`exportContentToXLSXBytes`, `exportContentToXLSX` from the main entry) built, uncommitted: on the rich fixture a migrated sheet exports the same as its v1 source, and v1 bytes the same as the ddocs.new adapter. Seen while testing: a border on an empty cell is not in the exported XLSX |
+| 2. `./content-read` and headless export | `[~]` plan: `superpowers/plans/2026-12-02-ysheetstore-m4-content-read.md` (5 tasks). Task 1 (v1 read) committed `cfb6367`, task 2 (v2 read) `fef31ba`, task 3 (builder split) `a508b87`, task 4 (`exportContentToXLSXBytes`, `exportContentToXLSX` from the main entry) `dd53466`. Task 5 (package export, plain-Node import, sizes, bench) built, uncommitted. On the rich fixture a migrated sheet exports the same as its v1 source, and v1 bytes the same as the ddocs.new adapter. Seen while testing: a border on an empty cell is not in the exported XLSX. Slice review was a self-review only; it found that `exportContentToXLSX` gives no "Filters are not supported in Export" warning, which ddocs.new shows today through its adapter and `handleExportToXLSX` (from reading both; settle in the host work) |
 | 3 to 6 (spec A section 15) | `[ ]` |
 
 ### Slice 1 numbers (2026-12-02)
@@ -150,9 +150,42 @@ Build output of `npm run build` (not whitespace-minified), bytes / gzip -9:
 
 dsheets.new's current check is a length test and is not comparable work. Spec A section 13 also asks for headless XLSX export numbers; that belongs to slice 2.
 
+### Slice 2 numbers (2026-12-02)
+
+Build output of `npm run build` (not whitespace-minified). Each figure is the entry plus every dist chunk it imports, bytes / gzip -9 per file:
+
+| Entry | Before (`dd53466`) | After |
+| -- | -- | -- |
+| `content-read.js` | no such entry | 1,433,214 / 304,995 |
+| `content.js` | 53,734 / 16,506 | 53,957 / 16,920 |
+| `persistence.js` | 10,253 / 4,008 | 10,348 / 4,192 |
+| `index.es.js` (static imports only) | 4,693,782 / 1,335,496 | 4,694,817 / 1,339,029 |
+| main `index` chunk alone | 3,449,825 / 1,085,395 | 3,243,314 / 1,027,303 (code moved into chunks shared with `content-read`) |
+
+`content-read` is large because its chunks are shared with the main entry and carry what the main entry uses from the same modules. Measured with a throwaway vite build, not minified, with yjs, lodash, immer, dayjs and formulajs external:
+
+| Measure | Bytes / gzip -9 |
+| -- | -- |
+| `src/content-read.ts` built alone | 605,515 / 133,316 |
+| `dist/content-read.js` bundled again, as a host bundler would | 840,923 / 168,592 |
+
+Spec A section 5 measured a stand-in at 476.2 kB / 128.5 kB with a method not repeated here, so those figures are not directly comparable. A host that loads the dist files with no bundler (Node) loads all 1.43 MB.
+
+Plain Node import: `content-read`, `content`, `persistence`, `constants` and `formula` import with no `window` or `document`. The first `content-read` build did not: a named import from `lodash` in `selection.ts` and `paste-internals.ts` reached a shared chunk. Both now use the default export, and `content/entry-graph.test.ts` refuses any named `lodash` import under `src`.
+
+Headless XLSX export of 104,000 cells (`docs/perf/bench/content-export-bench.ts`, Apple M2, 16 GB, Node 20.19.0, under vite-node). Time is the median of five exports after a first one; peak memory is the peak resident size of the process after its first export; both are medians over seven processes. About 750 to 780 MB of the peak is already used before the export starts:
+
+| Case | Time | Peak RSS [lowest to highest] | File |
+| -- | -- | -- | -- |
+| today (ddocs.new adapter and `exportToXLSXBytes`), v1 | 1,161 ms | 900 MB [850 to 912] | 0.64 MB |
+| `exportContentToXLSXBytes`, v1 | 1,202 ms | 885 MB [859 to 899] | 0.64 MB |
+| `exportContentToXLSXBytes`, v2 | 1,414 ms | 984 MB [947 to 1,000] | 0.64 MB |
+
+The three files held the same cells. On v1 the new export is level with today's. On v2 it took about 250 ms longer and peaked about 85 MB higher than today's v1 export. Two earlier runs with three processes gave the same times within 60 ms; their memory medians varied more (v1 new export 882 and 1,063 MB).
+
 ## Next things to do
 
-1. Commit slice 2 task 4, then build task 5.
+1. Commit slice 2 task 5. Then write the plan for slice 3.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
 4. Port the randomized two-client test into the repo and re-run it (TEC-3419).

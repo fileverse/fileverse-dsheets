@@ -35,6 +35,11 @@
       "types": "./dist/content.d.ts",
       "default": "./dist/content.js"
     },
+    "./content-read": {
+      "import": "./dist/content-read.js",
+      "types": "./dist/content-read.d.ts",
+      "default": "./dist/content-read.js"
+    },
     "./styles": "./dist/style.css",
     "./types": "./dist/editor/types.d.ts"
   },
