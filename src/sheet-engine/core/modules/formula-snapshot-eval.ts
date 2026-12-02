@@ -249,7 +249,8 @@ export function evalFormulasInSnapshot(
       const cell =
         globalData[`${startRow}_${startCol}_${sheetId}`] ||
         flowdata?.[startRow]?.[startCol];
-      done(tryGetCellAsNumber(cell as Cell));
+      // An empty cell is null: the parser reads undefined as an unknown name.
+      done(tryGetCellAsNumber(cell as Cell) ?? null);
       return;
     }
 

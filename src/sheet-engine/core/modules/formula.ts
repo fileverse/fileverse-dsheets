@@ -797,7 +797,9 @@ export class FormulaCache {
         const cell =
           context?.formulaCache.execFunctionGlobalData?.[cacheKey] ||
           flowdata?.[startRow]?.[startCol];
-        done(that.tryGetCellAsNumber(cell));
+        // The parser reads `undefined` as "no such name" (#NAME?), so an
+        // empty cell is given as null, the empty value.
+        done(that.tryGetCellAsNumber(cell) ?? null);
         return;
       }
 
