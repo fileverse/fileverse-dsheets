@@ -35,6 +35,7 @@ export {
   handleCellAreaMouseDown,
   handleCellAreaDoubleClick,
   handleContextMenu,
+  endHeaderDrag,
   mouseRender,
   handleOverlayMouseMove,
   handleOverlayMouseUp,
