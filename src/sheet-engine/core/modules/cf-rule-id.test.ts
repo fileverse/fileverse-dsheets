@@ -144,6 +144,28 @@ describe('the live preview hides the rule being edited, by id', () => {
     expect(colours['3_0']).toBe('#ff0000');
   });
 
+  it('hides the edited rule by position after an undo removed the ids', () => {
+    const { ctx, b } = makeEditing(null);
+    const sheet = ctx.luckysheetfile[0];
+    const [, a] = sheet.luckysheet_conditionformat_save;
+    const { id: aId, ...bareA } = a;
+    const { id: bId, ...bareB } = b;
+    void bId;
+    // The dialog opened A at position 0; the undo took both ids off.
+    sheet.luckysheet_conditionformat_save = [bareA, bareB];
+    sheet.conditionRules.editKey = '0';
+    sheet.conditionRules.editRuleId = aId;
+    const colours = fills(ctx);
+    expect(colours['2_0']).toBeUndefined();
+    expect(colours['4_0']).toBe('#00ff00');
+  });
+
+  it('hides nothing when the edited rule is gone and another has its place', () => {
+    const { ctx } = makeEditing('cf-deleted');
+    // Position 1 holds A, which has an id of its own, so it stays.
+    expect(fills(ctx)['2_0']).toBe('#ff0000');
+  });
+
   it('by position alone it would hide A instead (the bug)', () => {
     const { ctx } = makeEditing(null);
     const colours = fills(ctx);

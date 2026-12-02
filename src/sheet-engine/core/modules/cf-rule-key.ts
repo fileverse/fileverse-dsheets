@@ -36,8 +36,9 @@ export function ensureRuleIds<T extends Rule>(
  *
  * Returns the position of that rule now, or null when it is gone. A rule with
  * an id is found by it, `hint` first (copies made by a paste can share an id).
- * A rule without one, or one whose id a collaborator's older client dropped,
- * is found by its content, which fails once the rule changes.
+ * Failing that, a rule that has no id is matched on the rest of its content:
+ * an undo back past the open removes the id the open assigned, and a
+ * collaborator's older client can drop it. This fails once the rule changes.
  */
 export function resolveRuleKey(
   rules: unknown[] | null | undefined,
@@ -54,7 +55,10 @@ export function resolveRuleKey(
     const byId = rules.findIndex(sameId);
     if (byId !== -1) return String(byId);
   }
-  if (Number.isInteger(at) && _.isEqual(rules[at], opened)) return String(at);
-  const found = rules.findIndex((rule) => _.isEqual(rule, opened));
+  const sameContent = (rule: unknown) =>
+    !(rule as { id?: unknown } | null | undefined)?.id &&
+    _.isEqual(_.omit(rule as object, 'id'), _.omit(opened as object, 'id'));
+  if (Number.isInteger(at) && sameContent(rules[at])) return String(at);
+  const found = rules.findIndex(sameContent);
   return found === -1 ? null : String(found);
 }

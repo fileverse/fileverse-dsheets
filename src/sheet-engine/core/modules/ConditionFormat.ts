@@ -2011,10 +2011,19 @@ function computeMapUncached(ctx: Context) {
   ) {
     // Hide the rule being edited. By id when the dialog knows it: after a
     // collaborator's change its position is not the one it opened at.
+    const hasKey = editKey !== null && editKey !== undefined;
     if (editRuleId) {
       const at = ruleArr.findIndex((rule) => rule?.id === editRuleId);
       if (at !== -1) ruleArr.splice(at, 1);
-    } else if (editKey !== null && editKey !== undefined) {
+      // An undo back past the open removes the id: use the position, unless
+      // the rule there has an id of its own and so is another rule.
+      else if (
+        hasKey &&
+        ruleArr[Number(editKey)] &&
+        !ruleArr[Number(editKey)].id
+      )
+        ruleArr.splice(Number(editKey), 1);
+    } else if (hasKey) {
       ruleArr.splice(Number(editKey), 1);
     }
     // Prepend so the draft is evaluated first; matches prior "preview overrides" UX with first-wins order.

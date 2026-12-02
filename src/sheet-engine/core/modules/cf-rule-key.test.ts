@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { applyPatches, enablePatches, produceWithPatches } from 'immer';
 import { describe, expect, it } from 'vitest';
 import { ensureRuleIds, newRuleId, resolveRuleKey } from './cf-rule-key';
 
@@ -83,6 +84,36 @@ describe('resolveRuleKey with rule ids', () => {
     void _id;
     expect(resolveRuleKey(rules, bare, '1')).toBe('1');
     expect(resolveRuleKey([rule(1), opened], opened, '0')).toBe('1');
+  });
+});
+
+describe('resolveRuleKey after an undo removed the id the open assigned', () => {
+  enablePatches();
+  // The dialog opens a rule that has no id: the open assigns ids in a recorded
+  // update, and an undo that goes back past it takes them off again.
+  const openThenUndo = () => {
+    const before: any[] = [rule(1), rule(2)];
+    const [open, , inverse] = produceWithPatches(before, (draft: any[]) => {
+      ensureRuleIds(draft);
+    });
+    return { opened: open[1], undone: applyPatches(open, inverse) as any[] };
+  };
+
+  it('finds the rule that lost its id', () => {
+    const { opened, undone } = openThenUndo();
+    expect((opened as any).id).toMatch(/^cf-/);
+    expect(undone[1]).not.toHaveProperty('id');
+    expect(resolveRuleKey(undone, opened, '1')).toBe('1');
+  });
+
+  it('finds it after it also moved', () => {
+    const { opened, undone } = openThenUndo();
+    expect(resolveRuleKey([rule(9), ...undone], opened, '1')).toBe('2');
+  });
+
+  it('returns null when that rule is gone', () => {
+    const { opened, undone } = openThenUndo();
+    expect(resolveRuleKey([undone[0]], opened, '1')).toBeNull();
   });
 });
 
