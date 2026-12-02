@@ -2,9 +2,9 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-02 (TEC-3427 slice 1, task 3: move)
+- **Last updated:** 2026-12-02 (TEC-3427 slice 1, task 4: `./content` published)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
-- **Branch head when written:** `254cbc4` or later, plus the uncommitted TEC-3427 slice 1 task 3 change
+- **Branch head when written:** `b841f0a` or later, plus the uncommitted TEC-3427 slice 1 task 4 change
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
 - **Manual QA doc (one section per ticket, update with each ticket):** [ysheetstore-manual-qa.md](ysheetstore-manual-qa.md)
 - **Spec:** Linear TEC-3278 (October design; where it disagrees with the code, trust the code)
@@ -27,7 +27,7 @@ Status key: `[x]` done, `[~]` in progress, `[ ]` not started, `[?]` done by some
 ## Branch facts
 
 - 8 commits on `main` (`957f185`): store core, store fix, binding, three demo/editor fixes by Nadeem on 2026-11-30, then Maitra's TEC-3417 (`a4551e7`) and TEC-3416 (`51317f1`), local and not pushed.
-- Tests: `npx vitest run --dir src` gave 1,761 passed, 1 skipped (189 files) with the slice 1 task 3 change (2026-12-02); 1,739 passed before it.
+- Tests: `npx vitest run --dir src` gave 1,763 passed, 1 skipped (190 files) with the slice 1 task 4 change (2026-12-02); 1,761 passed before it. `npm run build` succeeds.
 - Typecheck (`npx tsc --noEmit -p tsconfig.json`): clean; ESLint clean on `src/content*` (2026-12-02).
 - Manual QA plan: run by Maitra (results not recorded here).
 
@@ -126,13 +126,32 @@ Going ahead with the current specs (decided by Maitra, 2026-12-02), taking the r
 | -- | -- |
 | 1. `./content`, task 1: `inspectDsheetContent` | `[x]` committed `d4b9c2d`. `computeHasContent` moved to `content/has-content.ts`. Beyond the plan: content with per-tab types and no v2 root is `invalid`, never empty or v1 |
 | 1. task 2: `mergeDsheetUpdates` | `[x]` committed `254cbc4`. Changes that miss their base are `invalid` in both merge and inspect (decided by Maitra 2026-12-02) |
-| 1. task 3: `moveDsheetToRoot` | `[~]` built, uncommitted. A v2 move first runs the order clean-up on its private copy (`settleOrders` in `store.ts`), so a sheet migrated on two devices keeps inserted rows and columns in place (decided by Maitra 2026-12-02; before: moved copy kept them at the end after clean-up) |
-| 1. task 4: package export, build boundary, sizes, timing | `[ ]` |
+| 1. task 3: `moveDsheetToRoot` | `[x]` committed `b841f0a`. A v2 move first runs the order clean-up on its private copy (`settleOrders` in `store.ts`), so a sheet migrated on two devices keeps inserted rows and columns in place (decided by Maitra 2026-12-02) |
+| 1. task 4: package export, build boundary, sizes, timing | `[~]` built, uncommitted. Numbers below. Self-review of slice 1 found `moveDsheetToRoot` throwing on damaged merge entries; it now returns `invalid` |
 | 2 to 6 (spec A section 15) | `[ ]` |
+
+### Slice 1 numbers (2026-12-02)
+
+Build output of `npm run build` (not whitespace-minified), bytes / gzip -9:
+
+| File | Before (`b841f0a`) | After |
+| -- | -- | -- |
+| `content.js` plus its two chunks (`has-content`, `content-fingerprint`) | no such entry | 53,421 / 16,131 |
+| main `index` chunk | 3,493,817 / 1,098,015 | 3,449,300 / 1,085,304 (shared code moved into the two chunks) |
+| `persistence.js` plus the chunks it imports | 9,883 / 3,676 | 10,253 / 4,008 |
+
+`inspectDsheetContent` on 104,000 cells (`docs/perf/bench/content-bench.ts`, Node, median of 5, two runs), against `toJSON` of every array root, the reading half of the ddocs.new check:
+
+| Format | Bytes | `inspectDsheetContent` | `toJSON` of array roots |
+| -- | -- | -- | -- |
+| v1 | 5.20 MB | 215 to 219 ms | 216 to 220 ms |
+| v2 | 4.92 MB | 165 to 166 ms | 157 to 158 ms (reads only the order arrays, so it does not answer the question for v2) |
+
+dsheets.new's current check is a length test and is not comparable work. Spec A section 13 also asks for headless XLSX export numbers; that belongs to slice 2.
 
 ## Next things to do
 
-1. Commit slice 1 task 3, then build task 4.
+1. Commit slice 1 task 4, then plan slice 2 (`./content-read` and headless export).
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
 4. Port the randomized two-client test into the repo and re-run it (TEC-3419).

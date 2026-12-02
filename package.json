@@ -30,6 +30,11 @@
       "types": "./dist/persistence.d.ts",
       "default": "./dist/persistence.js"
     },
+    "./content": {
+      "import": "./dist/content.js",
+      "types": "./dist/content.d.ts",
+      "default": "./dist/content.js"
+    },
     "./styles": "./dist/style.css",
     "./types": "./dist/editor/types.d.ts"
   },

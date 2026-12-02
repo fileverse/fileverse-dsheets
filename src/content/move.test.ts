@@ -185,6 +185,16 @@ describe('moveDsheetToRoot', () => {
     },
   );
 
+  it('reports a v2 sheet it cannot read as invalid instead of throwing', () => {
+    const doc = v2Doc(V1_ROOT, true);
+    doc.getMap('t/T/merges').set('broken', null);
+    doc.getMap('t/T/merges').set('other', null);
+    expect(moveDsheetToRoot(Y.encodeStateAsUpdate(doc), V1_ROOT, TO)).toEqual({
+      ok: false,
+      reason: 'invalid',
+    });
+  });
+
   it('moves a root that looks like the tab prefix', () => {
     const out = move(Y.encodeStateAsUpdate(v2Doc('t', true)), 't');
     expect(Object.keys(held(out)).sort()).toEqual(

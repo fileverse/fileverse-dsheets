@@ -134,6 +134,9 @@ export function moveDsheetToRoot(
       ok: true,
       content: fromUint8Array(Y.encodeStateAsUpdate(target)),
     };
+  } catch {
+    // A sheet that cannot be read is never copied in part.
+    return { ok: false, reason: 'invalid' };
   } finally {
     source.destroy();
     target.destroy();
