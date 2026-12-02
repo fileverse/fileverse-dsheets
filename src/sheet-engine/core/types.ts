@@ -172,6 +172,8 @@ export type Image = {
 
 export type ConditionRulesProps = {
   editKey?: string | null;
+  /** Id of the rule being edited, so its preview hides the right rule. */
+  editRuleId?: string | null;
   rulesType: string;
   rulesValue: string;
   textColor: { check: boolean; color: string };

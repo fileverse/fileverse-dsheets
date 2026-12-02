@@ -1,4 +1,5 @@
 import _ from 'lodash';
+import { newRuleId } from './cf-rule-key';
 import { isDraft } from 'immer';
 import { Context, getFlowdata } from '../context';
 import { CellMatrix, Sheet } from '../types';
@@ -757,9 +758,11 @@ export function setConditionRules(
   const ruleArr =
     ctx.luckysheetfile[index].luckysheet_conditionformat_save ?? [];
   if (edit) {
-    ruleArr.splice(Number(editKey), 1, rule);
+    // An edit keeps the rule's id, so a dialog that opened it still finds it.
+    const kept = ruleArr[Number(editKey)]?.id;
+    ruleArr.splice(Number(editKey), 1, { ...rule, id: kept ?? newRuleId() });
   } else {
-    ruleArr.push(rule);
+    ruleArr.push({ ...rule, id: newRuleId() });
   }
 
   // Update both the condition format rules and the condition rules
@@ -1999,13 +2002,19 @@ function computeMapUncached(ctx: Context) {
   const { data } = ctx.luckysheetfile[index];
   if (_.isNil(data)) return null;
   const editKey = ctx.luckysheetfile[index].conditionRules?.editKey;
+  const editRuleId = ctx.luckysheetfile[index].conditionRules?.editRuleId;
   const sheetCr = ctx.luckysheetfile[index].conditionRules;
   if (
     ctx.conditionFormatDraftActive &&
     ctx.luckysheet_select_save &&
     hasLivePreviewCondition(sheetCr)
   ) {
-    if (editKey !== null && editKey !== undefined) {
+    // Hide the rule being edited. By id when the dialog knows it: after a
+    // collaborator's change its position is not the one it opened at.
+    if (editRuleId) {
+      const at = ruleArr.findIndex((rule) => rule?.id === editRuleId);
+      if (at !== -1) ruleArr.splice(at, 1);
+    } else if (editKey !== null && editKey !== undefined) {
       ruleArr.splice(Number(editKey), 1);
     }
     // Prepend so the draft is evaluated first; matches prior "preview overrides" UX with first-wins order.
@@ -2054,6 +2063,7 @@ export function updateItem(ctx: Context, type: string) {
     ruleArr = [];
   } else {
     const rule = {
+      id: newRuleId(),
       type,
       cellrange: ctx.luckysheet_select_save ?? [],
       format: {

@@ -1,4 +1,5 @@
 import _, { isObject } from 'lodash';
+import { newRuleId } from '../modules/cf-rule-key';
 import { Context, getFlowdata } from '../context';
 import {
   delFunctionGroupBatch,
@@ -2085,6 +2086,7 @@ export function pasteHandlerOfCopyPaste(
 
         if (emptyRange.length > 0) {
           ruleArr_cf[i].cellrange = emptyRange;
+          if (ruleArr_cf[i].id) ruleArr_cf[i].id = newRuleId();
           cdformat.push(ruleArr_cf[i]);
         }
       }
