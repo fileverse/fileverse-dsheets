@@ -20,6 +20,7 @@ import {
   isLinkValid,
   jfrefreshgrid,
   normalizeSelection,
+  cancelNormalSelected,
 } from '@sheet-engine/core';
 import {
   Button,
@@ -405,9 +406,8 @@ export const LinkEditCard: React.FC<LinkCardProps> = ({
           linkType,
           linkAddress,
         );
-        draftCtx.luckysheetCellUpdate = [];
-        // The edit ends here, so its formula origin must not outlive it.
-        draftCtx.formulaCache.rangetosheet = undefined;
+        // The edit ends here: close it fully so no formula-edit state outlives it.
+        cancelNormalSelected(draftCtx);
         jfrefreshgrid(draftCtx, null, undefined);
         return;
       }
@@ -423,14 +423,12 @@ export const LinkEditCard: React.FC<LinkCardProps> = ({
         applySelectionFromModel: !!(applyToSelection && !wasInCellEdit),
       });
       if (!applyToSelection) {
-        draftCtx.luckysheetCellUpdate = [];
-        // The edit ends here, so its formula origin must not outlive it.
-        draftCtx.formulaCache.rangetosheet = undefined;
+        // The edit ends here: close it fully so no formula-edit state outlives it.
+        cancelNormalSelected(draftCtx);
         jfrefreshgrid(draftCtx, null, undefined);
       } else if (!wasInCellEdit) {
-        draftCtx.luckysheetCellUpdate = [];
-        // The edit ends here, so its formula origin must not outlive it.
-        draftCtx.formulaCache.rangetosheet = undefined;
+        // The edit ends here: close it fully so no formula-edit state outlives it.
+        cancelNormalSelected(draftCtx);
         jfrefreshgrid(draftCtx, null, undefined);
       }
     });

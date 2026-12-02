@@ -6,6 +6,7 @@ import { handlePastedTable } from '../paste-table-helpers';
 import type { Context } from '../context';
 import { isAllowEdit } from '../utils';
 import { selectionCache } from '../modules/selection';
+import { cancelNormalSelected } from '../modules/cell';
 import {
   sanitizeDuneUrl,
   pasteImageItem,
@@ -69,9 +70,8 @@ export function handlePaste(ctx: Context, e: ClipboardEvent) {
   }
 
   if (selectionCache.isPasteAction) {
-    ctx.luckysheetCellUpdate = [];
-    // The edit ends here, so its formula origin must not outlive it.
-    ctx.formulaCache.rangetosheet = undefined;
+    // The edit ends here: close it fully so no formula-edit state outlives it.
+    cancelNormalSelected(ctx);
     selectionCache.isPasteAction = false;
     const pasteValuesOnly = selectionCache.isPasteValuesOnly;
     selectionCache.isPasteValuesOnly = false;
