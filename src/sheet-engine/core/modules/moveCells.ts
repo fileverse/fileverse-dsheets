@@ -1,4 +1,5 @@
 import _ from 'lodash';
+import { dragMove, remapFormulaJob } from './formula-job-remap';
 import { getdatabyselection } from './cell';
 import { recalcAutoRowHeightForRow } from './cell';
 
@@ -769,6 +770,13 @@ export function onCellsMoveEnd(
   //   cdformat,
   // };
 
+  // A pending background formula job follows the dragged cells (TEC-3426).
+  // Before the refresh, which may start a job of its own.
+  remapFormulaJob(
+    ctx,
+    dragMove(ctx.currentSheetId, range[0], range[1]),
+    ctx.formulaAsyncEval,
+  );
   jfrefreshgrid(ctx, d, range);
 
   notifyCommentAnchorMove(ctx, {

@@ -5,7 +5,11 @@ import {
   beginRangeValuePassCache,
   clearRangeValuePassCache,
 } from './formula-range-cache';
-import { finishFullFormulaPass, parseCellKey } from './formula';
+import {
+  execFunctionGroup,
+  finishFullFormulaPass,
+  parseCellKey,
+} from './formula';
 import type { FormulaAsyncEvalJob } from './formula-async-eval';
 
 /**
@@ -52,6 +56,61 @@ export const deleteMove =
     if (at >= start && at <= end) return null;
     const moved = at > end ? at - (end - start + 1) : at;
     return axis === 'row' ? { r: moved, c } : { r, c: moved };
+  };
+
+type Rect = { row: number[]; column: number[] };
+
+const inRect = ({ row, column }: Rect, r: number, c: number) =>
+  r >= row[0] && r <= row[1] && c >= column[0] && c <= column[1];
+
+/**
+ * Insert cells and shift the rest right or down: in the rows (or columns) of
+ * `range`, cells from its start on move by its width (or height). A cell
+ * pushed past `size`, the grid's edge, is gone.
+ */
+export const insertShiftMove =
+  (sheetId: string, axis: 'row' | 'column', range: Rect, size: number) =>
+  ({ id, r, c }: { id: string; r: number; c: number }) => {
+    const across = axis === 'row' ? c : r;
+    const [from, to] = axis === 'row' ? range.column : range.row;
+    const [start, end] = axis === 'row' ? range.row : range.column;
+    const at = axis === 'row' ? r : c;
+    if (id !== sheetId || across < from || across > to || at < start)
+      return { r, c };
+    const moved = at + (end - start + 1);
+    if (moved >= size) return null;
+    return axis === 'row' ? { r: moved, c } : { r, c: moved };
+  };
+
+/**
+ * Delete cells and shift the rest left or up: the cells of `range` are
+ * removed, and those after it in the same rows (or columns) move back.
+ */
+export const deleteShiftMove =
+  (sheetId: string, axis: 'row' | 'column', range: Rect): CellMove =>
+  ({ id, r, c }) => {
+    const across = axis === 'row' ? c : r;
+    const [from, to] = axis === 'row' ? range.column : range.row;
+    if (id !== sheetId || across < from || across > to) return { r, c };
+    const [start, end] = axis === 'row' ? range.row : range.column;
+    return deleteMove(sheetId, axis, start, end)({ id, r, c });
+  };
+
+/**
+ * A block dragged from `source` to `target`: its cells move with it, and the
+ * ones it lands on are replaced.
+ */
+export const dragMove =
+  (sheetId: string, source: Rect, target: Rect): CellMove =>
+  ({ id, r, c }) => {
+    if (id !== sheetId) return { r, c };
+    if (inRect(source, r, c)) {
+      return {
+        r: r - source.row[0] + target.row[0],
+        c: c - source.column[0] + target.column[0],
+      };
+    }
+    return inRect(target, r, c) ? null : { r, c };
   };
 
 let rebuiltJobs = 0;
@@ -170,4 +229,19 @@ export function remapFormulaJob(
     total: formulaRunList.length,
     debug: job.debug,
   };
+}
+
+/**
+ * Drops the pending background formula job and starts a full pass over the
+ * sheets as they are now. For undo and redo: their patches can move cells in
+ * ways no single move describes (a drag, a shift, a delete under a filter),
+ * so the job cannot be remapped. Does nothing without a pending job.
+ */
+export function restartFormulaJob(ctx: Context): void {
+  if (!ctx.formulaAsyncEval) return;
+  ctx.formulaAsyncEval = null;
+  ctx.isFormulaCalculating = false;
+  ctx.formulaCache.execFunctionExist = undefined;
+  // @ts-expect-error: a full pass passes null for the edited cell
+  execFunctionGroup(ctx, null, null, null, undefined, undefined, true);
 }

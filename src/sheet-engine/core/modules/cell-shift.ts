@@ -6,6 +6,12 @@ import {
   emitCelldataRangeDiffToYdoc,
   snapshotPersistedCelldataInRange,
 } from '../utils/ydoc-celldata-changes';
+import {
+  deleteShiftMove,
+  insertShiftMove,
+  remapFormulaJob,
+  type CellMove,
+} from './formula-job-remap';
 import { jfrefreshgrid } from './refresh';
 
 /** A selection rectangle: `row` and `column` are [start, end]. */
@@ -25,6 +31,7 @@ const shiftCells = (
   ctx: Context,
   affected: (totalRows: number, totalCols: number) => Rect,
   mutate: (data: Grid, totalRows: number, totalCols: number) => void,
+  moveOf: (sheetId: string, totalRows: number, totalCols: number) => CellMove,
 ) => {
   const sheetIndex = getSheetIndex(ctx, ctx.currentSheetId);
   if (_.isNil(sheetIndex)) return;
@@ -42,6 +49,7 @@ const shiftCells = (
     rect.c1,
     rect.c2,
   );
+  const pending = ctx.formulaAsyncEval;
   mutate(data, totalRows, totalCols);
   // Formula cells moved without being evaluated (C8), so the index still holds
   // their edges under the cells they left, and the cycle check would follow
@@ -57,6 +65,13 @@ const shiftCells = (
     rect.c1,
     rect.c2,
     before,
+  );
+  // A pending background formula job follows the cells (TEC-3426). Before the
+  // refresh, which may start a job of its own at the new positions.
+  remapFormulaJob(
+    ctx,
+    moveOf(ctx.currentSheetId, totalRows, totalCols),
+    pending,
   );
   jfrefreshgrid(ctx, null, undefined);
 };
@@ -99,6 +114,8 @@ export function deleteCellsShift(
         }
       }
     },
+    (id) =>
+      deleteShiftMove(id, direction === 'left' ? 'column' : 'row', range),
   );
 }
 
@@ -138,5 +155,9 @@ export function insertCellsShift(
         }
       }
     },
+    (id, totalRows, totalCols) =>
+      direction === 'right'
+        ? insertShiftMove(id, 'column', range, totalCols)
+        : insertShiftMove(id, 'row', range, totalRows),
   );
 }

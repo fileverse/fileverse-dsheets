@@ -88,11 +88,7 @@ import { ensureSheetFlowdata } from '@sheet-engine/core/api/sheet';
 import { setActiveDraftContext } from '@sheet-engine/core/utils/active-draft-context';
 import { clearRangeValuePassCache } from '@sheet-engine/core/modules/formula-range-cache';
 import { selectionCache } from '@sheet-engine/core/modules/selection';
-import {
-  planHistoryPatches,
-  reregisterRestoredFormulas,
-  type RestoredCell,
-} from '@sheet-engine/core/modules/history-calc-chain';
+import { applyHistoryPatches } from '@sheet-engine/core/modules/history-apply';
 import { gridSizeChangesFromPatches } from '@sheet-engine/core/modules/history-grid-size';
 import { celldataArrayChanges } from '@sheet-engine/core/modules/history-celldata';
 import { loadTabsReadingSheet } from '@sheet-engine/core/modules/structural-edit-prep';
@@ -106,12 +102,7 @@ import React, {
   useLayoutEffect,
 } from 'react';
 import './index.css';
-import produce, {
-  applyPatches,
-  enablePatches,
-  Patch,
-  produceWithPatches,
-} from 'immer';
+import produce, { enablePatches, Patch, produceWithPatches } from 'immer';
 import _ from 'lodash';
 import { getCryptoPrice } from '../../utils/cryptoApi';
 import Sheet from '../Sheet';
@@ -146,26 +137,6 @@ import {
 // import ConditionRules from "../ConditionFormat/ConditionRules";
 
 enablePatches();
-
-/**
- * Apply undo/redo patches without restoring `calcChain` from them (A4): the
- * restored cells are re-registered from their own formulas instead, so a
- * collaborator's chain entries survive.
- */
-function applyHistoryPatches(ctx: Context, patches: Patch[]): Context {
-  const plan = planHistoryPatches(patches);
-  const applied = applyPatches(ctx, plan.patches);
-  if (!plan.restored?.length) return applied;
-  const restored: RestoredCell[] = plan.restored;
-  return produce(applied, (draft: Context) => {
-    setActiveDraftContext(draft);
-    try {
-      reregisterRestoredFormulas(draft, restored);
-    } finally {
-      setActiveDraftContext(null);
-    }
-  });
-}
 
 export type WorkbookInstance = ReturnType<typeof generateAPIs>;
 
