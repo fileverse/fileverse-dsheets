@@ -1,11 +1,12 @@
 import _ from 'lodash';
 import type { Context } from '../context';
-import type { Cell } from '../types';
+import type { Cell, Sheet } from '../types';
 import { getSheetIndex } from '../utils';
 import {
   emitCelldataRangeDiffToYdoc,
   snapshotPersistedCelldataInRange,
 } from '../utils/ydoc-celldata-changes';
+import { resetFormulaDependencyIndexes } from './formula';
 import { jfrefreshgrid } from './refresh';
 
 /** A selection rectangle: `row` and `column` are [start, end]. */
@@ -16,6 +17,32 @@ export type CellShiftRange = {
 
 type Rect = { r1: number; r2: number; c1: number; c2: number };
 type Grid = (Cell | null)[][];
+
+/**
+ * Move the calc chain with the cells: the chain decides what is recalculated.
+ * Entries inside the shifted block are replaced by one per formula the block
+ * now holds, so deleted and pushed-off formulas drop out. The array is
+ * replaced, which is what syncs the chain to Yjs.
+ */
+const moveCalcChain = (sheet: Sheet, id: string, data: Grid, rect: Rect) => {
+  const chain = sheet.calcChain ?? [];
+  const kept = chain.filter(
+    ({ r, c, id: entryId }) =>
+      entryId !== id ||
+      r < rect.r1 ||
+      r > rect.r2 ||
+      c < rect.c1 ||
+      c > rect.c2,
+  );
+  const moved: { r: number; c: number; id: string }[] = [];
+  for (let r = rect.r1; r <= rect.r2; r += 1) {
+    for (let c = rect.c1; c <= rect.c2; c += 1) {
+      if (data[r]?.[c]?.f != null) moved.push({ r, c, id });
+    }
+  }
+  if (kept.length === chain.length && moved.length === 0) return;
+  sheet.calcChain = kept.concat(moved);
+};
 
 /**
  * Shift cells of the current sheet and write the moved block to Yjs (B6).
@@ -43,11 +70,12 @@ const shiftCells = (
     rect.c2,
   );
   mutate(data, totalRows, totalCols);
+  moveCalcChain(sheet, ctx.currentSheetId, data, rect);
   // Formula cells moved without being evaluated (C8), so the index still holds
   // their edges under the cells they left, and the cycle check would follow
   // them and report #CIRC! with no cycle (PR 466 round 7, K62). Drop the index,
   // not just the flag; the next full pass or the warm-up rebuilds it.
-  ctx.formulaCache.resetDependencyIndexes();
+  resetFormulaDependencyIndexes(ctx);
   emitCelldataRangeDiffToYdoc(
     ctx,
     ctx.currentSheetId,
