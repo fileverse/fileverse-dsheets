@@ -21,7 +21,7 @@ import {
   updateContextWithSheetData,
   type Context,
 } from '../sheet-engine/core/context';
-import type { Sheet } from '../sheet-engine/core/types';
+import type { DefinedName, Sheet } from '../sheet-engine/core/types';
 import {
   applyRemoteCells,
   type RemoteCellChange,
@@ -613,6 +613,14 @@ export class SheetBinding implements StoreBinding {
   /** Called at the end of a recipe that can change the engine's tabs, rows or columns. */
   private noteShown(draft: Context): void {
     this.shown = PositionIndex.fromSheets(draft.luckysheetfile);
+  }
+
+  /** The store's defined names at the positions `sheets` show, for a reader that mounts no Workbook. */
+  definedNames(sheets: Sheet[]): DefinedName[] {
+    return this.names.engineNames(
+      PositionIndex.fromSheets(sheets),
+      this.tabIds,
+    );
   }
 
   /** Each comment thread's cell key (`<tab>_<row>_<col>`), or `WITHOUT_CELL_<alias>` when it has no shown cell. */

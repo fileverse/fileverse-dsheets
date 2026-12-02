@@ -3,6 +3,7 @@ import { STORE_FORMAT } from '../sheet-store/layout';
 import { readStoreFormat } from '../sheet-store/store';
 import { decodeDsheet, isComplete, type DsheetContent } from './decode';
 import { readV1Sheets } from './read-v1-sheets';
+import { readV2Sheets } from './read-v2-sheets';
 import { listRoots } from './roots';
 
 export type DsheetReadFailure =
@@ -43,9 +44,11 @@ export async function readDsheetSheets(
     if (!roots.includes(root)) return failed('no-such-root');
     const format = readStoreFormat(doc, root);
     if (format > STORE_FORMAT) return failed('unsupported-format');
-    // v2 is not read yet.
-    if (format === STORE_FORMAT) return failed('invalid');
-    return { ok: true, format: 1, ...readV1Sheets(doc, root) };
+    if (format < STORE_FORMAT)
+      return { ok: true, format: 1, ...readV1Sheets(doc, root) };
+    const read = await readV2Sheets(doc, root);
+    if (read.sheets.length === 0) return failed('empty');
+    return { ok: true, format: 2, ...read };
   } catch {
     return failed('invalid');
   } finally {

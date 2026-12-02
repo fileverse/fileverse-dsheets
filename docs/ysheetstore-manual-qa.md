@@ -263,3 +263,11 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:** nothing to run by hand yet.
 
 **Status:** not run by hand. Covered by `content/read.test.ts`.
+
+## TEC-3427 slice 2, task 2: reading v2 sheet bytes
+
+**Setup:** none. `readDsheetSheets` is not exported from the package until slice 2 task 5, and no screen or host uses it.
+
+**Test:** nothing to run by hand yet.
+
+**Status:** not run by hand. Covered by `content/read-v2.test.ts`.
