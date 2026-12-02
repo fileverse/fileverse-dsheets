@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { beforeAll, describe, expect, it } from "vitest";
-import { applyPatches, enablePatches, produceWithPatches } from "immer";
-import { defaultContext } from "../context";
-import { loadLocale } from "../locale";
-import { updateCell } from "./cell";
+import { beforeAll, describe, expect, it } from 'vitest';
+import { applyPatches, enablePatches, produceWithPatches } from 'immer';
+import { defaultContext } from '../context';
+import { loadLocale } from '../locale';
+import { updateCell } from './cell';
 import {
   dropOutOfRangeCellPatches,
   ensureCellsForDataPatches,
-} from "./history-calc-chain";
+} from './history-calc-chain';
 
 enablePatches();
 
@@ -27,8 +27,8 @@ const makeCtx = () => {
   } as any);
   ctx.luckysheetfile = [
     {
-      id: "s1",
-      name: "Sheet1",
+      id: 's1',
+      name: 'Sheet1',
       order: 0,
       status: 1,
       data: Array.from({ length: 4 }, () => Array(4).fill(null)),
@@ -38,19 +38,19 @@ const makeCtx = () => {
       column: 4,
     },
   ];
-  ctx.currentSheetId = "s1";
+  ctx.currentSheetId = 's1';
   ctx.hooks = {};
   return ctx;
 };
 
-beforeAll(() => loadLocale("en"));
+beforeAll(() => loadLocale('en'));
 
 const withCell = () => {
   const base = makeCtx();
   base.luckysheetfile[0].data[0][0] = {
     v: 1,
-    m: "1",
-    ct: { fa: "General", t: "n" },
+    m: '1',
+    ct: { fa: 'General', t: 'n' },
   };
   return base;
 };
@@ -65,8 +65,8 @@ const replay = (ctx: any, patches: any[]) => {
 
 const cellOf = (ctx: any) => ctx.luckysheetfile[0].data[0][0];
 
-describe("undo and redo after a collaborator cleared the cell", () => {
-  it("without the preparation, undo throws on the null cell", () => {
+describe('undo and redo after a collaborator cleared the cell', () => {
+  it('without the preparation, undo throws on the null cell', () => {
     const base = withCell();
     const [afterLocal, , inverse] = produceP(base, (d: any) => {
       updateCell(d, 0, 0, null, 2);
@@ -77,7 +77,7 @@ describe("undo and redo after a collaborator cleared the cell", () => {
     expect(() => applyPatches(afterRemote, inverse)).toThrow();
   });
 
-  it("undo restores the value the edit replaced", () => {
+  it('undo restores the value the edit replaced', () => {
     const base = withCell();
     const [afterLocal, , inverse] = produceP(base, (d: any) => {
       updateCell(d, 0, 0, null, 2);
@@ -88,12 +88,12 @@ describe("undo and redo after a collaborator cleared the cell", () => {
     const undone = replay(afterRemote, inverse);
     expect(cellOf(undone)).toMatchObject({
       v: 1,
-      m: "1",
-      ct: { fa: "General", t: "n" },
+      m: '1',
+      ct: { fa: 'General', t: 'n' },
     });
   });
 
-  it("redo writes the edited value after a collaborator cleared the cell", () => {
+  it('redo writes the edited value after a collaborator cleared the cell', () => {
     const base = withCell();
     const [afterLocal, patches, inverse] = produceP(base, (d: any) => {
       updateCell(d, 0, 0, null, 2);
@@ -103,25 +103,25 @@ describe("undo and redo after a collaborator cleared the cell", () => {
       d.luckysheetfile[0].data[0][0] = null;
     });
     const redone = replay(afterRemote, patches);
-    expect(cellOf(redone)).toMatchObject({ v: 2, m: "2" });
+    expect(cellOf(redone)).toMatchObject({ v: 2, m: '2' });
   });
 
-  it("a property inside a missing object (ct) is made too", () => {
+  it('a property inside a missing object (ct) is made too', () => {
     const base = withCell();
     const patches: any[] = [
       {
-        op: "replace",
-        path: ["luckysheetfile", 0, "data", 0, 0, "ct", "fa"],
-        value: "0.00",
+        op: 'replace',
+        path: ['luckysheetfile', 0, 'data', 0, 0, 'ct', 'fa'],
+        value: '0.00',
       },
     ];
     const [cleared] = produceP(base, (d: any) => {
       d.luckysheetfile[0].data[0][0] = { v: 1 };
     });
-    expect(cellOf(replay(cleared, patches)).ct).toEqual({ fa: "0.00" });
+    expect(cellOf(replay(cleared, patches)).ct).toEqual({ fa: '0.00' });
   });
 
-  it("changes nothing when the cell exists, and skips a patch whose row is gone", () => {
+  it('changes nothing when the cell exists, and skips a patch whose row is gone', () => {
     const base = withCell();
     const [, , inverse] = produceP(base, (d: any) => {
       updateCell(d, 0, 0, null, 2);
@@ -132,8 +132,8 @@ describe("undo and redo after a collaborator cleared the cell", () => {
     expect(same).toBe(base);
     const gone: any[] = [
       {
-        op: "replace",
-        path: ["luckysheetfile", 0, "data", 9, 0, "v"],
+        op: 'replace',
+        path: ['luckysheetfile', 0, 'data', 9, 0, 'v'],
         value: 1,
       },
     ];
@@ -143,14 +143,14 @@ describe("undo and redo after a collaborator cleared the cell", () => {
     expect(after).toBe(base);
   });
 
-  describe("dropOutOfRangeCellPatches", () => {
-    const patchAt = (r: number, c: number, op = "replace") => ({
+  describe('dropOutOfRangeCellPatches', () => {
+    const patchAt = (r: number, c: number, op = 'replace') => ({
       op,
-      path: ["luckysheetfile", 0, "data", r, c, "v"],
+      path: ['luckysheetfile', 0, 'data', r, c, 'v'],
       value: 1,
     });
 
-    it("drops a patch whose row is gone, so applying the rest does not throw", () => {
+    it('drops a patch whose row is gone, so applying the rest does not throw', () => {
       const base = withCell();
       const [shrunk] = produceP(base, (d: any) => {
         d.luckysheetfile[0].data.length = 2;
@@ -162,7 +162,7 @@ describe("undo and redo after a collaborator cleared the cell", () => {
       expect(() => applyPatches(shrunk, kept)).not.toThrow();
     });
 
-    it("drops a patch whose column is gone, so no ragged row is made", () => {
+    it('drops a patch whose column is gone, so no ragged row is made', () => {
       const base = withCell();
       const [narrow] = produceP(base, (d: any) => {
         d.luckysheetfile[0].data.forEach((row: any[]) => {
@@ -181,16 +181,16 @@ describe("undo and redo after a collaborator cleared the cell", () => {
       expect(after.luckysheetfile[0].data[0]).toHaveLength(2);
     });
 
-    it("keeps in-range, whole-row, add-at-end and other-sheet patches", () => {
+    it('keeps in-range, whole-row, add-at-end and other-sheet patches', () => {
       const base = withCell();
       const patches: any[] = [
         patchAt(3, 3),
-        patchAt(0, 4, "add"),
-        { op: "replace", path: ["luckysheetfile", 0, "data", 9], value: [] },
-        { op: "replace", path: ["luckysheetfile", 0, "config", "x"], value: 1 },
+        patchAt(0, 4, 'add'),
+        { op: 'replace', path: ['luckysheetfile', 0, 'data', 9], value: [] },
+        { op: 'replace', path: ['luckysheetfile', 0, 'config', 'x'], value: 1 },
         {
-          op: "replace",
-          path: ["luckysheetfile", 5, "data", 9, 9, "v"],
+          op: 'replace',
+          path: ['luckysheetfile', 5, 'data', 9, 9, 'v'],
           value: 1,
         },
       ];
