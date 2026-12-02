@@ -208,6 +208,7 @@ moveDsheetToRoot(content, from: string, to: string):
 
 - **v1:** the array and `from:`\* siblings, minus comment anchors. Same result as ddocs `moveSheetToRoot` today.
 - **v2:** every `from/*` type except `from/commentAnchors` is renamed to `to/*`. Every `t/*` type is copied under the same name. Types are copied by the store's layout (`tabOrder`, `rows`, `cols` are arrays; the rest are maps), not guessed from their contents. Tab, row and column IDs are kept. A type under `from/` or `t/<tab>/` that the package does not know returns `unsupported-format` instead of being dropped.
+- **Order clean-up first** (decided 2026-12-02): before a v2 copy, the store's order clean-up runs on the private source doc. It places rows by the migration records, which the copy drops.
 - **Migrated sheets:** only the v2 side moves. The v1 array, the `:` siblings and the migration bookkeeping (`meta.v1StateVector`, `meta.v1Tabs`, `meta.v1MigratedBy:`\*, the inbox's handled record) are all dropped. Copying v1 data and bookkeeping into a doc with new clocks would make the inbox treat old v1 writes as new and replay them over v2 `[Inference from watchV1Inbox's use of the state vector]`.
 - The result has new Yjs history. It must only be used for a **new** file, never merged back into the source.
 - `hasContent` and the visible content of the result must equal the source's. Test this.

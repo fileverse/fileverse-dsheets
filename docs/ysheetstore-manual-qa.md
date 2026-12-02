@@ -239,3 +239,11 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:** nothing to run by hand yet.
 
 **Status:** not run by hand. Covered by `content/merge.test.ts`, and by `content/inspect.test.ts` for updates that miss their base.
+
+## TEC-3427 slice 1, task 3: moving a sheet to a new root
+
+**Setup:** none. `moveDsheetToRoot` is not exported from the package until slice 1 task 4, and no host calls it.
+
+**Test:** nothing to run by hand yet.
+
+**Status:** not run by hand. Covered by `content/move.test.ts`.

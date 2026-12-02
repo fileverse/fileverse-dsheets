@@ -3,6 +3,7 @@ import { TAB_ARRAYS, TAB_MAPS, STORE_FORMAT } from '../sheet-store/layout';
 import { readStoreFormat } from '../sheet-store/store';
 import { decodeDsheet, isComplete, type DsheetContent } from './decode';
 import { computeHasContent } from './has-content';
+import { hasListContent, isMapShaped } from './shape';
 
 export type DsheetRootInfo = {
   root: string;
@@ -34,13 +35,6 @@ const isTabType = (name: string) => {
   return !!tab && TAB_TYPE_NAMES.has(tab[1]);
 };
 
-// A decoded type is untyped until read, and getArray types it for good, so the
-// shape is checked before any read.
-type RawType = { _map: Map<string, unknown>; _start: unknown };
-const raw = (type: unknown) => type as RawType;
-const isMapShaped = (type: unknown) =>
-  raw(type)._map.size > 0 && raw(type)._start === null;
-
 /**
  * The sheets in `doc`, sorted by root, or null when the layout is ambiguous:
  * two v2 sheets, or per-tab types with no v2 sheet to own them.
@@ -66,7 +60,7 @@ export function findRoots(doc: Y.Doc): DsheetRootInfo[] | null {
     );
   const v1 = names.filter((name) => {
     const type = doc.share.get(name);
-    if (owned(name) || raw(type)._start === null) return false;
+    if (owned(name) || !hasListContent(type)) return false;
     return doc.getArray(name).length > 0;
   });
 

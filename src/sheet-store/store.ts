@@ -219,6 +219,17 @@ export function createSheetStore(
   return new Store(doc, root, options);
 }
 
+/**
+ * Runs the order clean-up on every tab of a v2 sheet now. For a doc about to be
+ * copied under a new history: clean-up places rows by the migration records,
+ * which such a copy does not keep.
+ */
+export function settleOrders(doc: Y.Doc, root: string): void {
+  const store = new Store(doc, root, { getFingerprint: () => '' });
+  store.settle();
+  store.destroy();
+}
+
 class Store implements SheetStore {
   private wb: WorkbookTypes;
   private tabs = new Map<TabId, TabState>();
@@ -414,6 +425,14 @@ class Store implements SheetStore {
 
   redo(): void {
     this.replay('redo');
+  }
+
+  /** See `settleOrders`. */
+  settle(): void {
+    this.doc.transact(
+      () => this.cleanOrders(this.tabs.values()),
+      STORE_ORIGINS.cleanup,
+    );
   }
 
   compact({ graceMs = DAY_MS }: { graceMs?: number } = {}): void {

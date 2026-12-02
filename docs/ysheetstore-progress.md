@@ -2,9 +2,9 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-02 (TEC-3427 slice 1, task 2: merge)
+- **Last updated:** 2026-12-02 (TEC-3427 slice 1, task 3: move)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
-- **Branch head when written:** `d4b9c2d` or later, plus the uncommitted TEC-3427 slice 1 task 2 change
+- **Branch head when written:** `254cbc4` or later, plus the uncommitted TEC-3427 slice 1 task 3 change
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
 - **Manual QA doc (one section per ticket, update with each ticket):** [ysheetstore-manual-qa.md](ysheetstore-manual-qa.md)
 - **Spec:** Linear TEC-3278 (October design; where it disagrees with the code, trust the code)
@@ -27,7 +27,7 @@ Status key: `[x]` done, `[~]` in progress, `[ ]` not started, `[?]` done by some
 ## Branch facts
 
 - 8 commits on `main` (`957f185`): store core, store fix, binding, three demo/editor fixes by Nadeem on 2026-11-30, then Maitra's TEC-3417 (`a4551e7`) and TEC-3416 (`51317f1`), local and not pushed.
-- Tests: `npx vitest run --dir src` gave 1,739 passed, 1 skipped (188 files) with the slice 1 task 2 change (2026-12-02); 1,726 passed before it.
+- Tests: `npx vitest run --dir src` gave 1,761 passed, 1 skipped (189 files) with the slice 1 task 3 change (2026-12-02); 1,739 passed before it.
 - Typecheck (`npx tsc --noEmit -p tsconfig.json`): clean; ESLint clean on `src/content*` (2026-12-02).
 - Manual QA plan: run by Maitra (results not recorded here).
 
@@ -125,14 +125,14 @@ Going ahead with the current specs (decided by Maitra, 2026-12-02), taking the r
 | Slice | Status |
 | -- | -- |
 | 1. `./content`, task 1: `inspectDsheetContent` | `[x]` committed `d4b9c2d`. `computeHasContent` moved to `content/has-content.ts`. Beyond the plan: content with per-tab types and no v2 root is `invalid`, never empty or v1 |
-| 1. task 2: `mergeDsheetUpdates` | `[~]` built, uncommitted. Decided by Maitra 2026-12-02: changes that miss their base are `invalid` in both merge and inspect (before: merge `ok`, inspect `empty`) |
-| 1. task 3: `moveDsheetToRoot` | `[ ]` |
+| 1. task 2: `mergeDsheetUpdates` | `[x]` committed `254cbc4`. Changes that miss their base are `invalid` in both merge and inspect (decided by Maitra 2026-12-02) |
+| 1. task 3: `moveDsheetToRoot` | `[~]` built, uncommitted. A v2 move first runs the order clean-up on its private copy (`settleOrders` in `store.ts`), so a sheet migrated on two devices keeps inserted rows and columns in place (decided by Maitra 2026-12-02; before: moved copy kept them at the end after clean-up) |
 | 1. task 4: package export, build boundary, sizes, timing | `[ ]` |
 | 2 to 6 (spec A section 15) | `[ ]` |
 
 ## Next things to do
 
-1. Commit slice 1 task 2, then build tasks 3 and 4.
+1. Commit slice 1 task 3, then build task 4.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
 4. Port the randomized two-client test into the repo and re-run it (TEC-3419).
