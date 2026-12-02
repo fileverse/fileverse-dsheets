@@ -4,9 +4,11 @@ import { applyPatches, enablePatches, produceWithPatches } from 'immer';
 import { defaultContext } from '../context';
 import { loadLocale } from '../locale';
 import { updateCell } from './cell';
+import { deleteRowCol, insertRowCol } from './rowcol';
 import {
   dropOutOfRangeCellPatches,
   ensureCellsForDataPatches,
+  fitHistoryPatches,
 } from './history-calc-chain';
 
 enablePatches();
@@ -185,7 +187,7 @@ describe('undo and redo after a collaborator cleared the cell', () => {
       const base = withCell();
       const patches: any[] = [
         patchAt(3, 3),
-        patchAt(0, 4, 'add'),
+        { op: 'add', path: ['luckysheetfile', 0, 'data', 0, 4], value: null },
         { op: 'replace', path: ['luckysheetfile', 0, 'data', 9], value: [] },
         { op: 'replace', path: ['luckysheetfile', 0, 'config', 'x'], value: 1 },
         {
@@ -196,5 +198,92 @@ describe('undo and redo after a collaborator cleared the cell', () => {
       ];
       expect(dropOutOfRangeCellPatches(base, patches)).toEqual(patches);
     });
+  });
+
+  // The Workbook's order: hydrate (no-op here), fit, apply.
+  describe('fitHistoryPatches on a grid a collaborator narrowed', () => {
+    const narrowed = (width: number) =>
+      produceP(withCell(), (d: any) => {
+        d.luckysheetfile[0].data.forEach((row: any[]) => {
+          row.length = width;
+        });
+      })[0];
+    const run = (ctx: any, patches: any[]) => {
+      const fitted = fitHistoryPatches(ctx, patches);
+      return applyPatches(fitted.ctx, fitted.patches) as any;
+    };
+    const grid = (ctx: any) => ctx.luckysheetfile[0].data;
+
+    it('a property of a column past the end grows no row', () => {
+      const after = run(narrowed(2), [
+        {
+          op: 'replace',
+          path: ['luckysheetfile', 0, 'data', 0, 3, 'v'],
+          value: 1,
+        },
+      ]);
+      expect(grid(after)[0]).toHaveLength(2);
+    });
+
+    it('a property added exactly at the end of a row is dropped, not thrown', () => {
+      const patches: any[] = [
+        {
+          op: 'add',
+          path: ['luckysheetfile', 0, 'data', 0, 2, 'bg'],
+          value: '#fff',
+        },
+      ];
+      const ctx = narrowed(2);
+      expect(() => run(ctx, patches)).not.toThrow();
+      expect(grid(run(ctx, patches))[0]).toHaveLength(2);
+    });
+  });
+
+  describe('fitHistoryPatches keeps every patch of an unchanged grid', () => {
+    const filled = () => {
+      const base = makeCtx();
+      base.luckysheetfile[0].data = Array.from({ length: 3 }, (_v, r) =>
+        Array.from({ length: 4 }, (_w, c) => ({ v: `${r}${c}` })),
+      );
+      base.config = base.luckysheetfile[0].config;
+      return base;
+    };
+    const sheetPatches = (list: any[]) =>
+      list.filter(
+        (p) => p.path[0] === 'luckysheetfile' && p.path[2] === 'data',
+      );
+    const grid = (ctx: any) => ctx.luckysheetfile[0].data;
+
+    const edits = {
+      'a two-column delete': (d: any) =>
+        deleteRowCol(d, { type: 'column', start: 1, end: 2, id: 's1' }),
+      'a two-column insert': (d: any) =>
+        insertRowCol(d, {
+          type: 'column',
+          index: 1,
+          count: 2,
+          direction: 'lefttop',
+          id: 's1',
+        }),
+      'a two-row delete': (d: any) =>
+        deleteRowCol(d, { type: 'row', start: 0, end: 1, id: 's1' }),
+    };
+
+    for (const [name, edit] of Object.entries(edits)) {
+      it(`undo and redo of ${name}`, () => {
+        const base = filled();
+        const [after, patches, inverse] = produceP(filled(), edit);
+        for (const [from, list] of [
+          [after, sheetPatches(inverse)],
+          [base, sheetPatches(patches)],
+        ] as const) {
+          const fitted = fitHistoryPatches(from, list);
+          expect(fitted.patches).toEqual(list);
+          expect(grid(applyPatches(fitted.ctx, fitted.patches))).toEqual(
+            grid(applyPatches(from, list)),
+          );
+        }
+      });
+    }
   });
 });

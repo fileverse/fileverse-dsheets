@@ -89,8 +89,7 @@ import { setActiveDraftContext } from '@sheet-engine/core/utils/active-draft-con
 import { clearRangeValuePassCache } from '@sheet-engine/core/modules/formula-range-cache';
 import { selectionCache } from '@sheet-engine/core/modules/selection';
 import {
-  dropOutOfRangeCellPatches,
-  ensureCellsForDataPatches,
+  fitHistoryPatches,
   planHistoryPatches,
   reregisterRestoredFormulas,
   type RestoredCell,
@@ -761,16 +760,14 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
           }
           ctx_ = produce(ctx_, (draft: Context) => {
             ensureFlowdataForDataPatches(draft, history.inversePatches);
-            ensureCellsForDataPatches(draft, history.inversePatches);
           });
+          // A collaborator can have cleared or removed cells these patches
+          // name (TEC-3426).
+          const fitted = fitHistoryPatches(ctx_, history.inversePatches);
+          ctx_ = fitted.ctx;
+          const inversePatches = fitted.patches;
           // Patches restore formulas without evaluating them (C8).
           ctx_.formulaCache.markDepGraphIncomplete();
-          // A collaborator's delete can have removed the row or column a patch
-          // names; applying it would throw or leave a ragged row.
-          const inversePatches = dropOutOfRangeCellPatches(
-            ctx_,
-            history.inversePatches,
-          );
           let newContext = applyHistoryPatches(ctx_, inversePatches);
           globalCache.current.redoList.push(history);
           const inversedOptions = inverseRowColOptions(history.options);
@@ -841,11 +838,12 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
         setContext((ctx_) => {
           ctx_ = produce(ctx_, (draft: Context) => {
             ensureFlowdataForDataPatches(draft, history.patches);
-            ensureCellsForDataPatches(draft, history.patches);
           });
+          const fitted = fitHistoryPatches(ctx_, history.patches);
+          ctx_ = fitted.ctx;
+          const { patches } = fitted;
           // Patches restore formulas without evaluating them (C8).
           ctx_.formulaCache.markDepGraphIncomplete();
-          const patches = dropOutOfRangeCellPatches(ctx_, history.patches);
           let newContext = applyHistoryPatches(ctx_, patches);
           const isBorderUndo = history.patches.some(
             (onePatch) =>

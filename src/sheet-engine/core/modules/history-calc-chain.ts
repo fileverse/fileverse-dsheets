@@ -1,4 +1,4 @@
-import type { Patch } from 'immer';
+import produce, { type Patch } from 'immer';
 import type { Context } from '../context';
 import { delFunctionGroupBatch, insertUpdateFunctionGroup } from './formula';
 
@@ -119,9 +119,8 @@ export function reregisterRestoredFormulas(
  * collaborator has since cleared that cell: the cell is null and the patch has
  * nothing to write into, so the state update fails and the workbook unmounts
  * (TEC-3426). Gives each such cell an empty object first, so the patch writes
- * the properties it recorded. Mutates `ctx`: call it on an Immer draft. A
- * patch whose row or column is gone (the grid shrank) is skipped here; drop it
- * with `dropOutOfRangeCellPatches`.
+ * the properties it recorded. Mutates `ctx`: call it on an Immer draft, with
+ * the patches `dropOutOfRangeCellPatches` kept.
  */
 export function ensureCellsForDataPatches(ctx: Context, patches: Patch[]) {
   patches.forEach((p) => {
@@ -132,7 +131,9 @@ export function ensureCellsForDataPatches(ctx: Context, patches: Patch[]) {
     if (typeof sheetIndex !== 'number') return;
     if (typeof r !== 'number' || typeof c !== 'number') return;
     const row = ctx.luckysheetfile?.[sheetIndex]?.data?.[r];
-    if (!row) return;
+    // Never grow a row: past its end the column is gone, or an earlier patch
+    // of the same step appends the cell.
+    if (!row || c >= row.length) return;
     if (row[c] == null) row[c] = {};
     // A property that holds an object (`ct`) and is itself missing.
     let node = row[c] as unknown as Record<string | number, unknown>;
@@ -145,30 +146,99 @@ export function ensureCellsForDataPatches(ctx: Context, patches: Patch[]) {
   });
 }
 
+/** Row lengths of a grid; a missing row has no length. */
+const rowLengths = (data: unknown): (number | undefined)[] | null =>
+  Array.isArray(data) ? data.map((row) => row?.length) : null;
+
 /**
  * Returns `patches` without the cell-level patches (`data[r][c]...`) whose row
  * or column no longer exists, which happens when a collaborator's delete made
  * the sheet shorter or narrower than the recorded cell. Applying such a patch
- * throws (row gone) or writes a cell past the end of the row (column gone).
- * Whole-row patches and patches on a sheet without `data` are kept. Does not
- * mutate `ctx`; call it after the sheet has been hydrated.
+ * throws (no row, or no cell to write a property into) or writes a cell past
+ * the end of the row. The patches of one step build on each other (undoing a
+ * two-column delete appends two cells in turn), so each is checked against
+ * the grid as the patches kept before it leave it. Whole-row patches and
+ * patches on a sheet without `data` are kept. Does not mutate `ctx`; call it
+ * after the sheet has been hydrated.
  */
 export function dropOutOfRangeCellPatches(
   ctx: Context,
   patches: Patch[],
 ): Patch[] {
+  const grids = new Map<number, (number | undefined)[] | null>();
+  const gridOf = (sheetIndex: number) => {
+    if (!grids.has(sheetIndex)) {
+      grids.set(
+        sheetIndex,
+        rowLengths(ctx.luckysheetfile?.[sheetIndex]?.data),
+      );
+    }
+    return grids.get(sheetIndex);
+  };
+
   return patches.filter((p) => {
-    const { path } = p;
-    if (path[0] !== 'luckysheetfile' || path[2] !== 'data' || path.length < 5)
-      return true;
-    const [, sheetIndex, , r, c] = path;
+    const { path, op } = p;
+    if (path[0] !== 'luckysheetfile') return true;
+    const [, sheetIndex, field, r, c] = path;
     if (typeof sheetIndex !== 'number') return true;
-    if (typeof r !== 'number' || typeof c !== 'number') return true;
-    const data = ctx.luckysheetfile?.[sheetIndex]?.data;
-    if (!data) return true;
-    const row = data[r];
-    if (!row) return false;
-    // `add` at the row's end appends; anything else must hit an existing column.
-    return p.op === 'add' ? c <= row.length : c < row.length;
+    if (path.length === 2) {
+      grids.set(sheetIndex, rowLengths(p.value?.data));
+      return true;
+    }
+    if (field !== 'data') return true;
+    if (path.length === 3) {
+      grids.set(sheetIndex, rowLengths(p.value));
+      return true;
+    }
+    const grid = gridOf(sheetIndex);
+    if (!grid) return true;
+
+    if (path.length === 4) {
+      if (r === 'length') grid.length = p.value;
+      else if (typeof r === 'number') {
+        if (op === 'add') grid.splice(r, 0, p.value?.length);
+        else if (op === 'remove') grid.splice(r, 1);
+        else grid[r] = p.value?.length;
+      }
+      return true;
+    }
+
+    if (typeof r !== 'number') return true;
+    const width = grid[r];
+    if (width === undefined) return false;
+    if (c === 'length') {
+      grid[r] = p.value;
+      return true;
+    }
+    if (typeof c !== 'number') return true;
+    // A property needs its cell; only a whole cell can be added at the end.
+    if (path.length > 5 || op === 'replace') return c < width;
+    if (op === 'add') {
+      if (c > width) return false;
+      grid[r] = width + 1;
+      return true;
+    }
+    if (c >= width) return false;
+    grid[r] = width - 1;
+    return true;
   });
+}
+
+/**
+ * Readies one undo or redo step for a grid a collaborator may have changed:
+ * drops the patches that no longer fit, then fills in the cells the rest write
+ * properties into. Call it after the sheets have been hydrated; apply the
+ * returned patches to the returned context.
+ */
+export function fitHistoryPatches(
+  ctx: Context,
+  patches: Patch[],
+): { ctx: Context; patches: Patch[] } {
+  const kept = dropOutOfRangeCellPatches(ctx, patches);
+  return {
+    ctx: produce(ctx, (draft: Context) => {
+      ensureCellsForDataPatches(draft, kept);
+    }),
+    patches: kept,
+  };
 }
