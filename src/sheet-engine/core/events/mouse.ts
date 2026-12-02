@@ -44,6 +44,7 @@ import {
 } from '../modules/freeze';
 import {
   cancelFunctionrangeSelected,
+  cancelNormalSelected,
   mergeBorder,
   mergeMoveMain,
   updateCell,
@@ -386,8 +387,9 @@ export function handleCellAreaMouseDown(
       target?.id === 'luckysheet-rich-text-editor' ||
       target?.id === 'luckysheet-functionbox-cell';
     if (!clickedInEditor) {
-      ctx.luckysheetCellUpdate = [];
-      resetFormulaArrowSession(ctx);
+      // The edit ends here: close it fully so no formula-edit state (origin
+      // sheet, owner, range pick) outlives it.
+      cancelNormalSelected(ctx);
       globalCache.enteredEditByTyping = false;
       delete globalCache.pendingTypeOverCell;
     }
@@ -5638,8 +5640,8 @@ export function handleColFreezeHandleMouseDown(
   removeEditingComment(ctx, globalCache);
   cancelActiveImgItem(ctx, globalCache);
 
-  ctx.luckysheetCellUpdate = [];
-  resetFormulaArrowSession(ctx);
+  // The edit ends here: close it fully so no formula-edit state outlives it.
+  cancelNormalSelected(ctx);
 
   // let mouse = mouseposition(event.pageX, event.pageY);
   const { scrollLeft } = ctx;
@@ -5695,8 +5697,8 @@ export function handleRowFreezeHandleMouseDown(
   removeEditingComment(ctx, globalCache);
   cancelActiveImgItem(ctx, globalCache);
 
-  ctx.luckysheetCellUpdate = [];
-  resetFormulaArrowSession(ctx);
+  // The edit ends here: close it fully so no formula-edit state outlives it.
+  cancelNormalSelected(ctx);
 
   // let mouse = mouseposition(event.pageX, event.pageY);
   const { scrollLeft } = ctx;
