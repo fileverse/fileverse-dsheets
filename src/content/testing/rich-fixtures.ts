@@ -54,7 +54,8 @@ const SHEET = {
         borderType: 'border-all',
         color: '#000000',
         style: '1',
-        range: [{ row: [9, 9], column: [0, 1] }],
+        // Over cells with values: today's export drops a border on an empty cell.
+        range: [{ row: [0, 1], column: [0, 0] }],
       },
     ],
   },

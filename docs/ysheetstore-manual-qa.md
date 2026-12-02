@@ -271,3 +271,11 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:** nothing to run by hand yet.
 
 **Status:** not run by hand. Covered by `content/read-v2.test.ts`.
+
+## TEC-3427 slice 2, task 3: XLSX builder split
+
+**Setup:** the demo, or a host linked to this build.
+
+**Test:** open a sheet with values, a formula, a merge, a dropdown, a fill and a named range. Export to XLSX and to ODS, and open both files. Expected: the same content as before this change. With a filter on, the export still shows the "Filters are not supported in Export" warning.
+
+**Status:** not run by hand. `editor/utils/xlsx-build.test.ts` compares the XLSX of one rich sheet with a snapshot taken before the move. ODS and the filter warning have no test.
