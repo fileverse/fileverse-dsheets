@@ -279,3 +279,11 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:** open a sheet with values, a formula, a merge, a dropdown, a fill and a named range. Export to XLSX and to ODS, and open both files. Expected: the same content as before this change. With a filter on, the export still shows the "Filters are not supported in Export" warning.
 
 **Status:** not run by hand. `editor/utils/xlsx-build.test.ts` compares the XLSX of one rich sheet with a snapshot taken before the move. ODS and the filter warning have no test.
+
+## TEC-3427 slice 2, task 4: XLSX export from sheet bytes
+
+**Setup:** a development build or script that calls `exportContentToXLSXBytes` with the bytes of a real sheet. No screen uses it yet.
+
+**Test:** export a real v1 sheet and a real v2 sheet. Open both files in a spreadsheet app. Expected: values, formulas, number formats, dates, merges, dropdowns, checkboxes, conditional formats, images, rich text, borders on filled cells and named ranges look as in the editor.
+
+**Status:** not run by hand and not opened in a spreadsheet app. Covered by `editor/utils/xlsx-export-content.test.ts`.
