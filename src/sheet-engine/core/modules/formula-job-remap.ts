@@ -1,7 +1,10 @@
 import _ from 'lodash';
 import type { Context } from '../context';
 import { getcellFormula } from './cell';
-import { clearRangeValuePassCache } from './formula-range-cache';
+import {
+  beginRangeValuePassCache,
+  clearRangeValuePassCache,
+} from './formula-range-cache';
 import { finishFullFormulaPass, parseCellKey } from './formula';
 import type { FormulaAsyncEvalJob } from './formula-async-eval';
 
@@ -98,10 +101,10 @@ const makeFormulaReader = (ctx: Context) => {
  * `pendingBefore` is the job that was pending before the edit. Does nothing
  * unless it is still the live job: an edit that finished it or replaced it
  * with a job of its own (the edit's recalculation starts one, already at the
- * new positions) must not be shifted a second time. Also does nothing when
- * the edit moved none of the job's cells and changed none of its formulas, so
- * the worker keeps its in-flight chunk. Call it after the edit has moved the
- * cells and rewritten their formulas.
+ * new positions) must not be shifted a second time. Rebuilds even when none
+ * of the job's cells moved: the edit still moved cells they read, which the
+ * pass caches and the worker's snapshot hold by position. Call it after the
+ * edit has moved the cells and rewritten their formulas.
  */
 export function remapFormulaJob(
   ctx: Context,
@@ -112,9 +115,8 @@ export function remapFormulaJob(
   if (!job || !pendingBefore || job !== pendingBefore) return;
 
   const readFormula = makeFormulaReader(ctx);
-  const pending = job.formulaRunList.slice(job.nextIndex);
   const formulaRunList: FormulaAsyncEvalJob['formulaRunList'] = [];
-  for (const item of pending) {
+  for (const item of job.formulaRunList.slice(job.nextIndex)) {
     const to = move(item);
     if (!to) continue;
     const text = readFormula(item.id, to.r, to.c);
@@ -141,19 +143,11 @@ export function remapFormulaJob(
     .filter((p): p is { id: string; r: number; c: number } => p != null)
     .map(({ id, r, c }) => `${r}_${c}_${id}`);
 
-  const impactedByCircular = cycleKeys(job.impactedByCircular);
-  const cycleNodes = cycleKeys(job.cycleNodes);
-  if (
-    _.isEqual(formulaRunList, pending) &&
-    _.isEqual(chainKeys, job.calcChainKeys) &&
-    _.isEqual(impactedByCircular, job.impactedByCircular) &&
-    _.isEqual(cycleNodes, job.cycleNodes)
-  )
-    return;
-
   // Results this job already computed sit in the cells (queued values are
-  // written after each step); the cache keys them by position, so drop it.
+  // written after each step). Both pass caches key values by position, so
+  // drop the cell values and start the range cache empty.
   ctx.formulaCache.execFunctionGlobalData = null;
+  beginRangeValuePassCache(ctx.formulaCache);
 
   if (formulaRunList.length === 0) {
     finishFullFormulaPass(ctx, job.fullPassEpoch);
@@ -168,8 +162,8 @@ export function remapFormulaJob(
   ctx.formulaAsyncEval = {
     formulaRunList,
     calcChainKeys: chainKeys,
-    impactedByCircular,
-    cycleNodes,
+    impactedByCircular: cycleKeys(job.impactedByCircular),
+    cycleNodes: cycleKeys(job.cycleNodes),
     workerSnapshotKey: `${job.workerSnapshotKey}-moved-${rebuiltJobs}`,
     fullPassEpoch: job.fullPassEpoch,
     nextIndex: 0,

@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultContext } from '../context';
 import { loadLocale } from '../locale';
+import { updateCell } from './cell';
 import { deleteRowCol, insertRowCol } from './rowcol';
 import { sortSelection } from './sort';
 import {
@@ -236,11 +237,10 @@ describe('review follow-ups', () => {
     expect(ctx.formulaAsyncEval ?? null).toBeNull();
   });
 
-  it('keeps the job and its snapshot key when the edit moved nothing', () => {
+  it('rebuilds with a new snapshot key even when no pending formula moved', () => {
     const ctx = makeCtx();
     startJob(ctx);
-    const job = ctx.formulaAsyncEval;
-    const key = job.workerSnapshotKey;
+    const key = ctx.formulaAsyncEval.workerSnapshotKey;
 
     insertRowCol(ctx, {
       type: 'row',
@@ -250,8 +250,8 @@ describe('review follow-ups', () => {
       id: 's1',
     });
 
-    expect(ctx.formulaAsyncEval).toBe(job);
-    expect(ctx.formulaAsyncEval.workerSnapshotKey).toBe(key);
+    // The cells moved under the job, so the worker must read the sheets again.
+    expect(ctx.formulaAsyncEval.workerSnapshotKey).not.toBe(key);
   });
 
   it('keeps pending items of a tab that was demoted to sparse celldata', () => {
@@ -293,5 +293,82 @@ describe('review follow-ups', () => {
     });
 
     expect(itemsOn('s2')).toBe(before);
+  });
+
+  const num = (v: number) => ({
+    v,
+    m: String(v),
+    ct: { fa: 'General', t: 'n' },
+  });
+
+  /** A one-tab context holding the given cells, with its formulas chained. */
+  const sheetWith = (put: (data: any[][]) => void) => {
+    const ctx = makeCtx();
+    const data = Array.from({ length: 35 }, () => Array(4).fill(null));
+    put(data);
+    const file = ctx.luckysheetfile[0];
+    file.data = data;
+    file.row = data.length;
+    file.calcChain = data.flatMap((row, r) =>
+      row.flatMap((v: any, c: number) => (v?.f ? [{ r, c, id: 's1' }] : [])),
+    );
+    return ctx;
+  };
+
+  const insertAbove = (ctx: any, row: number) =>
+    insertRowCol(ctx, {
+      type: 'row',
+      index: row - 1,
+      count: 1,
+      direction: 'lefttop',
+      id: 's1',
+    });
+
+  it('does not reuse a cell value cached at a position the insert changed', () => {
+    // C1:C16 =SUM(A:A), A19:A25 = 1..7.
+    const ctx = sheetWith((data) => {
+      for (let r = 0; r < 16; r += 1) data[r][2] = { f: '=SUM(A:A)' };
+      for (let n = 1; n <= 7; n += 1) data[17 + n][0] = num(n);
+    });
+    startJob(ctx);
+    drain(ctx);
+
+    // Typing 100 into A20 starts a job for the sums; insert above row 18
+    // before it runs.
+    updateCell(ctx, 19, 0, null, 100);
+    expect(ctx.formulaAsyncEval).not.toBeNull();
+    insertAbove(ctx, 18);
+    drain(ctx);
+
+    for (let r = 0; r < 16; r += 1) expect(cell(ctx, r, 2)?.v).toBe(126);
+  });
+
+  it('does not reuse a range cached at a position the insert changed', () => {
+    // A1:A30 = 1..30, D1 =SUM(A11:A13), D2:D17 =SUM(A10:A12).
+    const ctx = sheetWith((data) => {
+      for (let r = 0; r < 30; r += 1) data[r][0] = num(r + 1);
+      data[0][3] = { f: '=SUM(A11:A13)' };
+      for (let r = 1; r < 17; r += 1) data[r][3] = { f: '=SUM(A10:A12)' };
+    });
+    startJob(ctx);
+    // Run only D1.
+    const list = ctx.formulaAsyncEval.formulaRunList;
+    list.sort((x: any, y: any) => x.r - y.r);
+    runFormulaEvalChunk(ctx, ctx.formulaAsyncEval, 1);
+    groupValuesRefresh(ctx);
+    expect(cell(ctx, 0, 3)?.v).toBe(36);
+
+    insertAbove(ctx, 6);
+    drain(ctx);
+
+    const others = ctx.luckysheetfile[0].data
+      .slice(1)
+      .map((row: any[]) => row?.[3])
+      .filter((v: any) => v?.f);
+    expect(others).toHaveLength(16);
+    others.forEach((v: any) => {
+      expect(v.f).toBe('=SUM(A11:A13)');
+      expect(v.v).toBe(33);
+    });
   });
 });
