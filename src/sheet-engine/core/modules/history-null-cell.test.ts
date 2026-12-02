@@ -286,4 +286,52 @@ describe('undo and redo after a collaborator cleared the cell', () => {
       });
     }
   });
+
+  // Delete, undo, a collaborator deletes more, then redo: the redo's `length`
+  // patch was recorded as a shrink but would now grow the array.
+  describe('fitHistoryPatches on a grid a collaborator shrank further', () => {
+    const filled = () => {
+      const base = makeCtx();
+      base.luckysheetfile[0].data = Array.from({ length: 3 }, (_v, r) =>
+        Array.from({ length: 3 }, (_w, c) => ({ v: `${r}${c}` })),
+      );
+      base.config = base.luckysheetfile[0].config;
+      return base;
+    };
+    const grid = (ctx: any) => ctx.luckysheetfile[0].data;
+    const redoAfter = (
+      edit: (d: any) => void,
+      collaborator: (data: any[]) => void,
+    ) => {
+      const base = filled();
+      const [, patches] = produceP(filled(), edit);
+      const list = patches.filter(
+        (p: any) => p.path[0] === 'luckysheetfile' && p.path[2] === 'data',
+      );
+      const [shrunk] = produceP(base, (d: any) => {
+        collaborator(d.luckysheetfile[0].data);
+      });
+      const fitted = fitHistoryPatches(shrunk, list);
+      return grid(applyPatches(fitted.ctx, fitted.patches));
+    };
+
+    it('redo of a row delete adds no missing row', () => {
+      const data = redoAfter(
+        (d: any) =>
+          deleteRowCol(d, { type: 'row', start: 2, end: 2, id: 's1' }),
+        (rows) => rows.splice(0, 2),
+      );
+      expect(data).toHaveLength(1);
+      expect(data.every((row: any) => Array.isArray(row))).toBe(true);
+    });
+
+    it('redo of a column delete leaves no empty slots at the end of a row', () => {
+      const data = redoAfter(
+        (d: any) =>
+          deleteRowCol(d, { type: 'column', start: 2, end: 2, id: 's1' }),
+        (rows) => rows.forEach((row) => row.splice(0, 2)),
+      );
+      data.forEach((row: any[]) => expect(row).toHaveLength(1));
+    });
+  });
 });

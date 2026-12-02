@@ -155,7 +155,8 @@ const rowLengths = (data: unknown): (number | undefined)[] | null =>
  * or column no longer exists, which happens when a collaborator's delete made
  * the sheet shorter or narrower than the recorded cell. Applying such a patch
  * throws (no row, or no cell to write a property into) or writes a cell past
- * the end of the row. The patches of one step build on each other (undoing a
+ * the end of the row. A `length` patch that would now grow the grid or a row
+ * is dropped too. The patches of one step build on each other (undoing a
  * two-column delete appends two cells in turn), so each is checked against
  * the grid as the patches kept before it leave it. Whole-row patches and
  * patches on a sheet without `data` are kept. Does not mutate `ctx`; call it
@@ -168,10 +169,7 @@ export function dropOutOfRangeCellPatches(
   const grids = new Map<number, (number | undefined)[] | null>();
   const gridOf = (sheetIndex: number) => {
     if (!grids.has(sheetIndex)) {
-      grids.set(
-        sheetIndex,
-        rowLengths(ctx.luckysheetfile?.[sheetIndex]?.data),
-      );
+      grids.set(sheetIndex, rowLengths(ctx.luckysheetfile?.[sheetIndex]?.data));
     }
     return grids.get(sheetIndex);
   };
@@ -194,8 +192,12 @@ export function dropOutOfRangeCellPatches(
     if (!grid) return true;
 
     if (path.length === 4) {
-      if (r === 'length') grid.length = p.value;
-      else if (typeof r === 'number') {
+      if (r === 'length') {
+        // Recorded as a shrink. On a grid already shorter than that, applying
+        // it would grow the array and leave empty slots.
+        if (p.value > grid.length) return false;
+        grid.length = p.value;
+      } else if (typeof r === 'number') {
         if (op === 'add') grid.splice(r, 0, p.value?.length);
         else if (op === 'remove') grid.splice(r, 1);
         else grid[r] = p.value?.length;
@@ -207,6 +209,7 @@ export function dropOutOfRangeCellPatches(
     const width = grid[r];
     if (width === undefined) return false;
     if (c === 'length') {
+      if (p.value > width) return false;
       grid[r] = p.value;
       return true;
     }
