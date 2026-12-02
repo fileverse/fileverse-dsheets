@@ -1492,6 +1492,24 @@ export function handleCellAreaDoubleClick(
   // }
 }
 
+/**
+ * Ends a header drag that a mouse-down started. A right-click (or Ctrl+click
+ * on macOS) on a row or column header opens the context menu, and the
+ * button-up lands on the menu, not on the header. Left running, the drag kept
+ * extending the selection as the pointer moved to a menu item, so "Insert 1
+ * rows above" inserted every row it passed over (TEC-3426). Clears the
+ * drag-selection flags and, during a formula edit, the header range-pick
+ * drag, which a header click starts through a branch of its own.
+ */
+export function endHeaderDrag(ctx: Context) {
+  ctx.luckysheet_select_status = false;
+  ctx.luckysheet_scroll_status = false;
+  ctx.luckysheet_rows_selected_status = false;
+  ctx.luckysheet_cols_selected_status = false;
+  ctx.formulaCache.rangedrag_row_start = false;
+  ctx.formulaCache.rangedrag_column_start = false;
+}
+
 export function handleContextMenu(
   ctx: Context,
   settings: Settings,
@@ -1500,6 +1518,8 @@ export function handleContextMenu(
   container: HTMLDivElement,
   area: 'cell' | 'rowHeader' | 'columnHeader',
 ) {
+  // Whether or not a menu opens, no button-up reaches the header.
+  if (area !== 'cell') endHeaderDrag(ctx);
   if (!ctx.allowEdit) {
     return;
   }

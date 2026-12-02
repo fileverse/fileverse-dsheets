@@ -7,6 +7,7 @@ import {
   handleColSizeHandleDoubleClick,
   handleColumnHeaderMouseDown,
   // handleContextMenu,
+  endHeaderDrag,
   isAllowEdit,
   getFlowdata,
   fixColumnStyleOverflowInFreeze,
@@ -463,6 +464,8 @@ const ColumnHeader: React.FC = () => {
       onContextMenu={(e) => {
         e.preventDefault();
         setContext((ctx) => {
+          // The button-up lands on the menu, so end the header drag here.
+          endHeaderDrag(ctx);
           ctx.contextMenu = {
             x: e.pageX,
             y: 90,
