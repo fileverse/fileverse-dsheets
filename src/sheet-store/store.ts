@@ -177,7 +177,7 @@ export function storeHasContent(doc: Y.Doc, root: string): boolean {
   if (tabs.size > 1) return true;
   for (const tab of tabs)
     for (const name of CONTENT_MAPS) {
-      const typeName = tabTypeName(root, tab, name);
+      const typeName = tabTypeName(tab, name);
       if (doc.share.has(typeName) && !doc.getMap(typeName).keys().next().done)
         return true;
     }
@@ -201,8 +201,8 @@ export function initSheet(
         throw new Error(`sheet-store: bad tab ID ${tab.id}`);
       wb.tabs.set(tabPropKey(tab.id, 'name'), tab.name);
       wb.tabOrder.push([tab.id]);
-      doc.getArray<string>(tabTypeName(root, tab.id, 'rows')).push(tab.rows);
-      doc.getArray<string>(tabTypeName(root, tab.id, 'cols')).push(tab.cols);
+      doc.getArray<string>(tabTypeName(tab.id, 'rows')).push(tab.rows);
+      doc.getArray<string>(tabTypeName(tab.id, 'cols')).push(tab.cols);
     }
   }, STORE_ORIGINS.init);
 }
@@ -1079,12 +1079,12 @@ class Store implements SheetStore {
     if (existing) return existing;
     const maps = {} as Record<TabMapName, Y.Map<unknown>>;
     for (const name of TAB_MAPS) {
-      const full = tabTypeName(this.root, tab, name);
+      const full = tabTypeName(tab, name);
       maps[name] = this.doc.getMap(full);
       this.names.set(maps[name], full);
     }
     const [rows, cols] = TAB_ARRAYS.map((name) => {
-      const full = tabTypeName(this.root, tab, name);
+      const full = tabTypeName(tab, name);
       const array = this.doc.getArray<string>(full);
       this.names.set(array, full);
       return array;

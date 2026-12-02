@@ -1,0 +1,225 @@
+# YSheetStore manual QA (per ticket)
+
+Bare-minimum, critical manual checks, one section per ticket. Add or update a section whenever a ticket is worked on, in the same change. Automated tests are listed in each ticket's PR; this file is only what a person must try in a browser.
+
+Last updated: 2026-12-01 (TEC-3418)
+
+| Ticket | Section status |
+| -- | -- |
+| TEC-3417 failed v2 load | written, run once by Claude on 2026-12-01 (passed) |
+| TEC-3416 crypto unit on single-cell references | written, run once by Claude on 2026-12-01 (passed, main-thread evaluator) |
+| TEC-3418 background formula job rebuilt on a collaborator's change | written, smoke run once by Claude on 2026-12-01 (passed; the mid-job race was not hit by hand) |
+| TEC-3419, 3420, 3426, 3425, 3427, 3421, 3422, 3423, 3424 | not written yet |
+
+## Setup (once)
+
+1. Check out `nk/ysheetstore` and start the demo from the repo:
+   ```bash
+   cd demo && npx vite --port 5173 --strictPort
+   ```
+2. Open `http://localhost:5173/?store=1` in Chrome. A new v2 sheet opens and the address gains `&sheet=dsheet-...`.
+3. Open DevTools, Console, and type `sheet-store` in the filter box. The demo prints the binding's events there as `[sheet-store] {...}`. Events carry counts and error names, never cell values.
+4. Wait until the grid shows, then a few more seconds, before touching it.
+
+Tips: a cold reload after code changes can sit on the grey skeleton for 10 to 20 seconds while the dev server rebuilds; wait before calling it a failure. To type in a cell, double-click it first.
+
+Use a fresh sheet (open `?store=1` with no `&sheet=`) for every test below. Do not reuse a sheet you corrupted.
+
+## How to add a section
+
+Copy this block under the previous section:
+
+```text
+## TEC-XXXX short name
+What changed: one line.
+Steps: numbered, each with the exact thing to do.
+Expected: what you see.
+Fails if: what counts as a bug.
+Status: date, who ran it, result.
+```
+
+Keep it to the checks that would catch a real regression. Skip anything a unit test already covers well.
+
+---
+
+## TEC-3417 failed v2 load reports an event
+
+**What changed:** if loading a v2 sheet throws, the editor now reports a `load-failed` event through `onSheetStoreEvent` (the demo prints it to the console). Before, the sheet stayed on the grey skeleton with no event at all.
+
+**Test A: a failed load is reported**
+1. Open `http://localhost:5173/?store=1`, wait for the grid, type any value in a cell (double-click, type, Enter).
+2. In the Console, paste this and press Enter. It writes a deliberately broken cell into the saved sheet. It should print `written ...`.
+   ```js
+   (() => {
+     const y = window.ydocRef.current || window.ydocRef;
+     const id = new URLSearchParams(location.search).get('sheet');
+     const tab = [...y.share.keys()].find((k) => k.startsWith(id + '/t/') && k.endsWith('/cells')).slice(0, -'cells'.length);
+     const rows = y.getArray(tab + 'rows').toJSON();
+     const cols = y.getArray(tab + 'cols').toJSON();
+     y.transact(() => {
+       y.getMap(tab + 'cells').set(rows[0] + ':' + cols[0], { fx: { s: 'bad', refs: 'not-an-array' }, ct: 'x' });
+     });
+     return 'written ' + rows[0] + ':' + cols[0];
+   })()
+   ```
+3. Wait 3 seconds, then reload the page (same address).
+4. Wait up to 20 seconds with the Console filter on `sheet-store`.
+
+**Expected:** the page stays on the grey skeleton (the editor only reports; showing an error message is the host's job), and the Console shows exactly one line like `[sheet-store] {"type":"load-failed","error":"TypeError"}`.
+
+**Fails if:** no `load-failed` line appears; the line contains cell text, a formula or an error message instead of just an error name; or the line repeats on its own more than once per reload.
+
+**Test B: a healthy load reports nothing**
+1. Open `http://localhost:5173/?store=1` with no `&sheet=` (a new sheet).
+2. Wait for the grid, then reload once.
+
+**Expected:** the grid shows again after the reload and the Console has no `load-failed` line.
+
+**Fails if:** a `load-failed` line appears for a sheet that loads.
+
+**Status:** 2026-12-01, run by Claude in the built-in browser on the demo (5173): Test A passed (`load-failed` with `TypeError`, grey skeleton stayed). Test B not run separately; the earlier healthy reload of a clean sheet showed no `load-failed`. A person should run both once before the PR leaves draft.
+
+---
+
+## TEC-3416 a single-cell reference to a crypto cell carries the unit
+
+**What changed:** a formula that reads one crypto cell now shows the unit. `=C1*2` over a cell showing "9.00 ETH" shows "18.00 ETH" (before: plain `18`). Both formula evaluators (main thread and background worker) must agree; the automated tests cover the worker, this section covers what you see.
+
+**Setup:** a crypto cell cannot be typed (typing "9.00 ETH" makes text). Create one directly in a fresh sheet.
+1. Open `http://localhost:5173/?store=1` (no `&sheet=`), wait for the grid.
+2. In the Console, paste and run this. It puts `9.00 ETH` (a number with that display text) in C1.
+   ```js
+   (() => {
+     const y = window.ydocRef.current || window.ydocRef;
+     const id = new URLSearchParams(location.search).get('sheet');
+     const tab = [...y.share.keys()].find((k) => k.startsWith(id + '/t/') && k.endsWith('/cells')).slice(0, -'cells'.length);
+     const rows = y.getArray(tab + 'rows').toJSON();
+     const cols = y.getArray(tab + 'cols').toJSON();
+     y.transact(() => {
+       y.getMap(tab + 'cells').set(rows[0] + ':' + cols[2], { v: 9, m: '9.00 ETH', ct: { fa: 'General', t: 'n' } });
+     });
+     return 'written C1';
+   })()
+   ```
+
+**Test A: the unit shows**
+1. Double-click E1, type `=C1*2`, Enter. Double-click E2, type `=C1`, Enter. Double-click E3, type `=3*2`, Enter.
+
+**Expected:** E1 shows `18.00 ETH`, E2 shows `9.00 ETH`, E3 shows `6` (no unit).
+
+**Fails if:** E1 shows `18`, E2 shows `9`, or E3 shows an ETH suffix.
+
+**Test B: a collaborator sees the same**
+1. With Test A done, open the same address (with `&sheet=...`) in a second window of the same browser and wait for the grid.
+
+**Expected:** the second window shows `18.00 ETH`, `9.00 ETH` and `6` in E1 to E3.
+
+**Fails if:** the second window shows different text from the first.
+
+**Not covered (known):** a name that points at a single crypto cell (`=Rate*2`) is a separate code path and still shows no unit.
+
+**Status:** 2026-12-01, run by Claude in the built-in browser on the demo (5173): Test A passed (`18.00 ETH`, `9.00 ETH`, `6`). Test B not run. The worker evaluator was exercised only by unit tests, not in the browser.
+
+---
+
+## TEC-3418 a collaborator's change mid-recalculation keeps the job in the background
+
+**What changed:** a recalculation of 15 or more formulas runs as a background job over several frames. When a collaborator's insert, delete or sort arrived mid-job, the editor used to finish the whole job at once on the main thread (about 0.5 s freeze per edit on a 2,000-formula chain). It now rebuilds the job on the formulas' new rows and keeps it in the background. Values must still land on the right rows.
+
+**Limit of this manual test:** with a few dozen formulas the job lasts a few milliseconds, so a person cannot reliably make the collaborator's change land mid-job. This is a smoke test that the flow still ends correct. The timing itself is covered by automated tests (`regression-pass.test.ts`, "a collaborator's change arriving mid-job keeps the job in the background"). To feel the freeze, use a sheet of a few thousand formulas, if you have one.
+
+**Setup:** two windows on one sheet.
+1. Open `http://localhost:5173/?store=1` (no `&sheet=`), wait for the grid, then open the same address (with `&sheet=...`) in a second window.
+2. In Window A's Console, paste and run this. It puts 1 in A1 and 60 formulas `=$A$1*n` in B2 to B61.
+   ```js
+   (() => {
+     const y = window.ydocRef.current || window.ydocRef;
+     const id = new URLSearchParams(location.search).get('sheet');
+     const tab = [...y.share.keys()].find((k) => k.startsWith(id + '/t/') && k.endsWith('/cells')).slice(0, -'cells'.length);
+     const rows = y.getArray(tab + 'rows').toJSON();
+     const cols = y.getArray(tab + 'cols').toJSON();
+     const cells = y.getMap(tab + 'cells');
+     y.transact(() => {
+       cells.set(rows[0] + ':' + cols[0], { v: 1, m: '1', ct: { fa: 'General', t: 'n' } });
+       for (let n = 1; n <= 60; n++) cells.set(rows[n] + ':' + cols[1], { f: '=$A$1*' + n });
+     });
+     return 'written 60 formulas';
+   })()
+   ```
+3. Check both windows show B2 = 1, B3 = 2, B4 = 3 and so on.
+
+**Test A: a row inserted by the other window**
+1. In Window A, click A1, type `2`, press Enter. (Replace the 1, do not append to it.)
+2. At once, in Window B, right-click the row number 3, choose "Insert 1 rows above".
+3. Wait 3 seconds.
+
+**Expected:** in both windows A1 is 2, the new empty row is row 3, and B2, B4, B5... show 2, 4, 6... (each formula is its own number times A1, one row lower than before from row 4 on). Nothing flickers back to the old values, and the page does not freeze.
+
+**Fails if:** a value sits on the wrong row, any value is still the old one (rate 1) after 3 seconds, the two windows disagree, or the page freezes.
+
+**Test B: a row deleted by the other window**
+1. Repeat Test A's step 1, typing a new number (for example `3`).
+2. At once, in Window B, right-click the row number 10, choose "Delete selected Row".
+
+**Expected:** in both windows the formula that was on row 10 is gone and every other formula shows A1 times its own number.
+
+**Fails if:** a value is stale or on the wrong row, or the windows disagree.
+
+**Reload check:** reload both windows after either test.
+
+**Expected:** the same values appear after reload.
+
+**Status:** 2026-12-01, run by Claude in the built-in browser on the demo (5173), 60 formulas: Test A shape passed (rate edited in A, row inserted in B; both stores held 60 formulas with all stored results equal to rate times n, none wrong). The rate came out as 21 because the typed 2 went in front of the old 1, which does not change what is checked. Test B and the reload check were not run. The mid-job race was not exercised in the browser.
+
+## TEC-3419 a range whose end row a collaborator deleted at the same time is hidden, and undo brings it back
+
+**What changed:** the store no longer moves a range end inward when a collaborator deletes that end row at the same moment the range is written. The range stays stored but is not shown on a client that sees the row gone. Undoing the delete shows it again.
+
+**Setup:** two windows on the same sheet (see Setup). Put some values in A1:A6.
+
+**Test: a format written while the other window deletes its end row**
+1. In Window A, select A1:A5. Do not apply the format yet.
+2. Get both windows ready: in Window B, right-click row number 5 (do not click Delete yet).
+3. Apply bold in Window A and click "Delete selected Row" in Window B as close together as you can. (If you cannot time it, pause the second window's network in dev tools before the first action and release it after the second.)
+4. Wait 3 seconds.
+
+**Expected:** Window B shows no bold on rows 1 to 4 (the whole range is hidden, not shrunk). Window A may still show bold on rows 1 to 4 until a reload (known effect until the self-check covers ranges, TEC-3423). After a reload of Window A the bold is gone there too.
+
+**Fails if:** the bold shows on rows 1 to 4 in Window B (that is the old shrink behaviour), or the windows throw errors.
+
+**Undo check:** in Window B press undo once.
+
+**Expected:** row 5 is back and the bold shows on A1:A5 in both windows.
+
+**Fails if:** the bold does not come back, or only on rows 1 to 4.
+
+**Status:** not run by hand. Covered by `hidden-end-ranges.test.ts` (merge, format, validation, conditional format, name, filter; delivery in every order) and `fix-wave-names.test.ts`.
+
+## TEC-3420 new, copied and imported tabs get short IDs (store mode)
+
+**Setup:** demo in store mode (`?store=1`), two windows on the same sheet (see Setup).
+
+**Test A: add and copy a tab**
+1. In Window A, click the "+" to add a tab. Then right-click a tab, choose the copy option.
+2. In the browser console of Window A run `window.__sheetStoreTabs?.()` if the demo exposes it, or look at the tab names in Window B. (The tab IDs are not shown in the UI; to read them, in the console run the Yjs doc query your setup uses and look at the top-level names `.../t/<tab>/cells`.)
+
+**Expected:** the new tab and the copy appear in both windows; their IDs in the Yjs names are `t` plus 12 hex characters (not 36-character uuids). The copy has the same cells as the original.
+
+**Fails if:** a tab is missing in the other window, the copy is empty, or an ID is a uuid.
+
+**Test B: import**
+1. Import `~/Downloads/dsheet-qa/two-tabs.xlsx` into the sheet.
+
+**Expected:** both tabs appear in both windows with short IDs, formulas still show their values.
+
+**Status:** not run by hand. Covered by `short-tab-ids.test.ts` (add, copy, import) and `layout-size.test.ts` (bytes per cell).
+
+## TEC-3420 per-tab types carry no root key
+
+**Setup:** demo in store mode (`?store=1`), a new sheet (sheets made before this change open with empty tabs), the same address in a second tab of the same browser window.
+
+**Test:** type `5` in A1 and `=A1*2` in A2, add a tab, insert a row above row 1, type a value in the second window, reload the first.
+
+**Expected:** both windows match before and after the reload; the formula reads `=A2*2` and shows 10.
+
+**Status:** run once in the demo on 2026-12-02 (BroadcastChannel, no collaboration server): passed. Adding a tab was seen in both windows; its contents were not edited. Copy tab, import and the collaboration server were not run.

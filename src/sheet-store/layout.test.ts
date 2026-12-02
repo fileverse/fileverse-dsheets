@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
 import { WORKBOOK_ARRAYS, WORKBOOK_MAPS, TAB_ARRAYS, TAB_MAPS } from './layout';
+import { createSheetStore } from './store';
 import { makePeers, ROOT } from './testing';
 
 const sourceFiles = (dir: string): string[] =>
@@ -40,16 +42,25 @@ describe('sheet store layout', () => {
     const workbook = new Set<string>([...WORKBOOK_MAPS, ...WORKBOOK_ARRAYS]);
     const perTab = new Set<string>([...TAB_MAPS, ...TAB_ARRAYS]);
     for (const name of a.doc.share.keys()) {
-      const rest = name.slice(ROOT.length + 1);
-      expect(name.startsWith(`${ROOT}/`)).toBe(true);
-      const tab = /^t\/([^/]+)\/([^/]+)$/.exec(rest);
+      const tab = /^t\/([^/]+)\/([^/]+)$/.exec(name);
       if (tab) {
         expect(['T', 'U']).toContain(tab[1]);
         expect(perTab.has(tab[2])).toBe(true);
       } else {
-        expect(workbook.has(rest)).toBe(true);
+        expect(name.startsWith(`${ROOT}/`)).toBe(true);
+        expect(workbook.has(name.slice(ROOT.length + 1))).toBe(true);
       }
     }
+  });
+
+  it('opens a sheet written with the old per-tab names', () => {
+    const doc = new Y.Doc();
+    doc.getMap(`${ROOT}/meta`).set('format', 2);
+    doc.getArray(`${ROOT}/tabOrder`).push(['T']);
+    doc.getArray(`${ROOT}/t/T/rows`).push(['r0']);
+    expect(() =>
+      createSheetStore(doc, ROOT, { getFingerprint: () => '' }),
+    ).not.toThrow();
   });
 
   it('store source imports only yjs and its own files', () => {

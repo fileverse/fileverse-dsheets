@@ -220,9 +220,7 @@ describe('sheet store convergence', () => {
           views[0],
         );
         for (const tab of await tabsOf(peer)) {
-          const raw = peer.doc
-            .getArray<string>(`${ROOT}/t/${tab.id}/rows`)
-            .toArray();
+          const raw = peer.doc.getArray<string>(`t/${tab.id}/rows`).toArray();
           expect(raw).toEqual(tab.rows);
         }
       }

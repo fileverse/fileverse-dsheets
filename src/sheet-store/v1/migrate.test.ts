@@ -121,7 +121,7 @@ describe('v1 migration', () => {
     const viewA = await shown(storeA);
     expect(await shown(storeB)).toEqual(viewA);
     expect(viewA[0].size).toEqual([6, 3]);
-    expect(a.getArray(`${V1_ROOT}/t/S1/rows`).length).toBe(6);
+    expect(a.getArray(`t/S1/rows`).length).toBe(6);
     expect(a.getArray(`${V1_ROOT}/tabOrder`).length).toBe(2);
     const fresh = cloneDoc(a, 3);
     expect(await shown(open(fresh))).toEqual(viewA);
@@ -175,7 +175,7 @@ describe('v1 migration', () => {
       ];
       expect((await view(storeA, 'S1')).rows).toEqual(expected);
       expect((await view(storeB, 'S1')).rows).toEqual(expected);
-      expect(a.getArray(`${V1_ROOT}/t/S1/rows`).length).toBe(10);
+      expect(a.getArray(`t/S1/rows`).length).toBe(10);
     }
   });
 

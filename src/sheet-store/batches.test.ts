@@ -69,7 +69,7 @@ describe('sheet store: change batches', () => {
       { op: 'move', tab: 'T', axis: 'rows', ids: ['r1'], after: null },
     ]);
     sync(a.doc, b.doc);
-    expect(a.doc.getArray('sheet1/t/T/rows').length).toBe(5);
+    expect(a.doc.getArray('t/T/rows').length).toBe(5);
     expect(a.batches.map((x) => x.origin)).toEqual(['local', 'remote']);
   });
 });

@@ -1,0 +1,143 @@
+# YSheetStore progress
+
+Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
+
+- **Last updated:** 2026-12-02 (TEC-3420 short per-tab layout)
+- **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
+- **Branch head when written:** `be4fe9e` (matches `origin`) plus the uncommitted TEC-3420 per-tab layout change
+- **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
+- **Manual QA doc (one section per ticket, update with each ticket):** [ysheetstore-manual-qa.md](ysheetstore-manual-qa.md)
+- **Spec:** Linear TEC-3278 (October design; where it disagrees with the code, trust the code)
+- **Handoff doc:** claude.ai artifact `B5jENmULXJ2U7J3jp7G7Si` (progress, 14 decisions, known limits, QA plan tab)
+
+Status key: `[x]` done, `[~]` in progress, `[ ]` not started, `[?]` done by someone else but not verified by me.
+
+## Build order (spec section 10)
+
+| # | Milestone | Status |
+| -- | -- | -- |
+| 1 | Format gate | `[x]` shipped in the Stabilize release (`src/editor/utils/format-gate.ts` is on `main`) |
+| 2 | Store core, no UI | `[x]` `src/sheet-store/` |
+| 3 | Binding and engine changes behind the `sheetStore` prop, self-check, demo | `[~]` built and pushed; PR #476 is a draft; QA pass not done |
+| 4 | Apps adopt the store (TEC-3427) | `[ ]` |
+| 5 | Migrate v1 sheets on open, delete old seams | `[ ]` (`migrateV1` exists but is not wired in; ~135 `hooks.updateCellYdoc` calls remain) |
+| 6 | Move the store to a worker | `[ ]` |
+| 7 | Clear v1 data after the window | `[ ]` |
+
+## Branch facts
+
+- 8 commits on `main` (`957f185`): store core, store fix, binding, three demo/editor fixes by Nadeem on 2026-11-30, then Maitra's TEC-3417 (`a4551e7`) and TEC-3416 (`51317f1`), local and not pushed.
+- Tests: `npx vitest run --dir src` gave 1,714 passed, 1 skipped (186 files) on `be4fe9e` plus the uncommitted TEC-3420 layout change (2026-12-02); 1,712 passed before it.
+- Typecheck (`npx tsc --noEmit -p tsconfig.json`): clean; ESLint clean on the 14 changed files (2026-12-02).
+- Manual QA plan: run by Maitra (results not recorded here).
+
+## Tasks
+
+### Before PR #476 leaves draft
+
+| Ticket | Task | Priority | Status |
+| -- | -- | -- | -- |
+| TEC-3415 | Two-tab QA pass from the handoff's QA plan; time a 104,000-cell sheet | High | `[~]` run by Maitra; failures filed or fixed and timings in the handoff doc still to confirm |
+| TEC-3416 | Crypto unit: a single-cell reference to a crypto cell carries the unit (`=C1*2` shows "18.00 ETH"), in both evaluators | High | `[x]` committed `51317f1`: `cryptoUnitOfCell()` in `formula-common.ts`, both evaluators pass the unit, the parser sets it on a cell reference; 9 new tests and 1 changed expectation in `formula-worker-agreement.test.ts`; manual QA section written and run once in the demo |
+| TEC-3417 | Catch `binding.load()` rejection in `use-sheet-store.ts`, report via `onSheetStoreEvent` | High | `[x]` committed `a4551e7`: new `load-failed` event (error name only), `loadSheetBinding()` in `use-sheet-store.ts`, 5 new tests in `use-sheet-store.test.ts` |
+| TEC-3418 | Rebuild the background formula job from the cells it still had to compute (`takePendingJob` in `recalculate.ts`) | High | `[x]` committed `933faf4`: `recalculate()` with `pending` rebuilds a job (`startRebuiltJob`) when 15 or more cells remain; 6 new tests and 1 changed expectation in `regression-pass.test.ts`, 9 existing job tests now flush repairs before reading the store; manual QA section written, smoke run once in the demo |
+
+### Before milestone 4 (changes the stored format)
+
+| Ticket | Task | Priority | Status |
+| -- | -- | -- | -- |
+| TEC-3419 | Revert range-end repair (`repairDeletedEnds`, `deletedGap`, `next` on deleted marks); hidden ranges, undo restores | Medium | `[x]` committed `a022a9c`: removed `repairDeletedEnds`, `endScope`, `deletedGap`, `nextSurvivor`, `deletedEnds`, `next` on `DeletedMark`, and the `keys`/`ids` filters on `updateTabRanges`/`updateNames` (only the repair used them); `restoreLost` kept (independent). Binding: dropped the `cleanup` name recalculation in `binding.ts`. `range-end-repair.test.ts` replaced by `hidden-end-ranges.test.ts` (38 tests: stays as written on both stores and after reopen, no writes after settle, undo of the delete shows it again); `fix-wave-names.test.ts` name case rewritten to the hidden behaviour; manual QA section written, not run by hand |
+| TEC-3420 | Short tab IDs and short root key in store mode | Medium | `[~]` short tab IDs committed `be4fe9e`; per-tab types now named `t/<tab>/<name>` with no root, uncommitted (2026-12-02). Bytes per cell, 4,000 cells (`layout-size.test.ts`): uuid tab under a 43-character root 125.5 to 81.4; short tab, same root 102.4 to 58.4; short tab under `sheet` 64.4 to 58.4. Design approved by Maitra, not yet by Nadeem. One store write adding a 104,000-cell tab (import commands, throwaway test, `be4fe9e` against the change, 2026-12-02): 12.44 MB to 7.86 MB (11.86 to 7.50 MiB), 119.6 to 75.6 B/cell. The UI copy path and the size on the wire to the collaboration server were not measured |
+
+### Engine bugs (TEC-3426) to `main`: each High its own PR; all Medium in one PR (decided 2026-12-01); Low not decided
+
+High: `[x]` false `#CIRC!` after sort or drag-move: PR #477, commit `8e0ac5a` on `maitra/tec-3426-false-circ-after-sort-move` (2026-12-01): `resetDependencyIndexes()` in `sortDataRange` and `onCellsMoveEnd`; tests `sort-dep-graph.test.ts` and `moveCells-dep-graph.test.ts` (4 tests, all fail without the fix); 825 tests pass on that branch, tsc clean; `[x]` undo crash on null cell: branch `maitra/tec-3426-undo-null-cell` off `main`, uncommitted (2026-12-01): `ensureCellsForDataPatches` in `history-calc-chain.ts`, called before `applyHistoryPatches` in undo and redo in `Workbook/index.tsx`; 5 tests in `history-null-cell.test.ts`; 826 tests pass, tsc clean; the Workbook wiring and the real unmount are not tested in a browser; `[x]` cross-sheet range skips a cell: branch `maitra/tec-3426-cross-sheet-range` off `main`, uncommitted (2026-12-01): `originOn()` in `formula.ts` (range and named-range handlers) and a sheet check in `formula-snapshot-eval.ts`; 5 tests in `cross-sheet-range.test.ts` (4 failed with 101 before); 826 tests pass, tsc clean; not tried in a browser; `[x]` local row insert during background recalculation: branch `maitra/tec-3426-row-insert-during-recalc` off `main`, uncommitted (2026-12-01): `remapFormulaJob` in new `formula-job-remap.ts`, called after `insertRowCol` and `deleteRowCol` (wrappers in `rowcol.ts`); the job drain in `Workbook/index.tsx` ignores a chunk sent for an earlier job (snapshot key). Sort needed no change: it starts a new job of its own (checked by a test). 5 tests in `formula-job-remap.test.ts` (insert, delete and the all-deleted case failed before); 826 pass, tsc clean. Not covered: drag-move, cell shift and paste while a job is pending; the worker race guard and a real browser were not tested; `[ ]` fast typing loses edits (parked, see "Known bugs yet to fix"); `[x]` edit lands on wrong tab: branch `maitra/tec-3426-edit-lands-on-wrong-tab` off `main`, uncommitted (2026-12-01): `formulaCache.rangetosheet = undefined` where an edit ends without `cancelNormalSelected` (both freeze-handle mouse-downs and the read-only click-away in `mouse.ts`, `handlePaste` in `clipboard-entry.ts`, three exits in `LinkEidtCard`); 3 tests in `stale-formula-origin.test.ts` (freeze handles tested, the other exits not driven); 824 tests pass, tsc clean; not tried in a browser.
+
+Medium (decided: one PR, branch `maitra/tec-3426-medium-fixes` off `main`, uncommitted, 2026-12-01; long formula chains skipped, they are TEC-3425): all six done, 848 tests pass, tsc clean, not tried in a browser:
+- `[x]` `=SUM` over a one-cell name: the parser reads `undefined` as an unknown name, so an empty one-cell name now gives `null` (`callVariable` in `formula.ts`, and `formula-snapshot-eval.ts`); `name-single-cell.test.ts`.
+- `[x]` repointed name does not refresh: `refreshFormulasUsingDefinedNames` now forces the formulas that use the name to run (`forcedFormulaCells`); `name-repoint-refresh.test.ts`.
+- `[x]` cross-tab dropdown refuses input: the tab a dropdown reads its list from stays dense (`dropdownSourceSheets` in `sheet-flowdata-lifecycle.ts`, also in the cache fingerprint); `dropdown-source-dense.test.ts`.
+- `[x]` insert inserts too many rows: a right-click on a row or column header no longer starts the header drag (`mouse.ts`); `header-right-click.test.ts`. The mechanism (the button-up lands on the context menu) is from the ticket and my reading, not seen in a browser.
+- `[x]` tabs swap after a delete: `deleteSheet` read the deleted tab's order after lowering it (`sheet.ts`); `delete-sheet-order.test.ts`.
+- `[x]` conditional-format dialog edits the wrong rule: the dialog keeps a copy of the rule it opened and finds it again by content on save and delete; a rule a collaborator deleted is saved as a new rule, and a delete of a vanished rule is skipped (`cf-rule-key.ts`, `ConditionRules.tsx`); only the pure resolver is unit tested (`cf-rule-key.test.ts`), the dialog wiring is not.
+- Skipped: long formula chains (TEC-3425).
+
+Low: `[ ]` editor stays open after Enter; `[ ]` xlsx conditional fills dropped; `[ ]` odd formula error state; `[ ]` Stabilize low items.
+
+### Other
+
+| Ticket | Task | Priority | Status |
+| -- | -- | -- | -- |
+| TEC-3425 | Long formula chains: per-pass cycle memo (store path), non-recursive cycle check (main thread) | Medium | `[ ]` after the High engine bugs |
+| TEC-3427 | Milestone 4: apps adopt the store; six host notes (see handoff) | Medium | `[ ]` |
+| TEC-3421 | Network formulas store nothing until the value lands | Medium | `[ ]` before release |
+| TEC-3422 | Open a default sheet when IndexedDB fails, report via `onIndexedDbError` | Medium | `[ ]` before release |
+| TEC-3423 | Widen the self-check to layout, merges, ranges, names, tab order; measure on 104k cells | Medium | `[ ]` before release |
+| TEC-3424 | Viewers skip live-query refresh in store mode | Low | `[ ]` before release |
+
+## Done so far (demo and editor fixes by Nadeem, 2026-11-30)
+
+- `[?]` `1b897c2` demo: collaboration stays on in store mode; invite links keep `store=1`; saved collab settings restore only for their sheet.
+- `[?]` `0531996` editor: a store-mode sheet renders when collaboration is on (the v1 array wait is skipped in store mode).
+- `[?]` `738bea2` demo: connect to the collaboration server on open (`livePresence: true`).
+
+Why: opening the sheet in a second (incognito) window stayed on a grey loading page. A plain `?store=1&sheet=...` address still does not work across browser profiles, because sync without collaboration is a `BroadcastChannel`. Use the invite link.
+
+## Observations (not ticketed)
+
+- [Inference, from reading the code] Two crypto ranges in one formula can disagree between evaluators: the main thread's range handler overwrites the parser's unit even with an empty one, while the worker only sets it when non-empty. Not changed by TEC-3416.
+- A name pointing at a single crypto cell (`callVariable`) still returns no unit on the main thread; TEC-3416 covers cell references only.
+
+## TEC-3418 behaviour notes
+
+- A job's worth is 15 or more remaining formulas (the engine's own `FORMULA_ASYNC_EVAL_THRESHOLD`); fewer are still computed at once. The rebuilt job lists the remaining cells on their current rows, then anything the dependency pass computed early (it read the job's cells before they were fresh), in the pass's order. Those early values are dropped, not shown or stored.
+- Results of a rebuilt job reach the store through the normal repair write (a random 200 to 800 ms delay), not at once as the old path did. Tests that read the store straight after a job now call `flushRepairs()`.
+- Not measured: the freeze before and after on a real 2,000-formula chain (the ticket's 0.5 s figure). No before/after timing was taken, so the speed-up is unverified.
+
+## TEC-3420 short layout (decided 2026-12-02, replaces "left to the host")
+
+- Per-tab types are `t/<tab>/<name>`; workbook types, `meta` included, stay `<dsheetId>/<name>`, so the format gate and hosts are unchanged. Design: [2026-12-02-ysheetstore-short-layout-design.md](superpowers/specs/2026-12-02-ysheetstore-short-layout-design.md).
+- Relies on one sheet per Yjs doc. dsheets.new checked by search only, ddocs.new by reading on 2026-12-01; neither app run.
+- v2 sheets written with the old names (demo, development) open with empty tabs.
+- Waiting for Nadeem: the departure from the TEC-3278 naming, and whether the deferred-items list names `layout.ts` or `v1/`.
+
+## Known bugs yet to fix
+
+Found, investigated, not fixed. Each entry says what is known and what is missing.
+
+### Fast typing loses edits (TEC-3426, High; parked 2026-12-01)
+
+- **What a user sees (ticket):** a keystroke's edit can be lost when React re-runs a state update.
+- **Where:** `onKeyDown` and the window shortcut handler in `src/sheet-engine/react/components/Workbook/index.tsx` run `handleGlobalKeyDown` (`core/events/keyboard.ts`) inside a `setContext` updater. That handler reads and writes the live cell editor: type-over seeds `cellInput.textContent` (~1467-1515), Enter commit reads `innerText` through `updateCell` (`core/modules/cell.ts` ~1330), and `moveToEnd` places the caret.
+- **Mechanism (from the ticket, not reproduced):** React can run an updater again (rebase of queued updates, StrictMode). A repeat run writes the first key's text over what was typed since, so later keystrokes vanish.
+- **Tried and dropped:** wrapping the editor in a Proxy so only the first run touches it. `moveToEnd` and `selectAllChildren` need a real DOM node and throw on a Proxy. No code kept; branch `maitra/tec-3426-fast-typing-loses-edits` is empty.
+- **Options:** (1) guard the type-over seeding and caret placement by key-event identity, small, needs a two-window fast-typing check; (2) move the live DOM reads and writes out of the updater so the recipe gets plain data, proper but larger (Enter commit, type-over and helpers).
+- **Missing:** a real-browser repro that shows a lost keystroke, and a choice between the options.
+
+## Known limits (accepted, from the handoff)
+
+Rule order drag races; piled-up format entries; overlapping merges; inline picture data URLs; range stretching over a moved row; hiding the last two tabs at once; stale dependent result after a double-run edit; worker-path `#CIRC!` on first pass; host events (`onChange` not fired for results-only writes, a throwing `onSheetStoreEvent` can stop the queue); 10,000-row engine limit.
+
+## Next things to do
+
+1. Commit the TEC-3420 layout change.
+2. Get Nadeem's review of the short layout and milestone 4 spec A (`docs/superpowers/specs/`).
+3. Check a 104,000-cell tab copy from the UI over the collaboration server (the TEC-3420 failure case): only the store write has been measured.
+4. Update the `./content` slice 1 plan after the review, then build it.
+5. Record the QA results and take PR #476 out of draft.
+6. Port the randomized two-client test into the repo and re-run it (TEC-3419).
+7. TEC-3426: open the remaining PRs and decide the Low bugs (re-check which branches have merged since 2026-12-01).
+
+## Open items to ask Nadeem
+
+- The list of about 80 deferred small items: ask before changing any file it names.
+- Where the QA plan tab should live outside the artifact.
+
+## How to update
+
+On every commit that touches YSheetStore work, in the same commit:
+
+1. Set **Last updated** and **Branch head when written**.
+2. Move finished tasks to `[x]` and add one line under "Done so far" with the commit hash.
+3. Update test, typecheck and QA results, including the date they were run.
+4. Rewrite "Next things to do".

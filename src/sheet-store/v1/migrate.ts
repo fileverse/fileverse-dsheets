@@ -97,17 +97,17 @@ export function migrateV1(doc: Y.Doc, root: string): boolean {
       for (const [prop, value] of Object.entries(tab.tabProps))
         tabProps.set(tabPropKey(id, prop), value);
       doc
-        .getArray<string>(tabTypeName(root, id, 'rows'))
+        .getArray<string>(tabTypeName(id, 'rows'))
         .push(
           Array.from({ length: tab.ref.rows }, (_, i) => migratedAxisId(i)),
         );
       doc
-        .getArray<string>(tabTypeName(root, id, 'cols'))
+        .getArray<string>(tabTypeName(id, 'cols'))
         .push(
           Array.from({ length: tab.ref.cols }, (_, i) => migratedAxisId(i)),
         );
       for (const [mapName, field] of TAB_MAP_FIELDS) {
-        const map = doc.getMap<unknown>(tabTypeName(root, id, mapName));
+        const map = doc.getMap<unknown>(tabTypeName(id, mapName));
         for (const [key, value] of Object.entries(
           tab[field] as Record<string, unknown>,
         ))

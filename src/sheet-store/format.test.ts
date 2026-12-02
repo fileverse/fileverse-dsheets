@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveFormat } from './format-index';
 import { orderFromIds } from './order';
-import { makePeers, ROOT, sync, view, type Peer } from './testing';
+import { makePeers, sync, view, type Peer } from './testing';
 import type { RangeEntry } from './types';
 
 async function styleAt(peer: Peer, row: string, col: string) {
@@ -63,7 +63,7 @@ describe('sheet store: formats', () => {
         props: { bg: 'red' },
       },
     ]);
-    const format = a.doc.getMap(`${ROOT}/t/T/format`);
+    const format = a.doc.getMap(`t/T/format`);
     expect([...format.keys()]).toEqual(['r1:c1:bl']);
     expect(await styleAt(a, 'r1', 'c1')).toEqual({ bg: 'red', bl: 1 });
   });
@@ -228,7 +228,7 @@ describe('sheet store: formats', () => {
         props: { fc: 'b' },
       },
     ]);
-    const ranges = b.doc.getMap(`${ROOT}/t/T/ranges`).toJSON() as Record<
+    const ranges = b.doc.getMap(`t/T/ranges`).toJSON() as Record<
       string,
       RangeEntry
     >;

@@ -30,17 +30,18 @@ async function rawBytes(root: string, tab: string): Promise<number> {
 }
 
 describe('store layout size', () => {
-  it('a uuid tab ID under a long root costs more raw bytes per cell than a short tab ID', async () => {
+  it('a cell costs the same raw bytes whatever the root key is', async () => {
+    const longRoot = 'dsheet-3f2b8c1e-5d4a-4b7e-9c10-6a1d2e3f4a5b';
+    const tab = newTabId();
     const long = await rawBytes(
-      'dsheet-3f2b8c1e-5d4a-4b7e-9c10-6a1d2e3f4a5b',
+      longRoot,
       'c8f28425-aebd-4a01-bcde-4dd1de410bfa',
     );
-    const short = await rawBytes(
-      'dsheet-3f2b8c1e-5d4a-4b7e-9c10-6a1d2e3f4a5b',
-      newTabId(),
-    );
-    const shortRoot = await rawBytes('sheet', newTabId());
+    const short = await rawBytes(longRoot, tab);
+    const shortRoot = await rawBytes('sheet', tab);
     expect(short).toBeLessThan(long);
-    expect(shortRoot).toBeLessThan(short);
+    // Cells no longer carry the root; only the few workbook entries do.
+    expect(short - shortRoot).toBeLessThan(1000);
+    expect(short / (ROWS * COLS)).toBeLessThan(62);
   });
 });

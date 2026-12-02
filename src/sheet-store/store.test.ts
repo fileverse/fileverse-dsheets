@@ -120,7 +120,7 @@ describe('sheet store: rows and columns', () => {
     const rowsA = (await view(a.store)).rows;
     expect(rowsA.filter((id) => id === 'r1')).toHaveLength(1);
     expect((await view(b.store)).rows).toEqual(rowsA);
-    expect(a.doc.getArray(`${ROOT}/t/T/rows`).length).toBe(5);
+    expect(a.doc.getArray(`t/T/rows`).length).toBe(5);
   });
 
   /** Sends `to` only what `from` has that `to` lacks. */
@@ -261,7 +261,7 @@ describe('sheet store: rows and columns', () => {
     ]);
     sync(a.doc, b.doc);
     expect((await view(a.store)).grid).toEqual({});
-    const cells = a.doc.getMap(`${ROOT}/t/T/cells`);
+    const cells = a.doc.getMap(`t/T/cells`);
     expect(cells.has('r2:c0')).toBe(true);
     a.store.compact({ graceMs: 5_000 });
     expect(cells.has('r2:c0')).toBe(true);
@@ -305,7 +305,7 @@ describe('sheet store: rows and columns', () => {
       },
     ]);
     a.store.compact({ graceMs: 0 });
-    expect(a.doc.getMap(`${ROOT}/t/T/cells`).has('early:c0')).toBe(true);
+    expect(a.doc.getMap(`t/T/cells`).has('early:c0')).toBe(true);
   });
 
   it('keeps a cell written for a row whose insert arrives later, and shows it then', async () => {
@@ -386,11 +386,11 @@ describe('sheet store: rows and columns', () => {
       },
     ]);
     const ends = () => {
-      const filter = a.doc.getMap(`${ROOT}/t/T/props`).get('filterRange') as {
+      const filter = a.doc.getMap(`t/T/props`).get('filterRange') as {
         r1: string;
         r2: string;
       };
-      const rule = a.doc.getMap(`${ROOT}/t/T/cf`).get('f1') as {
+      const rule = a.doc.getMap(`t/T/cf`).get('f1') as {
         rule: { conditionRange: Array<{ r1: string; r2: string }> };
       };
       const name = a.doc.getMap(`${ROOT}/names`).get('n1') as {
@@ -451,7 +451,7 @@ describe('sheet store: rows and columns', () => {
     a.store.apply([{ op: 'delete', tab: 'T', axis: 'rows', ids: ['r1'] }]);
     now = 2 * 24 * 60 * 60 * 1000;
     a.store.compact();
-    const cells = a.doc.getMap(`${ROOT}/t/T/cells`);
+    const cells = a.doc.getMap(`t/T/cells`);
     expect(cells.size).toBe(0);
     const keys = vi.spyOn(cells, 'keys');
     a.store.compact();
@@ -552,7 +552,7 @@ describe('sheet store: tabs', () => {
     b.store.undo();
     sync(b.doc, doc);
     store.apply([{ op: 'delete', tab: 'U', axis: 'rows', ids: ['u4'] }]);
-    const cell = doc.getMap(`${ROOT}/t/U/cells`).get('u5:v0') as {
+    const cell = doc.getMap(`t/U/cells`).get('u5:v0') as {
       fx: { refs: Array<{ r2: string }> };
     };
     expect(cell.fx.refs[0].r2).toBe('u3');

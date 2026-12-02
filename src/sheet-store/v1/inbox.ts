@@ -178,9 +178,9 @@ function startInbox(
   };
 
   const axisTypes = (tab: TabId, axis: Axis) => ({
-    order: doc.getArray<string>(tabTypeName(root, tab, axis)),
+    order: doc.getArray<string>(tabTypeName(tab, axis)),
     deleted: doc.getMap<unknown>(
-      tabTypeName(root, tab, axis === 'rows' ? 'deletedRows' : 'deletedCols'),
+      tabTypeName(tab, axis === 'rows' ? 'deletedRows' : 'deletedCols'),
     ),
   });
 
@@ -294,9 +294,9 @@ function startInbox(
   const replay = (tab: TabId, changes: V1Change[]) => {
     const resolve = resolver();
     const reach = reacher(tab);
-    const v2Cells = doc.getMap<unknown>(tabTypeName(root, tab, 'cells'));
-    const v2Results = doc.getMap<unknown>(tabTypeName(root, tab, 'results'));
-    const v2Format = doc.getMap<unknown>(tabTypeName(root, tab, 'format'));
+    const v2Cells = doc.getMap<unknown>(tabTypeName(tab, 'cells'));
+    const v2Results = doc.getMap<unknown>(tabTypeName(tab, 'results'));
+    const v2Format = doc.getMap<unknown>(tabTypeName(tab, 'format'));
     let refersToBlocked = 0;
     let outOfRange = 0;
     doc.transact(() => {
@@ -515,7 +515,7 @@ function startInbox(
       }
       const cells = sheet.get('celldata');
       if (!(cells instanceof Y.Map)) return;
-      const v2Cells = doc.getMap<unknown>(tabTypeName(root, tab, 'cells'));
+      const v2Cells = doc.getMap<unknown>(tabTypeName(tab, 'cells'));
       cells._map.forEach((item, key) => {
         if (wasHandled(tab, key, item)) return;
         if (!item.deleted) {

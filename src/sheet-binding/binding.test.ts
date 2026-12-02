@@ -64,13 +64,13 @@ describe('SheetBinding', () => {
     });
     a.edit((d) => updateCell(d, 2, 0, null, '=A1+B1'));
     expect(localUndo(a.batches)).toBe(2);
-    const content = a.doc.getMap('sheet1/t/s1/cells').get('r2:c0') as {
+    const content = a.doc.getMap('t/s1/cells').get('r2:c0') as {
       fx?: { refs: unknown[] };
       f?: string;
     };
     expect(content.f).toBeUndefined();
     expect(content.fx?.refs).toHaveLength(2);
-    expect(a.doc.getMap('sheet1/t/s1/results').get('r2:c0')).toEqual({
+    expect(a.doc.getMap('t/s1/results').get('r2:c0')).toEqual({
       v: 3,
       m: '3',
     });
@@ -190,7 +190,7 @@ describe('SheetBinding', () => {
     a.store.undo();
     expect(cellOf(a, 0, 0)).toMatchObject({ v: '1' });
     expect(cellOf(a, 1, 0)).toMatchObject({ v: 2 });
-    expect(a.doc.getMap('sheet1/t/s1/results').get('r1:c0')).toMatchObject({
+    expect(a.doc.getMap('t/s1/results').get('r1:c0')).toMatchObject({
       v: 2,
     });
     sync();

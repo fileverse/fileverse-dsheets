@@ -55,7 +55,7 @@ function setup() {
   };
   const style = (r: number, c: number, tab = 'S1') => {
     const prefix = `${migratedAxisId(r)}:${migratedAxisId(c)}:`;
-    const map = v2.getMap(tabTypeName(V1_ROOT, tab, 'format'));
+    const map = v2.getMap(tabTypeName(tab, 'format'));
     return Object.fromEntries(
       [...map.entries()]
         .filter(([key]) => key.startsWith(prefix))
@@ -335,7 +335,7 @@ describe('v1 inbox', () => {
     Y.applyUpdate(late, Y.mergeUpdates(updates), 'remote');
     const skips: InboxSkip[] = [];
     watchV1Inbox(late, V1_ROOT, { onSkip: (s) => skips.push(s) });
-    const cells = late.getMap(tabTypeName(V1_ROOT, 'S1', 'cells'));
+    const cells = late.getMap(tabTypeName('S1', 'cells'));
     cells.set('m_5:m_0', { v: 'newer' });
     Y.applyUpdate(late, Y.encodeStateAsUpdate(old), 'remote');
     expect(cells.get('m_5:m_0')).toEqual({ v: 'newer' });
@@ -581,8 +581,7 @@ describe('v1 inbox catch-up', () => {
         ]),
     );
     const first = attach(state, 20);
-    const format = (doc: Y.Doc) =>
-      doc.getMap(tabTypeName(V1_ROOT, 'S1', 'format'));
+    const format = (doc: Y.Doc) => doc.getMap(tabTypeName('S1', 'format'));
     expect(await first.cell(0, 0)).toBeUndefined();
     expect(format(first.doc).get('m_0:m_0:bl')).toBe(1);
     expect(format(first.doc).get('m_1:m_1:bl')).toBe(1);

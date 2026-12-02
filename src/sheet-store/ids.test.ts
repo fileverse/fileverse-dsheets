@@ -28,16 +28,34 @@ describe('IDs and type names', () => {
   });
 
   it('parses the names it builds', () => {
+    expect(tabTypeName('T1', 'cells')).toBe('t/T1/cells');
+    expect(parseTypeName('S', 't/T1/cells')).toEqual({
+      tab: 'T1',
+      name: 'cells',
+    });
     expect(parseTypeName('S', workbookTypeName('S', 'tabOrder'))).toEqual({
       tab: null,
       name: 'tabOrder',
     });
-    expect(parseTypeName('S', tabTypeName('S', 'T1', 'cells'))).toEqual({
+    expect(parseTypeName('S', 'S')).toBeNull();
+    expect(parseTypeName('S', 'other/meta')).toBeNull();
+    expect(parseTypeName('S', 'S/t/T1/cells')).not.toMatchObject({ tab: 'T1' });
+  });
+
+  it('tells workbook and tab types apart for roots that look like tab names', () => {
+    expect(parseTypeName('t', 't/meta')).toEqual({ tab: null, name: 'meta' });
+    expect(parseTypeName('t', 't/T1/cells')).toEqual({
       tab: 'T1',
       name: 'cells',
     });
-    expect(parseTypeName('S', 'S')).toBeNull();
-    expect(parseTypeName('S', 'other/meta')).toBeNull();
+    expect(parseTypeName('t/x', 't/x/meta')).toEqual({
+      tab: null,
+      name: 'meta',
+    });
+    expect(parseTypeName('a:b/c', 'a:b/c/names')).toEqual({
+      tab: null,
+      name: 'names',
+    });
   });
 
   it('makes short tab IDs: t plus 12 hex characters, valid in type names', () => {

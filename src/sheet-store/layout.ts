@@ -51,24 +51,31 @@ export function writtenByMigration(
 export const workbookTypeName = (root: string, name: string) =>
   `${root}/${name}`;
 
-export const tabTypeName = (root: string, tab: TabId, name: string) =>
-  `${root}/t/${tab}/${name}`;
+/**
+ * Per-tab types carry no root key: Yjs repeats a type's name with every cell
+ * first written to it. A doc holds one sheet.
+ */
+export const tabTypeName = (tab: TabId, name: string) => `t/${tab}/${name}`;
 
 export type ParsedTypeName =
   | { tab: null; name: string }
   | { tab: TabId; name: string };
 
+const TAB_TYPE_NAMES: ReadonlySet<string> = new Set([
+  ...TAB_MAPS,
+  ...TAB_ARRAYS,
+]);
+
 export function parseTypeName(
   root: string,
   full: string,
 ): ParsedTypeName | null {
+  // The tab form first, by its known last part: a root key may itself start `t/`.
+  const tab = /^t\/([^/]+)\/([^/]+)$/.exec(full);
+  if (tab && TAB_TYPE_NAMES.has(tab[2])) return { tab: tab[1], name: tab[2] };
   const prefix = `${root}/`;
   if (!full.startsWith(prefix)) return null;
-  const rest = full.slice(prefix.length);
-  if (!rest.startsWith('t/')) return { tab: null, name: rest };
-  const slash = rest.indexOf('/', 2);
-  if (slash === -1) return null;
-  return { tab: rest.slice(2, slash), name: rest.slice(slash + 1) };
+  return { tab: null, name: full.slice(prefix.length) };
 }
 
 export const cellKey = (row: string, col: string) => `${row}:${col}`;
