@@ -183,6 +183,7 @@ export function evalFormulasInSnapshot(
         for (let col = startCol; col <= endCol; col += 1) {
           if (
             typeof options === 'object' &&
+            options.sheetId === sheetId &&
             row === options.row &&
             col === options.column
           ) {
@@ -258,6 +259,7 @@ export function evalFormulasInSnapshot(
       for (let col = startCol; col <= endCol; col += 1) {
         if (
           typeof options === 'object' &&
+          options.sheetId === sheetId &&
           row === options.row &&
           col === options.column
         ) {

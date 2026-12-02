@@ -298,6 +298,19 @@ function writeExecFunctionGlobalDataCell(
 }
 
 // FormulaCache is defined as class to avoid being frozen by immer
+/**
+ * Whether the formula being parsed sits on sheet `id`: only then do its row
+ * and column mean the same cell in a range on `id`. A range on another sheet
+ * never contains the formula cell, even at the same row and column.
+ */
+const originOn = (
+  options: unknown,
+  id: string,
+): options is { sheetId: string; row: number; column: number } =>
+  typeof options === 'object' &&
+  options != null &&
+  (options as { sheetId?: unknown }).sheetId === id;
+
 export class FormulaCache {
   parser: any;
 
@@ -576,8 +589,8 @@ export class FormulaCache {
         // Record dependencies for cycle detection.
         // dependency recording must include the origin cell when it lies within the referenced range.
         if (that.activeDepCollection) {
-          const originRow = typeof options === 'object' ? options.row : null;
-          const originCol = typeof options === 'object' ? options.column : null;
+          const originRow = originOn(options, id) ? options.row : null;
+          const originCol = originOn(options, id) ? options.column : null;
           const originInRange =
             originRow != null &&
             originCol != null &&
@@ -615,8 +628,8 @@ export class FormulaCache {
           }
         }
 
-        const originRow = typeof options === 'object' ? options.row : null;
-        const originCol = typeof options === 'object' ? options.column : null;
+        const originRow = originOn(options, id) ? options.row : null;
+        const originCol = originOn(options, id) ? options.column : null;
         const skippedOrigin =
           originRow != null &&
           originCol != null &&
@@ -736,8 +749,8 @@ export class FormulaCache {
       const flowdata = ensureSheetFlowdata(context, { id });
 
       if (that.activeDepCollection) {
-        const originRow = typeof options === 'object' ? options.row : null;
-        const originCol = typeof options === 'object' ? options.column : null;
+        const originRow = originOn(options, id) ? options.row : null;
+        const originCol = originOn(options, id) ? options.column : null;
         const originInRange =
           originRow != null &&
           originCol != null &&
@@ -781,8 +794,8 @@ export class FormulaCache {
         return;
       }
 
-      const originRow = typeof options === 'object' ? options.row : null;
-      const originCol = typeof options === 'object' ? options.column : null;
+      const originRow = originOn(options, id) ? options.row : null;
+      const originCol = originOn(options, id) ? options.column : null;
       const skippedOrigin =
         originRow != null &&
         originCol != null &&
