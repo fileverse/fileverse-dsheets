@@ -89,6 +89,7 @@ import { setActiveDraftContext } from '@sheet-engine/core/utils/active-draft-con
 import { clearRangeValuePassCache } from '@sheet-engine/core/modules/formula-range-cache';
 import { selectionCache } from '@sheet-engine/core/modules/selection';
 import {
+  fitHistoryPatches,
   planHistoryPatches,
   reregisterRestoredFormulas,
   type RestoredCell,
@@ -760,9 +761,14 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
           ctx_ = produce(ctx_, (draft: Context) => {
             ensureFlowdataForDataPatches(draft, history.inversePatches);
           });
+          // A collaborator can have cleared or removed cells these patches
+          // name (TEC-3426).
+          const fitted = fitHistoryPatches(ctx_, history.inversePatches);
+          ctx_ = fitted.ctx;
+          const inversePatches = fitted.patches;
           // Patches restore formulas without evaluating them (C8).
           ctx_.formulaCache.markDepGraphIncomplete();
-          let newContext = applyHistoryPatches(ctx_, history.inversePatches);
+          let newContext = applyHistoryPatches(ctx_, inversePatches);
           globalCache.current.redoList.push(history);
           const inversedOptions = inverseRowColOptions(history.options);
           if (inversedOptions?.insertRowColOp) {
@@ -783,14 +789,14 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
             );
             delete inversedOptions!.addSheet!.value!.data;
           }
-          emitOp(newContext, history.inversePatches, inversedOptions, true);
+          emitOp(newContext, inversePatches, inversedOptions, true);
           // Emit with a mutable draft as the active context: state is frozen
           // by immer, and cellFormatRanges mirror commits write into the
           // active draft during emission.
           newContext = produce(newContext, (draft: Context) => {
             setActiveDraftContext(draft);
             try {
-              emitYjsFromPatches(ctx_, draft, history.inversePatches);
+              emitYjsFromPatches(ctx_, draft, inversePatches);
             } finally {
               setActiveDraftContext(null);
             }
@@ -833,9 +839,12 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
           ctx_ = produce(ctx_, (draft: Context) => {
             ensureFlowdataForDataPatches(draft, history.patches);
           });
+          const fitted = fitHistoryPatches(ctx_, history.patches);
+          ctx_ = fitted.ctx;
+          const { patches } = fitted;
           // Patches restore formulas without evaluating them (C8).
           ctx_.formulaCache.markDepGraphIncomplete();
-          let newContext = applyHistoryPatches(ctx_, history.patches);
+          let newContext = applyHistoryPatches(ctx_, patches);
           const isBorderUndo = history.patches.some(
             (onePatch) =>
               Array.isArray(onePatch.value?.borderInfo) &&
@@ -843,14 +852,14 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
           );
 
           globalCache.current.undoList.push(history);
-          emitOp(newContext, history.patches, history.options);
+          emitOp(newContext, patches, history.options);
           // Emit with a mutable draft as the active context: state is frozen
           // by immer, and cellFormatRanges mirror commits write into the
           // active draft during emission.
           newContext = produce(newContext, (draft: Context) => {
             setActiveDraftContext(draft);
             try {
-              emitYjsFromPatches(ctx_, draft, history.patches);
+              emitYjsFromPatches(ctx_, draft, patches);
             } finally {
               setActiveDraftContext(null);
             }
