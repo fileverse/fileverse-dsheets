@@ -231,3 +231,11 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:** nothing to run by hand yet. The moved `computeHasContent` still drives `onContentChange`: in the demo with the flag off, `hasContent` should be false for a new sheet and true after typing in a cell.
 
 **Status:** not run by hand. Covered by `content/inspect.test.ts` and `content-change.test.ts`.
+
+## TEC-3427 slice 1, task 2: content merge
+
+**Setup:** none. `mergeDsheetUpdates` is not exported from the package until slice 1 task 4, and no host calls it.
+
+**Test:** nothing to run by hand yet.
+
+**Status:** not run by hand. Covered by `content/merge.test.ts`, and by `content/inspect.test.ts` for updates that miss their base.

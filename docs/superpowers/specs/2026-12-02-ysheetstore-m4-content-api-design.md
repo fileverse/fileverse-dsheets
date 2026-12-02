@@ -166,7 +166,7 @@ type DsheetRootInfo = {
 };
 
 type DsheetInspection =
-  | { status: 'invalid' }          // not base64 / not a Yjs update
+  | { status: 'invalid' }          // not base64 / not a Yjs update / misses its base
   | { status: 'empty' }            // a Yjs update with no sheet in it
   | { status: 'ok'; roots: DsheetRootInfo[] };
 
@@ -195,6 +195,8 @@ mergeDsheetUpdates(updates: Array<Uint8Array | string>): {
 It applies updates to one doc and keeps the original Yjs structs (same rule as `mergeDsheetEncodedContent`). It is format-agnostic. It exists so hosts stop constructing docs for bodies (Decision 9, rule 2). It does not migrate and does not repair. Updates of two different sheets must never be merged: they would share one doc, which the layout does not support.
 
 An invalid member makes the whole call `invalid`. It never returns a partial merge, because a host could publish it.
+
+The same holds for incomplete input (decided 2026-12-02): if a change, delete-only ones included, waits for a base that is in no member, the merge is `invalid`, and `inspectDsheetContent` reports such bytes as `invalid`, never `empty`. The base may come in any member, in any order. This is stricter than `mergeDsheetEncodedContent`, which accepts such updates, so a host that merges them today must handle the refusal.
 
 ### 5.3 `moveDsheetToRoot` (`./content`)
 
@@ -347,7 +349,7 @@ Rule for empty checks (Q4): call `inspectDsheetContent` first; if the sheet's ro
 
 | Case                                    | Behaviour                                                                                 |
 | --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Not base64 or not a Yjs update          | `invalid`; hosts treat it as they treat corrupt content today, never as empty             |
+| Not base64, not a Yjs update, or changes that miss their base          | `invalid`; hosts treat it as they treat corrupt content today, never as empty             |
 | Format above what the package knows     | `unsupported-format` / `hasContent: null`; hosts block publish and edits, never overwrite |
 | Root not in the content                 | `no-such-root`; no fallback to another root                                               |
 | v2 meta present but a tab fails to read | `invalid`, no partial export                                                              |

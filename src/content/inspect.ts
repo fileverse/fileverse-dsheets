@@ -1,7 +1,7 @@
 import type * as Y from 'yjs';
 import { TAB_ARRAYS, TAB_MAPS, STORE_FORMAT } from '../sheet-store/layout';
 import { readStoreFormat } from '../sheet-store/store';
-import { decodeDsheet, type DsheetContent } from './decode';
+import { decodeDsheet, isComplete, type DsheetContent } from './decode';
 import { computeHasContent } from './has-content';
 
 export type DsheetRootInfo = {
@@ -13,7 +13,10 @@ export type DsheetRootInfo = {
 };
 
 export type DsheetInspection =
-  /** Not base64, not a Yjs update, or a layout that cannot be told apart. */
+  /**
+   * Not base64, not a Yjs update, an update that misses its base, or a layout
+   * that cannot be told apart.
+   */
   | { status: 'invalid' }
   /** A Yjs update with no sheet in it. */
   | { status: 'empty' }
@@ -81,7 +84,7 @@ export function inspectDsheetContent(content: DsheetContent): DsheetInspection {
   const doc = decodeDsheet(content);
   if (!doc) return { status: 'invalid' };
   try {
-    const roots = findRoots(doc);
+    const roots = isComplete(doc) ? findRoots(doc) : null;
     if (!roots) return { status: 'invalid' };
     return roots.length === 0 ? { status: 'empty' } : { status: 'ok', roots };
   } finally {

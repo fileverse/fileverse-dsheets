@@ -13,6 +13,7 @@ import {
   mapsOnly,
   migrated,
   v2Doc,
+  withoutBase,
 } from './testing/fixtures';
 
 const inspect = (content: Uint8Array | string) => inspectDsheetContent(content);
@@ -92,6 +93,13 @@ describe('inspectDsheetContent', () => {
     doc.getArray('t/T/rows').push(['r0']);
     expect(inspect(Y.encodeStateAsUpdate(doc))).toEqual({ status: 'invalid' });
   });
+
+  it.each(['adds', 'deletes'] as const)(
+    'rejects an update that %s without its base',
+    (kind) => {
+      expect(inspect(withoutBase()[kind])).toEqual({ status: 'invalid' });
+    },
+  );
 
   it('leaves its input alone', () => {
     const input = filledV2();

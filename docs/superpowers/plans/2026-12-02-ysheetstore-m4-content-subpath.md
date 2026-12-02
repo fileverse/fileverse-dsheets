@@ -186,6 +186,8 @@ Message: `feat(content): merge sheet updates without host-built docs`
 
 ### Task 3: `moveDsheetToRoot`
 
+**Added 2026-12-02:** content for which `isComplete` (from `decode.ts`) is false returns `invalid`. Test it with `withoutBase()` from the fixtures.
+
 **Files:**
 - Create: `src/content/move.ts`
 - Modify: `src/content.ts`

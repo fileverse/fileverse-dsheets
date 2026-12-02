@@ -75,3 +75,37 @@ export function mapsOnly(): Uint8Array {
   doc.getMap(v1DefinedNamesName(V1_ROOT)).set('n1', NAMES.n1);
   return bytes(doc);
 }
+
+/** Every top-level type of the bytes as JSON, each read by the shape it was stored in. */
+export function jsonOf(update: Uint8Array): Record<string, unknown> {
+  const doc = new Y.Doc();
+  Y.applyUpdate(doc, update);
+  const json: Record<string, unknown> = {};
+  for (const [name, type] of [...doc.share]) {
+    const isMap = type._map.size > 0 && type._start === null;
+    json[name] = (isMap ? doc.getMap(name) : doc.getArray(name)).toJSON();
+  }
+  doc.destroy();
+  return json;
+}
+
+/**
+ * Updates that miss their base, and the base: one adds entries, one only
+ * deletes. Neither can be read until the base is applied.
+ */
+export function withoutBase() {
+  const doc = new Y.Doc();
+  const cells = doc.getArray(V1_ROOT);
+  cells.push([1]);
+  const base = Y.encodeStateAsUpdate(doc);
+  let seen = Y.encodeStateVector(doc);
+  cells.push([2]);
+  const adds = Y.encodeStateAsUpdate(doc, seen);
+  const full = Y.encodeStateAsUpdate(doc);
+  seen = Y.encodeStateVector(doc);
+  const updates: Uint8Array[] = [];
+  doc.on('update', (update: Uint8Array) => updates.push(update));
+  cells.delete(0, 1);
+  doc.destroy();
+  return { base, adds, deletes: updates[0], full };
+}

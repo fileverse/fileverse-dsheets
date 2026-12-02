@@ -19,3 +19,10 @@ export function decodeDsheet(content: DsheetContent): Y.Doc | null {
     return null;
   }
 }
+
+/**
+ * False while `doc` holds changes that wait for others it never received. They
+ * cannot be read, so the sheet could look empty or older than it is.
+ */
+export const isComplete = (doc: Y.Doc) =>
+  !doc.store.pendingStructs && !doc.store.pendingDs;
