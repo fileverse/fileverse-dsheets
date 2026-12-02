@@ -1,4 +1,10 @@
 import _ from 'lodash';
+import {
+  deleteMove,
+  insertMove,
+  remapFormulaJob,
+  type CellMove,
+} from './formula-job-remap';
 import { Context, getFlowdata } from '../context';
 import { Cell, Sheet } from '../types';
 import { getSheetIndex } from '../utils';
@@ -385,7 +391,24 @@ const rewriteFormulasByScanningSheet = (
  * @param {string | number} id 操作的 sheet 的 id
  * @returns
  */
+/**
+ * Inserts rows or columns. A pending background formula job is rebuilt after
+ * the edit, so its remaining cells compute where the edit moved them.
+ */
 export function insertRowCol(
+  ctx: Context,
+  op: Parameters<typeof insertRowColEdit>[1],
+  changeSelection: boolean = true,
+) {
+  const pending = ctx.formulaAsyncEval;
+  let move: CellMove | null = null;
+  insertRowColEdit(ctx, op, changeSelection, (m) => {
+    move = m;
+  });
+  if (move) remapFormulaJob(ctx, move, pending);
+}
+
+function insertRowColEdit(
   ctx: Context,
   op: {
     type: 'row' | 'column';
@@ -398,7 +421,8 @@ export function insertRowCol(
     /** Pre-insert column index for each inserted column (length must equal count). */
     templateSourceColumns?: number[];
   },
-  changeSelection: boolean = true,
+  changeSelection: boolean,
+  onMove: (move: CellMove) => void,
 ) {
   let { count, id } = op;
   const { type, index, direction, templateSourceRows, templateSourceColumns } =
@@ -493,6 +517,8 @@ export function insertRowCol(
   // from where the formulas are now. Only once the edit is certain: a refused
   // insert changes nothing (PR 466 N9).
   ctx.formulaCache.resetDependencyIndexes();
+  const at = direction === 'lefttop' ? index : index + 1;
+  onMove(insertMove(id, type, at, count));
 
   const insertSnapBounds = getInsertRowColSnapshotBounds(
     type,
@@ -1875,7 +1901,25 @@ export function insertRowCol(
   // }
 }
 
+/**
+ * Deletes rows or columns. A pending background formula job is rebuilt after
+ * the edit, so its remaining cells compute where the edit moved them. Under a
+ * filter the delete runs as one call per visible segment; each remaps on its
+ * own.
+ */
 export function deleteRowCol(
+  ctx: Context,
+  op: Parameters<typeof deleteRowColEdit>[1],
+) {
+  const pending = ctx.formulaAsyncEval;
+  let move: CellMove | null = null;
+  deleteRowColEdit(ctx, op, (m) => {
+    move = m;
+  });
+  if (move) remapFormulaJob(ctx, move, pending);
+}
+
+function deleteRowColEdit(
   ctx: Context,
   op: {
     type: 'row' | 'column';
@@ -1885,6 +1929,7 @@ export function deleteRowCol(
     /** Internal: when true, do not re-split row ranges by visibility under filter. */
     skipFilterVisibleOnly?: boolean;
   },
+  onMove: (move: CellMove) => void,
 ) {
   const { type } = op;
   let { start, end, id } = op;
@@ -2019,6 +2064,7 @@ export function deleteRowCol(
   }
 
   const slen = end - start + 1;
+  onMove(deleteMove(id, type, start, end));
 
   const deleteSnapBounds = getDeleteRowColSnapshotBounds(
     type,

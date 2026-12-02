@@ -1969,7 +1969,12 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
               setContextWithProduce(
                 (draft) => {
                   const liveJob = draft.formulaAsyncEval;
-                  if (!liveJob || liveJob.nextIndex !== startIndex) return;
+                  if (
+                    !liveJob ||
+                    liveJob.nextIndex !== startIndex ||
+                    liveJob.workerSnapshotKey !== job.workerSnapshotKey
+                  )
+                    return;
                   applyWorkerFormulaChunkResults(
                     draft,
                     output,
@@ -2008,7 +2013,12 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
               setContextWithProduce(
                 (draft) => {
                   const liveJob = draft.formulaAsyncEval;
-                  if (!liveJob || liveJob.nextIndex !== startIndex) return;
+                  if (
+                    !liveJob ||
+                    liveJob.nextIndex !== startIndex ||
+                    liveJob.workerSnapshotKey !== job.workerSnapshotKey
+                  )
+                    return;
                   const fallbackChunkSize = Math.min(
                     FORMULA_ASYNC_CHUNK_SIZE,
                     formulas.length,
@@ -2041,7 +2051,12 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
             setContextWithProduce(
               (draft) => {
                 const liveJob = draft.formulaAsyncEval;
-                if (!liveJob || liveJob.nextIndex !== startIndex) return;
+                if (
+                  !liveJob ||
+                  liveJob.nextIndex !== startIndex ||
+                  liveJob.workerSnapshotKey !== job.workerSnapshotKey
+                )
+                  return;
                 runFormulaEvalChunk(
                   draft,
                   liveJob,

@@ -264,7 +264,7 @@ function collectImpactedFromCycles(
   return impacted;
 }
 
-function parseCellKey(
+export function parseCellKey(
   key: string,
 ): { sheetId: string; r: number; c: number } | null {
   const first = key.indexOf(':');
