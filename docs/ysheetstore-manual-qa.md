@@ -255,3 +255,11 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:** from Node, import `@fileverse-dev/dsheet/content` and call `inspectDsheetContent` on the bytes of a real exported sheet. Expected: `ok`, one root, `format` 1, `hasContent` true.
 
 **Status:** run on 2026-12-02 only with an empty doc from the repo root: the import worked and returned `empty`. Node printed a `MODULE_TYPELESS_PACKAGE_JSON` warning (the package has no `"type": "module"`). Not run on a real sheet or from a host app.
+
+## TEC-3427 slice 2, task 1: reading v1 sheet bytes
+
+**Setup:** none. `readDsheetSheets` is not exported from the package until slice 2 task 5, and no screen or host uses it.
+
+**Test:** nothing to run by hand yet.
+
+**Status:** not run by hand. Covered by `content/read.test.ts`.

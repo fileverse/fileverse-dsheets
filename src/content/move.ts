@@ -10,7 +10,7 @@ import {
 import { readStoreFormat, settleOrders } from '../sheet-store/store';
 import { v1CommentAnchorsName } from '../sheet-store/v1/read-v1';
 import { decodeDsheet, isComplete, type DsheetContent } from './decode';
-import { findRoots } from './inspect';
+import { listRoots } from './roots';
 import { isMapShaped } from './shape';
 
 export type DsheetMove =
@@ -114,11 +114,10 @@ export function moveDsheetToRoot(
   if (!source) return { ok: false, reason: 'invalid' };
   const target = new Y.Doc();
   try {
-    const roots = isComplete(source) ? findRoots(source) : null;
+    const roots = isComplete(source) ? listRoots(source) : null;
     if (!roots) return { ok: false, reason: 'invalid' };
     if (roots.length === 0) return { ok: false, reason: 'empty' };
-    if (!roots.some((info) => info.root === from))
-      return { ok: false, reason: 'no-such-root' };
+    if (!roots.includes(from)) return { ok: false, reason: 'no-such-root' };
     const format = readStoreFormat(source, from);
     if (format > STORE_FORMAT)
       return { ok: false, reason: 'unsupported-format' };
