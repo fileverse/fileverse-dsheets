@@ -1,4 +1,5 @@
 import _, { isPlainObject } from 'lodash';
+import { newRuleId } from './cf-rule-key';
 import type {
   Sheet as SheetType,
   Freezen,
@@ -512,6 +513,7 @@ function condFormatRuleIdentityKey(rule: any) {
   if (rule == null) return '';
   const o = _.cloneDeep(rule);
   delete o.cellrange;
+  delete o.id;
   return JSON.stringify(o);
 }
 
@@ -900,6 +902,7 @@ export function pasteHandlerOfPaintModel(
           } else {
             const newRule = _.cloneDeep(ruleArr[i]);
             newRule.cellrange = [_.cloneDeep(pasteBlock)];
+            if (newRule.id) newRule.id = newRuleId();
             cdformat.push(newRule);
           }
         }
