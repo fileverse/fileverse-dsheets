@@ -78,6 +78,18 @@ export function arrowPresses(index: number, hidden: number[]) {
   return index - hidden.filter((h) => h < index).length;
 }
 
+type At = { r: number; c: number };
+
+export function nudges(at: At, target: At): string[] {
+  const repeat = (key: string, n: number) => Array<string>(n).fill(key);
+  return [
+    ...repeat('ArrowRight', Math.max(0, target.c - at.c)),
+    ...repeat('ArrowLeft', Math.max(0, at.c - target.c)),
+    ...repeat('ArrowDown', Math.max(0, target.r - at.r)),
+    ...repeat('ArrowUp', Math.max(0, at.r - target.r)),
+  ];
+}
+
 async function walk(
   page: Page,
   right: number,
@@ -109,6 +121,11 @@ export async function gotoCell(page: Page, ref: string) {
   let at: { r: number; c: number } | null = null;
   for (const rightFirst of [true, false]) {
     await walk(page, right, down, rightFirst);
+    at = await readFocus(page);
+    if (!at || (at.r === r && at.c === c)) return;
+  }
+  for (let round = 0; round < 3; round += 1) {
+    for (const key of nudges(at!, { r, c })) await page.keyboard.press(key);
     at = await readFocus(page);
     if (!at || (at.r === r && at.c === c)) return;
   }
