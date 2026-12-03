@@ -3,8 +3,8 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 
 export function runDir(): string | undefined {
-  if (process.env.E2E_RUN_DIR) return process.env.E2E_RUN_DIR;
   if (process.env.E2E_NO_SERVERS) return undefined;
+  if (process.env.E2E_RUN_DIR) return process.env.E2E_RUN_DIR;
   const sha = execSync('git rev-parse --short HEAD', { cwd: __dirname })
     .toString()
     .trim();
