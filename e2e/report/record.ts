@@ -32,6 +32,8 @@ export type LegRecord = {
   left: SideSummary;
   rightSide: SideSummary;
   blocked?: string;
+  evidence?: string[];
+  note?: string;
 };
 
 export function recordLeg(record: LegRecord) {

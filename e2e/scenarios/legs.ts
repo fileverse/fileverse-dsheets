@@ -3,6 +3,8 @@ import path from 'node:path';
 import { test, type Browser } from '@playwright/test';
 import { exportXlsx, openNewSheet, openTab, reloadReady } from '../ui/sheet';
 import { exportProblem, readXlsx } from '../read/export';
+import { evidencePaths, keepEvidence } from '../report/evidence';
+import { SELECTORS } from '../ui/selectors';
 import { readSettled, readTabs } from '../read/page';
 import { proveSide } from './proof';
 import { diffSnapshots, formatDiff } from '../read/diff';
@@ -18,6 +20,7 @@ export type SideResult = SideSummary & {
   reloaded: Snapshot;
   exported: Snapshot | null;
   exportIssue?: string;
+  files: { shot: string; trace: string };
   blocked?: string;
 };
 
@@ -32,6 +35,9 @@ export async function runSide(
     viewport: { width: 1440, height: 900 },
   });
   const page = await context.newPage();
+  const files = evidencePaths(process.env.E2E_RUN_DIR!, opts.tag);
+  fs.mkdirSync(path.dirname(files.shot), { recursive: true });
+  await context.tracing.start({ screenshots: true, snapshots: true });
   const log = new EventLog();
   log.attach(page, 'a');
   try {
@@ -39,6 +45,7 @@ export async function runSide(
     await scenario.steps(page);
     const done = Date.now();
     const after = await readSettled(page);
+    await page.locator(SELECTORS.grid).screenshot({ path: files.shot });
     let exported: Snapshot | null = null;
     let exportIssue: string | undefined;
     if (opts.exportTo) {
@@ -88,9 +95,11 @@ export async function runSide(
       reloaded,
       exported,
       exportIssue,
+      files,
       blocked,
     };
   } finally {
+    await context.tracing.stop({ path: files.trace }).catch(() => undefined);
     await context.close();
   }
 }
@@ -116,7 +125,7 @@ export async function runLeg(
 ): Promise<LegRecord> {
   const run = process.env.E2E_RUN_DIR!;
   const side = (target: TargetName, store: boolean) => {
-    const tag = `${scenario.id}.${leg}.${target}-${store ? 'store' : 'v1'}`;
+    const tag = `${scenario.id}.${leg}.${right}.${target}-${store ? 'store' : 'v1'}`;
     const exportTo =
       leg === 'store-on' ? path.join(run, 'exports', `${tag}.xlsx`) : undefined;
     return runSide(browser, scenario, target, store, { tag, exportTo });
@@ -125,6 +134,19 @@ export async function runLeg(
     leg === 'prop-off'
       ? [await side('main', false), await side(right, false)]
       : [await side('branch', false), await side('branch', true)];
+  const finish = (record: LegRecord) => {
+    const both = [l.files, r.files];
+    if (keepEvidence(record.verdict))
+      record.evidence = both
+        .flatMap((f) => [f.shot, f.trace])
+        .filter((f) => fs.existsSync(f))
+        .map((f) => path.relative(run, f));
+    else
+      for (const f of both.flatMap((x) => [x.shot, x.trace]))
+        fs.rmSync(f, { force: true });
+    recordLeg(record);
+    return record;
+  };
   const base = {
     scenario: scenario.id,
     test: test.info().titlePath.slice(1).join(' '),
@@ -143,8 +165,7 @@ export async function runLeg(
       knownHits: [],
       blocked,
     };
-    recordLeg(record);
-    return record;
+    return finish(record);
   }
   if (l.exportIssue && r.exportIssue) {
     const record: LegRecord = {
@@ -155,8 +176,7 @@ export async function runLeg(
       knownHits: [],
       blocked: `export failed on both sides: ${l.exportIssue}`,
     };
-    recordLeg(record);
-    return record;
+    return finish(record);
   }
   const exportDiffs = [
     ...(l.exportIssue !== r.exportIssue
@@ -209,6 +229,5 @@ export async function runLeg(
     ),
     knownHits: judged.knownHits,
   };
-  recordLeg(record);
-  return record;
+  return finish(record);
 }

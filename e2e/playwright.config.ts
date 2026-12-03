@@ -30,7 +30,11 @@ export default defineConfig({
   },
   projects: [
     { name: 'unit', testMatch: /.*\.unit\.ts$/, retries: 0 },
-    { name: 'single', testMatch: /scenarios\/.*\.single\.spec\.ts$/ },
+    {
+      name: 'single',
+      testMatch: /scenarios\/.*\.single\.spec\.ts$/,
+      use: { trace: 'off' },
+    },
     { name: 'collab', testMatch: /scenarios\/.*\.collab\.spec\.ts$/ },
     { name: 'probe', testMatch: /probes\/.*\.probe\.spec\.ts$/, retries: 0 },
   ],
