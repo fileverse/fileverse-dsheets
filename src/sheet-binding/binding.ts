@@ -1,9 +1,7 @@
 import { isDraft, original } from 'immer';
 import isEqual from 'lodash/isEqual';
 import {
-  importV1Sheets,
-  newEntryId,
-  v2TabCommands,
+  planImport,
   type CellResult,
   type ChangeBatch,
   type ChunkCell,
@@ -683,47 +681,14 @@ export class SheetBinding implements StoreBinding {
     sheets: Record<string, unknown>[],
     options: { replace: boolean; names?: Record<string, unknown>[] },
   ): TabId[] {
-    const imported = importV1Sheets(
-      sheets,
-      new Set([...this.tabIds, ...this.store.deletedTabIds()]),
-      options.names ?? [],
-    );
-    const commands: Command[] = [];
-    const results: Array<[TabId, ReturnType<typeof v2TabCommands>['results']]> =
-      [];
-    let after = this.tabIds.at(-1) ?? null;
-    for (const tab of imported.tabs) {
-      const converted = v2TabCommands(tab, after);
-      for (const command of converted.commands) commands.push(command);
-      results.push([tab.ref.tab, converted.results]);
-      after = tab.ref.tab;
-    }
-    const existing = this.names.list();
-    if (options.replace) {
-      for (const tab of this.tabIds) commands.push({ op: 'deleteTab', tab });
-      for (const [id] of existing)
-        commands.push({
-          op: 'setWorkbookEntry',
-          type: 'names',
-          id,
-          value: null,
-        });
-    }
-    const keep = options.replace ? [] : existing;
-    const named = new Set(keep.map(([, name]) => name.toLowerCase()));
-    const ids = new Set(keep.map(([id]) => id));
-    for (const [id, value] of Object.entries(imported.names)) {
-      const name = (value as { name?: unknown }).name;
-      if (typeof name !== 'string' || named.has(name.toLowerCase())) continue;
-      named.add(name.toLowerCase());
-      commands.push({
-        op: 'setWorkbookEntry',
-        type: 'names',
-        id: ids.has(id) ? newEntryId() : id,
-        value,
-      });
-    }
-    if (imported.tabs.length === 0) return [];
+    const { tabs, commands, results } = planImport(sheets, {
+      existing: this.tabIds,
+      deleted: this.store.deletedTabIds(),
+      existingNames: this.names.list(),
+      replace: options.replace,
+      names: options.names,
+    });
+    if (tabs.length === 0) return [];
     for (const [tab, cells] of textFormulas(commands))
       this.onEvent({ type: 'formula-roundtrip', tab, cells });
     this.sending = true;
@@ -735,7 +700,7 @@ export class SheetBinding implements StoreBinding {
       this.sending = false;
     }
     this.drain();
-    return imported.tabs.map((tab) => tab.ref.tab);
+    return tabs;
   }
 
   /** Every tab's data blocks, keyed `<row>_<column>` at the positions shown. */

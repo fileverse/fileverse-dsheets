@@ -346,3 +346,17 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 5. On a v1 sheet, import still works as before.
 
 **Status:** 2026-12-03, in the demo: 1 run for CSV (reload checked on the tab from 3); 3 run from the console; the toast was shown by calling `catchImportFailure` directly. 2, 4 as a user flow, and 5 not run. Covered by `editor/utils/import-target.test.ts` and `editor/utils/csv-store-import.test.ts`.
+
+## TEC-3427 slice 3, task 5: v2 bytes from a spreadsheet file
+
+**Setup:** a host, or the demo console: `importSpreadsheetFile(file, { type, dsheetId, format: 2 })`, then open the bytes under that `dsheetId`.
+
+**Test:**
+
+1. XLSX with styles, merges, a link, validation, conditional formatting and an image: the sheet opens in v2 and looks like the v1 import of the same file.
+2. CSV and ODS: same.
+3. A file with no sheets rejects with `No sheets were imported`.
+4. Without `format`, the result is a v1 sheet as before.
+5. Known open case: a formula with no stored result in the file shows blank in v2 until a cell it uses is edited.
+
+**Status:** 2026-12-03, in the demo: 1 run with an XLSX built from the rich fixture (looked the same as v1 except for 5); 2 to 4 not run by hand. Covered by `editor/utils/spreadsheet-import-v2.test.ts` and `sheet-store/v1/import-plan.test.ts`.

@@ -20,7 +20,9 @@ export {
 export { migrateV1, openV1AsV2 } from './v1/migrate';
 export {
   importV1Sheets,
+  planImport,
   v2TabCommands,
+  type ImportPlan,
   type ImportedSheets,
 } from './v1/import';
 export { watchV1Inbox, type InboxSkip } from './v1/inbox';

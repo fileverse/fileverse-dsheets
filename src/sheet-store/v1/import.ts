@@ -1,6 +1,7 @@
 import {
   migratedAxisId,
   isValidTabId,
+  newEntryId,
   newTabId,
   SHORT_TAB_ID_LENGTH,
 } from '../ids';
@@ -161,4 +162,72 @@ export function v2TabCommands(
     result,
   }));
   return { commands, results };
+}
+
+export type ImportPlan = {
+  /** The new tabs' IDs, in order. */
+  tabs: TabId[];
+  commands: Command[];
+  /** Each new tab's formula results, to write after the commands. */
+  results: Array<[TabId, ReturnType<typeof v2TabCommands>['results']]>;
+};
+
+/**
+ * What adds imported sheets (plain v1 sheet objects) to a v2 sheet: after the
+ * last tab, or in place of every tab and name. Added names whose name the
+ * sheet keeps are left out.
+ */
+export function planImport(
+  sheets: Plain[],
+  options: {
+    existing: TabId[];
+    /** IDs of deleted tabs, which a new tab cannot reuse. */
+    deleted: Iterable<TabId>;
+    /** Every stored name's entry ID and name. */
+    existingNames: Array<[string, string]>;
+    replace: boolean;
+    names?: Plain[];
+  },
+): ImportPlan {
+  const { existing, existingNames, replace } = options;
+  const imported = importV1Sheets(
+    sheets,
+    new Set([...existing, ...options.deleted]),
+    options.names ?? [],
+  );
+  const plan: ImportPlan = { tabs: [], commands: [], results: [] };
+  if (imported.tabs.length === 0) return plan;
+  let after = existing.at(-1) ?? null;
+  for (const tab of imported.tabs) {
+    const converted = v2TabCommands(tab, after);
+    for (const command of converted.commands) plan.commands.push(command);
+    plan.tabs.push(tab.ref.tab);
+    plan.results.push([tab.ref.tab, converted.results]);
+    after = tab.ref.tab;
+  }
+  if (replace) {
+    for (const tab of existing) plan.commands.push({ op: 'deleteTab', tab });
+    for (const [id] of existingNames)
+      plan.commands.push({
+        op: 'setWorkbookEntry',
+        type: 'names',
+        id,
+        value: null,
+      });
+  }
+  const keep = replace ? [] : existingNames;
+  const named = new Set(keep.map(([, name]) => name.toLowerCase()));
+  const ids = new Set(keep.map(([id]) => id));
+  for (const [id, value] of Object.entries(imported.names)) {
+    const name = (value as { name?: unknown }).name;
+    if (typeof name !== 'string' || named.has(name.toLowerCase())) continue;
+    named.add(name.toLowerCase());
+    plan.commands.push({
+      op: 'setWorkbookEntry',
+      type: 'names',
+      id: ids.has(id) ? newEntryId() : id,
+      value,
+    });
+  }
+  return plan;
 }
