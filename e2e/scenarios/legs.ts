@@ -1,6 +1,6 @@
 import { test, type Browser } from '@playwright/test';
-import { openNewSheet, reloadReady } from '../ui/sheet';
-import { readSnapshot } from '../read/page';
+import { openNewSheet, openTab, reloadReady } from '../ui/sheet';
+import { readSettled, readTabs } from '../read/page';
 import { proveSide } from './proof';
 import { diffSnapshots, formatDiff } from '../read/diff';
 import { EventLog } from '../fixtures/events';
@@ -32,19 +32,29 @@ export async function runSide(
     await openNewSheet(page, target, { store });
     await scenario.steps(page);
     const done = Date.now();
-    await page.waitForTimeout(1000);
+    const after = await readSettled(page);
     const proof = await proveSide(page, target, store);
     const { build, format } = proof;
-    const after = await readSnapshot(page);
-    const checksSelf = store && target !== 'known-bad';
-    const selfCheckSeen = checksSelf
-      ? await log.waitForSelfCheck('a', done, 12_000)
-      : null;
+    let selfCheckSeen: boolean | null = null;
+    let missing: string | undefined;
+    if (store && target !== 'known-bad') {
+      selfCheckSeen = true;
+      for (const tab of (await readTabs(page)).filter((t) => !t.hidden)) {
+        await openTab(page, tab.id);
+        if (!(await log.waitForSelfCheck('a', done, 12_000, tab.id))) {
+          selfCheckSeen = false;
+          missing = tab.name;
+          break;
+        }
+      }
+    }
     await reloadReady(page);
-    const reloaded = await readSnapshot(page);
+    const reloaded = await readSettled(page);
     const blocked =
       proof.blocked ??
-      (selfCheckSeen === false ? 'no self-check event within 12 s' : undefined);
+      (selfCheckSeen === false
+        ? `no self-check event for tab ${missing} within 12 s`
+        : undefined);
     return {
       target,
       store,

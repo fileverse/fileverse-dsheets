@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { snapshotOf } from './normalize';
 import type { RawCell, RawSheet, Snapshot } from './types';
+import { isQuiet, nextQuiet, type Quiet } from './settled';
 
 type YDocLike = {
   store?: { clients: Map<number, unknown> };
@@ -12,6 +13,7 @@ export type PageGlobals = {
     current?: {
       getAllSheets(): Partial<RawSheet>[];
       getSheet(): Partial<RawSheet>;
+      getRowHeight(rows: number[]): Record<number, number>;
     } | null;
   };
   ydocRef?: YDocLike & { current?: YDocLike };
@@ -86,4 +88,40 @@ export function readWriters(page: Page): Promise<number[]> {
     const y = g.ydocRef?.current ?? g.ydocRef;
     return [...(y?.store?.clients.keys() ?? [])];
   });
+}
+
+export async function readSettled(
+  page: Page,
+  quietMs = 600,
+  timeoutMs = 15_000,
+): Promise<Snapshot> {
+  const until = Date.now() + timeoutMs;
+  let quiet: Quiet | null = null;
+  let snap = await readSnapshot(page);
+  while (Date.now() < until) {
+    quiet = nextQuiet(quiet, JSON.stringify(snap), Date.now());
+    if (isQuiet(quiet, Date.now(), quietMs)) return snap;
+    await page.waitForTimeout(200);
+    snap = await readSnapshot(page);
+  }
+  return snap;
+}
+
+export async function readTabs(
+  page: Page,
+): Promise<{ id: string; name: string; hidden: boolean }[]> {
+  return (await readRawSheets(page))
+    .filter((s) => s.id)
+    .sort((x, y) => x.order - y.order)
+    .map((s) => ({ id: String(s.id), name: s.name, hidden: !!s.hide }));
+}
+
+export function readRowHeights(page: Page, count: number): Promise<number[]> {
+  return page.evaluate((n) => {
+    const handle = (window as unknown as PageGlobals).__dsheetRef?.current;
+    if (!handle) throw new Error('editor handle missing');
+    const rows = [...Array(n).keys()];
+    const heights = handle.getRowHeight(rows);
+    return rows.map((r) => heights[r]);
+  }, count);
 }

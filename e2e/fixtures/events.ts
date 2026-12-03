@@ -18,24 +18,30 @@ type Entry = { label: string; at: number; event: StoreEvent };
 export class EventLog {
   private entries: Entry[] = [];
 
+  record(label: string, event: StoreEvent, at = Date.now()) {
+    this.entries.push({ label, at, event });
+  }
+
   attach(page: Page, label: string) {
     page.on('console', (msg) => {
       const text = msg.text();
       if (!text.startsWith('[sheet-store] ')) return;
       try {
-        this.entries.push({
-          label,
-          at: Date.now(),
-          event: JSON.parse(text.slice('[sheet-store] '.length)),
-        });
+        this.record(label, JSON.parse(text.slice('[sheet-store] '.length)));
       } catch {
-        this.entries.push({
-          label,
-          at: Date.now(),
-          event: { type: 'unparsed' },
-        });
+        this.record(label, { type: 'unparsed' });
       }
     });
+  }
+
+  seen(label: string, after: number, type: string, tab?: string) {
+    return this.entries.some(
+      (e) =>
+        e.label === label &&
+        e.at >= after &&
+        e.event.type === type &&
+        (tab === undefined || e.event.tab === tab),
+    );
   }
 
   all(label?: string) {
@@ -56,16 +62,15 @@ export class EventLog {
     return out;
   }
 
-  async waitForSelfCheck(label: string, after: number, timeoutMs: number) {
+  async waitForSelfCheck(
+    label: string,
+    after: number,
+    timeoutMs: number,
+    tab?: string,
+  ) {
     const until = Date.now() + timeoutMs;
     while (Date.now() < until) {
-      if (
-        this.entries.some(
-          (e) =>
-            e.label === label && e.at >= after && e.event.type === 'self-check',
-        )
-      )
-        return true;
+      if (this.seen(label, after, 'self-check', tab)) return true;
       await new Promise((r) => setTimeout(r, 200));
     }
     return false;

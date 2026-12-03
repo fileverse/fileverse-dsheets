@@ -1,6 +1,8 @@
 import type { Browser, Page } from '@playwright/test';
 import { SELECTORS } from '../ui/selectors';
-import { waitReady } from '../ui/sheet';
+import { gotoCell, waitReady } from '../ui/sheet';
+import { readRowHeights } from '../read/page';
+import { rowHeaderY } from './rows';
 import { fixPrices } from '../fixtures/prices';
 import { baseUrl, type TargetName } from '../targets';
 import type { EventLog } from '../fixtures/events';
@@ -49,9 +51,12 @@ export async function joinFromInvite(
 }
 
 export async function insertRowAbove(page: Page, row: number) {
-  await page
-    .locator(SELECTORS.rowHeader)
-    .click({ button: 'right', position: { x: 10, y: (row - 1) * 20 + 10 } });
+  await gotoCell(page, 'A1');
+  const heights = await readRowHeights(page, row);
+  await page.locator(SELECTORS.rowHeader).click({
+    button: 'right',
+    position: { x: 10, y: rowHeaderY(heights, row) },
+  });
   await page.locator(SELECTORS.insertRowAbove).click();
   await page.waitForTimeout(300);
 }

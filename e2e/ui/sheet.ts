@@ -2,7 +2,12 @@ import type { Page } from '@playwright/test';
 import { SELECTORS } from './selectors';
 import { baseUrl, type TargetName } from '../targets';
 import { fixPrices } from '../fixtures/prices';
-import { readActiveCell, readRawSheets, type PageGlobals } from '../read/page';
+import {
+  readActiveCell,
+  readRawSheets,
+  readSettled,
+  type PageGlobals,
+} from '../read/page';
 import type { RawCell } from '../read/types';
 
 export async function waitReady(page: Page, timeout = 60_000) {
@@ -20,7 +25,7 @@ export async function waitReady(page: Page, timeout = 60_000) {
     null,
     { timeout },
   );
-  await page.waitForTimeout(1000);
+  await readSettled(page, 500);
 }
 
 export async function openNewSheet(
@@ -129,4 +134,9 @@ export async function importXlsx(
   await page.locator(SELECTORS.importLocation).click();
   await page.getByRole('option', { name: location, exact: true }).click();
   await page.locator(SELECTORS.importSubmit).click();
+}
+
+export async function openTab(page: Page, id: string) {
+  await page.locator(SELECTORS.tabItem(id)).click();
+  await readSettled(page, 400);
 }
