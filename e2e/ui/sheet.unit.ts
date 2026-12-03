@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { holdsTyped } from './sheet';
+import { arrowPresses, holdsTyped } from './sheet';
 
 test('a typed formula must be stored exactly', () => {
   expect(holdsTyped({ f: '=C1*2', v: 18 }, '=C1*2')).toBe(true);
@@ -18,4 +18,11 @@ test('a value the engine reformats only has to land when not exact', () => {
     true,
   );
   expect(holdsTyped({ v: null, m: '' }, '1/2/2026', false)).toBe(false);
+});
+
+test('arrow presses to a cell skip the hidden rows or columns before it', () => {
+  expect(arrowPresses(25, [])).toBe(25);
+  expect(arrowPresses(25, [2, 4])).toBe(23);
+  expect(arrowPresses(3, [5])).toBe(3);
+  expect(() => arrowPresses(4, [4])).toThrow('hidden');
 });

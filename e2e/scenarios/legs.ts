@@ -6,6 +6,7 @@ import { exportProblem, readExport, type ExportKind } from '../read/export';
 import { checkpointDiffs, checkpointsOf } from './checkpoint';
 import { checkEveryTab } from './self-check';
 import { compareExports, type ExportResult } from './exports';
+import { legDiffs } from './leg-diffs';
 import { CONTEXT } from '../fixtures/context';
 import {
   attemptTag,
@@ -16,7 +17,7 @@ import {
 import { SELECTORS } from '../ui/selectors';
 import { readSettled } from '../read/page';
 import { proveSide } from './proof';
-import { diffSnapshots, formatDiff } from '../read/diff';
+import { formatDiff } from '../read/diff';
 import { EventLog } from '../fixtures/events';
 import { judge, read, type LegName } from '../report/verdict';
 import { recordLeg, type LegRecord, type SideSummary } from '../report/record';
@@ -179,14 +180,8 @@ export async function runLeg(
   const compared = compareExports(kinds, l.exports, r.exports);
   const exportDiffs = compared.diffs;
   const exportsFailed = compared.failedBoth;
-  const reloadLoss = diffSnapshots(r.after, r.reloaded).map((d) => ({
-    ...d,
-    field: `reload:${d.field}`,
-  }));
   const diffs = [
-    ...diffSnapshots(l.after, r.after),
-    ...diffSnapshots(l.reloaded, r.reloaded),
-    ...reloadLoss,
+    ...legDiffs(l, r),
     ...exportDiffs,
     ...checkpointDiffs(l.checkpoints, r.checkpoints),
   ];

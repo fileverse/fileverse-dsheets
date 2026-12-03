@@ -4,6 +4,7 @@ import { baseUrl, type TargetName } from '../targets';
 import { preparePage } from '../fixtures/context';
 import {
   readActiveCell,
+  readActiveHidden,
   readRawSheets,
   readSettled,
   type PageGlobals,
@@ -60,12 +61,21 @@ export async function focusGrid(page: Page) {
     .click({ position: { x: 40, y: 10 }, force: true });
 }
 
+export function arrowPresses(index: number, hidden: number[]) {
+  if (hidden.includes(index))
+    throw new Error(`row or column ${index} is hidden`);
+  return index - hidden.filter((h) => h < index).length;
+}
+
 export async function gotoCell(page: Page, ref: string) {
   const { r, c } = parseRef(ref);
+  const hidden = await readActiveHidden(page);
+  const right = arrowPresses(c, hidden.cols);
+  const down = arrowPresses(r, hidden.rows);
   await focusGrid(page);
   await page.keyboard.press('Control+Home');
-  for (let i = 0; i < c; i += 1) await page.keyboard.press('ArrowRight');
-  for (let i = 0; i < r; i += 1) await page.keyboard.press('ArrowDown');
+  for (let i = 0; i < right; i += 1) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < down; i += 1) await page.keyboard.press('ArrowDown');
 }
 
 export function holdsTyped(cell: RawCell, text: string, exact = true) {

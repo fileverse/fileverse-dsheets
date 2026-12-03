@@ -148,3 +148,16 @@ export function readColWidths(page: Page, count: number): Promise<number[]> {
     return cols.map((c) => widths[c]);
   }, count);
 }
+
+export function readActiveHidden(
+  page: Page,
+): Promise<{ rows: number[]; cols: number[] }> {
+  return page.evaluate(() => {
+    const handle = (window as unknown as PageGlobals).__dsheetRef?.current;
+    const cfg = handle?.getSheet().config ?? {};
+    return {
+      rows: Object.keys(cfg.rowhidden ?? {}).map(Number),
+      cols: Object.keys(cfg.colhidden ?? {}).map(Number),
+    };
+  });
+}
