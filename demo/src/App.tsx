@@ -95,7 +95,8 @@ function App() {
     () => new URLSearchParams(window.location.search).get('store') === '1',
   );
   const [createdHere] = useState(() => !getSheetIdFromURL());
-  // Each tab keeps its own local copy in store mode, so tabs only share edits through sync.
+  // Each tab keeps its own local copy of each sheet in store mode, so tabs only share
+  // edits through sync. One database must hold one sheet: v2 tab types carry no sheet ID.
   const [tabStoreId] = useState(() => {
     if (!storeMode) return undefined;
     const saved = sessionStorage.getItem('dsheet-demo-tab');
@@ -538,7 +539,7 @@ function App() {
                 renderNavbar={renderNavbar}
                 {...chromeVisibility}
                 dsheetId={dsheetId}
-                localStoreId={tabStoreId}
+                localStoreId={tabStoreId && `${tabStoreId}-${dsheetId}`}
                 onChange={handleSheetChange}
                 sheetEditorRef={setSheetEditorHandle}
                 onCopySheetLink={onCopySheetLink}
