@@ -3,6 +3,7 @@ import { webServers } from './targets';
 
 export default defineConfig({
   testDir: '.',
+  testIgnore: ['.targets/**', 'results/**', 'node_modules/**'],
   outputDir: 'results/.playwright',
   globalSetup: './global-setup.ts',
   retries: 1,

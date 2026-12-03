@@ -7,4 +7,6 @@ export const SELECTORS = {
   collabMenu: '[title^="Collab: "]',
   copyInviteLink: 'text=Copy invite link',
   lockedMessage: 'text=This sheet was updated. Reload to continue.',
+  rowHeader: '.fortune-row-header',
+  insertRowAbove: '.context-item:has-text("rows above")',
 };
