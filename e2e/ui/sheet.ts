@@ -73,3 +73,11 @@ export async function applyCurrency(page: Page, ref: string, label: string) {
   }
   throw new Error(`currency ${code} was not applied to ${ref}`);
 }
+
+export async function importXlsx(page: Page, file: string, location = 'Insert new sheet(s)') {
+  await page.locator(SELECTORS.importMenu).first().click();
+  await page.locator(SELECTORS.importXlsxInput).setInputFiles(file);
+  await page.locator(SELECTORS.importLocation).click();
+  await page.getByRole('option', { name: location, exact: true }).click();
+  await page.locator(SELECTORS.importSubmit).click();
+}

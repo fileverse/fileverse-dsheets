@@ -9,4 +9,9 @@ export const SELECTORS = {
   lockedMessage: 'text=This sheet was updated. Reload to continue.',
   rowHeader: '.fortune-row-header',
   insertRowAbove: '.context-item:has-text("rows above")',
+  addTab: '[data-testid="sheettab-cta-add-sheet"]',
+  importMenu: '[data-testid="export-popover-trigger"]',
+  importXlsxInput: '#xlsx-upload',
+  importLocation: '[data-testid="import-location-trigger"]',
+  importSubmit: '[data-testid="import-modal-submit-button"]',
 };
