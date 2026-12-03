@@ -3,7 +3,12 @@ export type RawCell =
   | string
   | number
   | boolean
-  | { v?: unknown; m?: unknown; f?: unknown; ct?: { s?: { v?: unknown }[] } };
+  | {
+      v?: unknown;
+      m?: unknown;
+      f?: unknown;
+      ct?: { t?: unknown; s?: { v?: unknown }[] };
+    };
 
 export type RawConfig = {
   merge?: Record<string, { r: number; c: number; rs: number; cs: number }>;

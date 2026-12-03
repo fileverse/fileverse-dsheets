@@ -90,3 +90,27 @@ test('tabs follow order and layout reads as cell names', () => {
     colWidths: { B: 120 },
   });
 });
+
+test('a cell the grid draws blank reads blank, not as its value', () => {
+  const blank = snapshotOf([sheet({ data: [[{ v: 5, m: '' }]] })]);
+  const shown = snapshotOf([sheet({ data: [[{ v: 5, m: '5' }]] })]);
+  expect(blank.tabs[0].cells.A1).toEqual({ text: '', formula: null, value: 5 });
+  expect(shown.tabs[0].cells.A1.text).toBe('5');
+});
+
+test('an inline-string cell reads its rich text even with a stale shown text', () => {
+  const snap = snapshotOf([
+    sheet({
+      data: [
+        [{ m: 'old', ct: { t: 'inlineStr', s: [{ v: 'a' }, { v: 'b' }] } }],
+      ],
+    }),
+  ]);
+  expect(snap.tabs[0].cells.A1.text).toBe('ab');
+});
+
+test('a cell with no value and an empty shown text is empty', () => {
+  expect(
+    snapshotOf([sheet({ data: [[{ v: '', m: '' }]] })]).tabs[0].cells,
+  ).toEqual({});
+});

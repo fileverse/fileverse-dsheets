@@ -29,9 +29,10 @@ export function cellSnap(raw: RawCell): CellSnap | null {
     return { text: null, formula, value: null };
   const value = scalar(obj.v);
   const rich = obj.ct?.s?.map((part) => String(part.v ?? '')).join('');
-  const shown = obj.m == null || obj.m === '' ? rich || null : String(obj.m);
+  const useRich = rich != null && (obj.ct?.t === 'inlineStr' || obj.m == null);
+  const shown = useRich ? rich : obj.m != null ? String(obj.m) : null;
   const text = shown ?? (value == null ? null : String(value));
-  if (text == null && formula == null && value == null) return null;
+  if (!text && formula == null && value == null) return null;
   return { text, formula, value };
 }
 
