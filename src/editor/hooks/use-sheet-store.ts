@@ -7,6 +7,7 @@ import {
   type SheetStore,
 } from '../../sheet-store';
 import {
+  DEFAULT_SELF_CHECK_DELAY_MS,
   SheetBinding,
   errorName,
   type SheetStoreEvent,
@@ -104,6 +105,13 @@ export async function loadSheetBinding(
   }
 }
 
+/** The self-check's idle delay a host asked for, or the default for none or a value that is not a positive number. */
+export function selfCheckDelayFor(ms: number | undefined): number {
+  return typeof ms === 'number' && Number.isFinite(ms) && ms > 0
+    ? ms
+    : DEFAULT_SELF_CHECK_DELAY_MS;
+}
+
 /**
  * Opens the sheet store once the doc is bootstrapped and holds a v2 sheet, and
  * builds the engine sheets from it.
@@ -117,6 +125,7 @@ export function useSheetStore({
   getFingerprint,
   onEvent,
   onUserEdit,
+  selfCheckDelayMs,
 }: {
   /** The sheet's stored format. */
   format: number;
@@ -128,10 +137,16 @@ export function useSheetStore({
   onEvent?: (event: SheetStoreEvent) => void;
   /** Called after each store change a user action here made, so the host hears of it. */
   onUserEdit?: () => void;
+  selfCheckDelayMs?: number;
 }): SheetStoreState | null {
   const [state, setState] = useState<SheetStoreState | null>(null);
-  const callbacks = useRef({ getFingerprint, onEvent, onUserEdit });
-  callbacks.current = { getFingerprint, onEvent, onUserEdit };
+  const callbacks = useRef({
+    getFingerprint,
+    onEvent,
+    onUserEdit,
+    selfCheckDelayMs,
+  });
+  callbacks.current = { getFingerprint, onEvent, onUserEdit, selfCheckDelayMs };
 
   useEffect(() => {
     if (!ready || !ydoc || format !== 2) return undefined;
@@ -139,8 +154,13 @@ export function useSheetStore({
       getFingerprint: () => callbacks.current.getFingerprint() ?? '',
       readOnly,
     });
-    const binding = new SheetBinding(store, (event) =>
-      callbacks.current.onEvent?.(event),
+    const binding = new SheetBinding(
+      store,
+      (event) => callbacks.current.onEvent?.(event),
+      {
+        selfCheckDelay: () =>
+          selfCheckDelayFor(callbacks.current.selfCheckDelayMs),
+      },
     );
     const stopEdits = watchUserEdits(store, () =>
       callbacks.current.onUserEdit?.(),

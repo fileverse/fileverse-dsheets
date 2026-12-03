@@ -7,6 +7,7 @@ import { createContentChangeNotifier } from '../utils/content-change';
 import {
   bindingMountKey,
   loadSheetBinding,
+  selfCheckDelayFor,
   syncEditorDataBlocks,
   watchUserEdits,
 } from './use-sheet-store';
@@ -195,5 +196,16 @@ describe('a v2 sheet that fails to load', () => {
     });
     await expect(loadSheetBinding(a.binding, h)).resolves.toBeUndefined();
     expect(h.onEvent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the self-check delay a host sets', () => {
+  it('uses a positive number as given and the default otherwise', () => {
+    expect(selfCheckDelayFor(2000)).toBe(2000);
+    expect(selfCheckDelayFor(undefined)).toBe(30_000);
+    expect(selfCheckDelayFor(0)).toBe(30_000);
+    expect(selfCheckDelayFor(-5)).toBe(30_000);
+    expect(selfCheckDelayFor(Number.NaN)).toBe(30_000);
+    expect(selfCheckDelayFor(Number.POSITIVE_INFINITY)).toBe(30_000);
   });
 });

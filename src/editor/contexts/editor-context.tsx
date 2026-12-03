@@ -203,6 +203,7 @@ interface EditorProviderProps {
   onIndexedDbError?: (error: Error) => void;
   sheetStore?: boolean;
   onSheetStoreEvent?: (event: SheetStoreEvent) => void;
+  sheetStoreSelfCheckDelayMs?: number;
 }
 
 // Provider component that wraps the app
@@ -236,6 +237,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   onIndexedDbError,
   sheetStore,
   onSheetStoreEvent,
+  sheetStoreSelfCheckDelayMs,
 }) => {
   // Comments are driven entirely by commentsConfig (the legacy
   // commentData/allowComments props were removed).
@@ -429,6 +431,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     getFingerprint: () => getContentFingerprint(),
     onEvent: onSheetStoreEvent,
     onUserEdit: () => onStoreUserEditRef.current(),
+    selfCheckDelayMs: sheetStoreSelfCheckDelayMs,
   });
 
   // The Workbook's key names its binding; the active-sheet keeper mirrors it.
