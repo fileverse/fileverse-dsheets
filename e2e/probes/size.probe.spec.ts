@@ -7,6 +7,8 @@ import { readSnapshot } from '../read/page';
 import { startCollaboration, waitCollabStatus } from '../collab/session';
 import { makeWorkbook } from './make-workbook';
 
+const OVER_CAP = 10_000_000;
+
 const file = () => path.join(process.env.E2E_RUN_DIR!, 'cells-104k.xlsx');
 
 const storedUpdates = (
@@ -76,11 +78,11 @@ for (const store of [false, true]) {
     );
     await startCollaboration(page);
     const status = await waitCollabStatus(page);
-    await page.waitForTimeout(status === 'ready' ? 60_000 : 0);
-    const wire =
-      status === 'ready'
-        ? `total=${total} largest=${largest}`
-        : `BLOCKED (collaboration ${status})`;
+    const until = Date.now() + (status === 'error' ? 0 : 60_000);
+    while (Date.now() < until && largest <= OVER_CAP)
+      await page.waitForTimeout(500);
+    const final = await waitCollabStatus(page, 1000);
+    const wire = `status=${final} total=${total} largest=${largest}${largest > OVER_CAP ? ' stopped: over 10 MB' : ''}`;
     fs.appendFileSync(
       path.join(process.env.E2E_RUN_DIR!, 'probe-size.txt'),
       `store=${store} cells=${cells} storedUpdates=${size.stored} encodedDoc=${size.encoded} wire ${wire}\n`,
