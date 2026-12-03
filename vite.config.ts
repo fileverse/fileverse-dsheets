@@ -1,5 +1,6 @@
 import path from 'path';
 import { defineConfig } from 'vite';
+import { configDefaults } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import dts from 'vite-plugin-dts';
 
@@ -84,4 +85,7 @@ export default defineConfig({
       tsconfigPath: './tsconfig.json',
     }),
   ],
+  test: {
+    exclude: [...configDefaults.exclude, 'e2e/**'],
+  },
 });
