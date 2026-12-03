@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { diffSnapshots } from '../read/diff';
 import { readSnapshot } from '../read/page';
 import type { Snapshot } from '../read/types';
+import { unmarked } from '../read/markers';
 
 type Marker = { tab: string; cell: string; text: string };
 const shows = (s: Snapshot, m: Marker) =>
@@ -10,7 +11,7 @@ const shows = (s: Snapshot, m: Marker) =>
 export const isSettled = (a: Snapshot, b: Snapshot, markers: Marker[]) =>
   markers.length > 0 &&
   markers.every((m) => shows(a, m) && shows(b, m)) &&
-  diffSnapshots(a, b).length === 0;
+  diffSnapshots(unmarked(a), unmarked(b)).length === 0;
 
 export async function settle(
   pa: Page,

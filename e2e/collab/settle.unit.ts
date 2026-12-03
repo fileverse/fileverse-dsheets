@@ -69,3 +69,34 @@ test('a marker counts on whichever tab holds it, so renamed or replaced tabs sti
     false,
   );
 });
+
+test('comment markers do not stop two windows from settling (threads stay in the window that wrote them)', () => {
+  const s = (style?: string): Snapshot => ({
+    tabs: [
+      {
+        name: 'Sheet1',
+        hidden: false,
+        cells: {
+          A4: {
+            text: '3',
+            formula: null,
+            value: 3,
+            ...(style ? { style } : {}),
+          },
+          Z1: { text: 'sync-a', formula: null, value: 'sync-a' },
+        },
+        merges: [],
+        hiddenRows: [],
+        hiddenCols: [],
+        rowHeights: {},
+        colWidths: {},
+        frozen: null,
+      },
+    ],
+  });
+  expect(
+    isSettled(s('{"ps":"comment"}'), s(), [
+      { tab: 'Sheet1', cell: 'Z1', text: 'sync-a' },
+    ]),
+  ).toBe(true);
+});
