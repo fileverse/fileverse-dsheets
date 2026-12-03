@@ -71,7 +71,7 @@ Suggested reading order: `sheet-store/types.ts`, `store.ts`, then `sheet-binding
 
 ## 6. Status
 
-Build order (spec section 10): 1 format gate (shipped), 2 store core (done), 3 binding behind the flag (built, PR #476 is a draft, QA not done), 4 apps adopt, 5 migrate on open and delete old seams, 6 worker, 7 clear v1 data.
+Build order (spec section 10): 1 format gate (shipped), 2 store core (done), 3 binding behind the flag (built, PR #476 is a draft, QA not done), 4 apps adopt (spec A slices 1 to 3 built, see the progress file), 5 migrate on open and delete old seams, 6 worker, 7 clear v1 data.
 
 Branch `nk/ysheetstore`: 8 commits on `main` (`957f185`). The first three are the store core, a store fix and the binding. The next three (2026-11-30, Nadeem) are demo and editor fixes so a second window or incognito window can join through collaboration: demo keeps collaboration on in store mode, the editor renders a store-mode sheet when collaboration is on, the demo connects on open. Then Maitra's TEC-3417 and TEC-3416 (local, not pushed).
 

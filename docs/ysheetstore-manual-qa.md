@@ -374,3 +374,18 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 5. On a v1 sheet, `onChange` passes the sheet data as before, with no warning.
 
 **Status:** 2026-12-03, in the demo: 1 run. 2 to 5 not run by hand. 2 to 4 are covered by `editor/utils/snapshot-flush.test.ts`, `sheet-binding/event-guard.test.ts` and `editor/utils/legacy-on-change.test.ts` (unit level; the editor wiring has no test).
+
+## TEC-3427 slice 3: whole slice
+
+**Setup:** `cd demo && npx vite --port 5173`. Use a fresh browser tab for each new v2 sheet (see the demo entry under "Known bugs yet to fix" in the progress file).
+
+**Test:**
+
+1. Open a v2 sheet without `?store=1`: it opens as v2.
+2. A v2 sheet that arrives over collaboration after the editor mounted: editable, and its data blocks show without a reload.
+3. Toolbar import of CSV and XLSX into a v2 sheet: the content lands and survives a reload.
+4. Import into a read-only v2 sheet: the `Import failed` toast, nothing changes.
+5. Export a v2 sheet to CSV: the shown tab's values, formula results and dates as shown.
+6. Export a v2 sheet to JSON: every tab, with `celldata` and no `data`.
+
+**Status:** 2026-12-03, in the demo: 5 and 6 run by calling the export functions on the editor handle with the download captured (one tab); 1 and 3 (CSV only) run earlier in the slice; 2 and 4 not run by hand. 5 and 6 are covered by `editor/utils/store-export.test.ts`.
