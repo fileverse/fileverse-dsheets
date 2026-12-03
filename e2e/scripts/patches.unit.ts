@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { connectOnOpen, needsRebuild } from './patches';
+import { connectOnOpen, needsRebuild, reuseStamp } from './patches';
 
 const main = [
   '      connection: {',
@@ -29,4 +29,20 @@ test('a build is redone when its tree or the env file changes, never otherwise',
   expect(needsRebuild(stamp, 'tree2', '10:1000')).toBe(true);
   expect(needsRebuild(stamp, 'tree1', '11:1000')).toBe(true);
   expect(needsRebuild(stamp, 'tree1', null)).toBe(true);
+});
+
+test('a reused build names the current commit and keeps its tree, patches and env', () => {
+  const stamp = {
+    name: 'branch',
+    sha: 'old1234',
+    dirty: true,
+    ref: 'tree1',
+    patches: ['p'],
+    envStat: '10:1000',
+  };
+  expect(reuseStamp(stamp, { sha: 'new5678', dirty: false })).toEqual({
+    ...stamp,
+    sha: 'new5678',
+    dirty: false,
+  });
 });

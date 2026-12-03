@@ -28,3 +28,8 @@ export const needsRebuild = (
   ref: string,
   envStat: string | null,
 ) => !stamp || stamp.ref !== ref || (stamp.envStat ?? null) !== envStat;
+
+export const reuseStamp = <S extends Stamp>(
+  stamp: S,
+  now: { sha: string; dirty: boolean },
+) => ({ ...stamp, sha: now.sha, dirty: now.dirty });

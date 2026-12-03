@@ -6,6 +6,7 @@ import {
   CONNECT_ON_OPEN,
   connectOnOpen,
   needsRebuild,
+  reuseStamp,
   type Stamp,
 } from './patches';
 import { PORTS, TARGETS_DIR, type BuiltTarget } from '../targets';
@@ -57,6 +58,8 @@ for (const t of resolveTargets(repo)) {
         builtAt: new Date().toISOString(),
       }),
     );
+  } else if (stamp) {
+    fs.writeFileSync(stampFile, JSON.stringify(reuseStamp(stamp, t)));
   }
   built.push({
     name: t.name,
