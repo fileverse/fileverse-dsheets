@@ -2,9 +2,9 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-02 (TEC-3427 slice 2, task 5: the `./content-read` subpath)
+- **Last updated:** 2026-12-03 (TEC-3427 slice 3, task 1: sheet mode helpers)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
-- **Branch head when written:** `dd53466` or later, plus the uncommitted slice 2 task 5 change
+- **Branch head when written:** `9496757`, plus the uncommitted slice 3 task 1 change
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
 - **Manual QA doc (one section per ticket, update with each ticket):** [ysheetstore-manual-qa.md](ysheetstore-manual-qa.md)
 - **Spec:** Linear TEC-3278 (October design; where it disagrees with the code, trust the code)
@@ -27,7 +27,7 @@ Status key: `[x]` done, `[~]` in progress, `[ ]` not started, `[?]` done by some
 ## Branch facts
 
 - 8 commits on `main` (`957f185`): store core, store fix, binding, three demo/editor fixes by Nadeem on 2026-11-30, then Maitra's TEC-3417 (`a4551e7`) and TEC-3416 (`51317f1`), local and not pushed.
-- Tests: `npx vitest run --dir src` gave 1,805 passed, 1 skipped (194 files) with the slice 2 task 5 change (2026-12-02); 1,803 passed before it. `npm run build` succeeds.
+- Tests: `npx vitest run --dir src` gave 1,821 passed, 1 skipped (196 files) with the slice 3 task 1 change (2026-12-03); typecheck clean, ESLint clean on the four new files. `npm run build` last run for slice 2.
 - Typecheck (`npx tsc --noEmit -p tsconfig.json`): clean; ESLint clean on `src/content*` (2026-12-02). `selection.ts` and `paste-internals.ts` have lint errors that are the same in number before and after slice 2 task 5 (36 and 51).
 - Manual QA plan: run by Maitra (results not recorded here).
 
@@ -129,7 +129,8 @@ Going ahead with the current specs (decided by Maitra, 2026-12-02), taking the r
 | 1. task 3: `moveDsheetToRoot` | `[x]` committed `b841f0a`. A v2 move first runs the order clean-up on its private copy (`settleOrders` in `store.ts`), so a sheet migrated on two devices keeps inserted rows and columns in place (decided by Maitra 2026-12-02) |
 | 1. task 4: package export, build boundary, sizes, timing | `[x]` committed `14b5e3d`. Numbers below. Self-review of slice 1 found `moveDsheetToRoot` throwing on damaged merge entries; it now returns `invalid` |
 | 2. `./content-read` and headless export | `[~]` plan: `superpowers/plans/2026-12-02-ysheetstore-m4-content-read.md` (5 tasks). Task 1 (v1 read) committed `cfb6367`, task 2 (v2 read) `fef31ba`, task 3 (builder split) `a508b87`, task 4 (`exportContentToXLSXBytes`, `exportContentToXLSX` from the main entry) `dd53466`. Task 5 (package export, plain-Node import, sizes, bench) built, uncommitted. On the rich fixture a migrated sheet exports the same as its v1 source, and v1 bytes the same as the ddocs.new adapter. Seen while testing: a border on an empty cell is not in the exported XLSX. Slice review was a self-review only; it found that `exportContentToXLSX` gives no "Filters are not supported in Export" warning, which ddocs.new shows today through its adapter and `handleExportToXLSX` (from reading both; settle in the host work) |
-| 3 to 6 (spec A section 15) | `[ ]` |
+| 3. Mode follows format, seed IDs, import paths, snapshot flush | `[~]` plan approved 2026-12-03: `superpowers/plans/2026-12-03-ysheetstore-m4-mode-follows-format.md` (7 tasks). Task 1 (mode helpers, not used by the editor yet) built, uncommitted |
+| 4 to 6 (spec A section 15) | `[ ]` |
 
 ### Slice 1 numbers (2026-12-02)
 
@@ -185,7 +186,7 @@ The three files held the same cells. On v1 the new export is level with today's.
 
 ## Next things to do
 
-1. Commit slice 2 task 5. Then write the plan for slice 3.
+1. Commit slice 3 task 1, then task 2 (wire the editor to the mode). Check Nadeem's deferred-items list first.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
 4. Port the randomized two-client test into the repo and re-run it (TEC-3419).
