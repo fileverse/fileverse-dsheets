@@ -140,6 +140,8 @@ export interface DsheetProps {
   /**
    * Cheap change signal for hosts that persist sheet bodies through Yjs.
    * Unlike `onChange`, this does not build a plain sheet or encode the Y.Doc.
+   * In a v2 sheet, writing formula results alone is not a user edit and does
+   * not call this.
    */
   onContentUpdate?: () => void;
   /**
@@ -154,7 +156,8 @@ export interface DsheetProps {
    * call. Use `onContentChange` and read full state on demand. Called at most
    * once per second (trailing), flushed only on unload and unmount. The latest
    * `onChange` you pass is the one called, so an inline function is safe: a new
-   * identity does not cancel a pending call.
+   * identity does not cancel a pending call. Unsupported for v2 sheets: the
+   * sheet data it passes is empty.
    */
   onChange?: (updateData: SheetUpdateData, encodedUpdate?: string) => void;
   collaboration?: CollaborationProps;
@@ -215,6 +218,7 @@ export interface DsheetProps {
   onCollaborationInitializationComplete?: (result: 'ready' | 'error') => void;
   editorStateRef?: React.MutableRefObject<{
     refreshIndexedDB: () => Promise<void>;
+    /** In a v2 sheet, can miss formula results still waiting to be written. */
     getContentSnapshot: () => DSheetContentSnapshot;
     mergeContent: (encodedState: string) => DSheetContentSnapshot;
   } | null>;

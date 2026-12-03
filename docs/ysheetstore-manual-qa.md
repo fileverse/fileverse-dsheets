@@ -360,3 +360,17 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 5. Known open case, v1 and v2 alike: a formula with no stored result in the file can show blank until a cell it uses is edited.
 
 **Status:** 2026-12-03, in the demo: 1 run with an XLSX built from the rich fixture (looked the same as v1; a blank formula seen on the first load is case 5); 2 to 4 not run by hand. Covered by `editor/utils/spreadsheet-import-v2.test.ts` and `sheet-store/v1/import-plan.test.ts`.
+
+## TEC-3427 slice 3, task 6: snapshot flush and host notes
+
+**Setup:** `cd demo && npx vite --port 5173`, open `?store=1` without a `sheet` parameter (a new v2 sheet). A host is needed for 2 to 4.
+
+**Test:**
+
+1. Edit two cells a few seconds apart: the console shows the `onChange reports no sheet data` warning once, and the host still gets the encoded update.
+2. As a host, call `editorStateRef.getContentSnapshot()` right after an edit: the returned bytes hold it.
+3. As a host, throw inside `onSheetStoreEvent`: later edits are still saved.
+4. A production build of a host shows no warning.
+5. On a v1 sheet, `onChange` passes the sheet data as before, with no warning.
+
+**Status:** 2026-12-03, in the demo: 1 run. 2 to 5 not run by hand. 2 to 4 are covered by `editor/utils/snapshot-flush.test.ts`, `sheet-binding/event-guard.test.ts` and `editor/utils/legacy-on-change.test.ts` (unit level; the editor wiring has no test).

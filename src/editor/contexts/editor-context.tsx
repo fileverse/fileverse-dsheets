@@ -35,7 +35,11 @@ import {
 import { useCelldataCompaction } from '../hooks/use-celldata-compaction';
 import { useEditorData } from '../hooks/use-editor-data';
 import { navigateToSheet } from '../utils/navigate-to-sheet';
-import { createLegacyOnChangeThrottle } from '../utils/legacy-on-change';
+import {
+  createLegacyOnChangeThrottle,
+  legacyStoreData,
+} from '../utils/legacy-on-change';
+import { flushedSnapshot } from '../utils/snapshot-flush';
 import { activateSheetForLink } from '../utils/activate-sheet-for-link';
 import { createActiveSheetKeeper } from '../utils/active-sheet-keeper';
 import {
@@ -371,7 +375,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     isContentBootstrapReady,
     refreshIndexedDB,
     rebuildLocalStore,
-    getContentSnapshot,
+    getContentSnapshot: getDocSnapshot,
     getContentFingerprint,
     isLocalStoreSynced,
     getContentChange,
@@ -438,6 +442,11 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
       liveBindingRef.current = undefined;
     },
     [],
+  );
+  // A snapshot includes the edits the binding has not written yet.
+  const getContentSnapshot = useCallback(
+    () => flushedSnapshot(liveBindingRef.current, getDocSnapshot),
+    [getDocSnapshot],
   );
 
   // Let host apps gate collab start/resume on real sync completion.
@@ -531,6 +540,11 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   // call and the edit never reaches the host's save.
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const sheetModeRef = useRef(sheetMode);
+  sheetModeRef.current = sheetMode;
+  const [storeData] = useState(() =>
+    legacyStoreData((message) => console.warn(message)),
+  );
   const handleOnChange = useMemo(
     () =>
       createLegacyOnChangeThrottle<SheetUpdateData>(
@@ -538,6 +552,9 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
         () => {
           if (!ydocRef.current) return null;
           const update = fromUint8Array(Y.encodeStateAsUpdate(ydocRef.current));
+          // A v2 sheet has no v1 array to build the plain snapshot from.
+          if (sheetModeRef.current === 'store')
+            return { data: storeData(), update };
           // Local cell edits update Yjs celldata but do not refresh currentDataRef.
           // Build the legacy plain snapshot from Yjs only for hosts that still
           // request onChange.

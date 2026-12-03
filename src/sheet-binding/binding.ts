@@ -409,15 +409,25 @@ export class SheetBinding implements StoreBinding {
   /** The store's undo and redo step counts, as its last batch gave them. */
   private history = { undo: 0, redo: 0 };
 
+  /** Tells the host; a handler that throws does not stop the edit or batch being handled. */
+  private onEvent: (event: SheetStoreEvent) => void;
+
   constructor(
     private store: SheetStore,
-    private onEvent: (event: SheetStoreEvent) => void = () => {},
+    handler: (event: SheetStoreEvent) => void = () => {},
     private options: {
       repairDelay?: () => number | null;
       selfCheckDelay?: () => number | null;
       selfCheckMaxWait?: number;
     } = {},
   ) {
+    this.onEvent = (event) => {
+      try {
+        handler(event);
+      } catch {
+        // The error is the host's; reporting it would call the handler again.
+      }
+    };
     this.unsubscribe = store.onChange((batch) => this.receive(batch));
   }
 
