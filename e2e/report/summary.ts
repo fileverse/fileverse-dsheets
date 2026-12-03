@@ -40,7 +40,7 @@ export function summarize(records: LegRecord[], outcomes: Outcome[]): string {
     for (const s of [r.left, r.rightSide])
       proofs.set(
         `${s.target} ${s.store ? 'store' : 'v1'}`,
-        `${s.sha}${s.dirty ? ' (dirty)' : ''}, format ${s.format}`,
+        `${s.sha}${s.dirty ? ' (dirty)' : ''}, format ${s.format}${s.patches?.length ? `, demo patched: ${s.patches.join(', ')}` : ''}`,
       );
   const banner = broken
     ? [
@@ -53,6 +53,25 @@ export function summarize(records: LegRecord[], outcomes: Outcome[]): string {
           '> The known-bad check did not pass in this run (not run or blocked), so its verdicts are unproven.',
           '',
         ];
+  const judged = rows.filter((r) => !isOracle(r));
+  const scenarios = [...new Set(judged.map((r) => r.scenario))].sort();
+  const legOf = (scenario: string, leg: string) => {
+    const r = judged.find((x) => x.scenario === scenario && x.leg === leg);
+    return r ? shown(r, flaky) : 'NOT RUN';
+  };
+  const tally = (verdict: string) =>
+    judged.filter((r) => shown(r, flaky) === verdict).length;
+  const coverage = `Coverage: ${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'}, ${judged.length} legs judged (${[
+    'PASS',
+    'EXPECTED',
+    'KNOWN',
+    'REGRESSION',
+    'FAIL',
+    'FLAKY',
+    'BLOCKED',
+  ]
+    .map((v) => `${tally(v)} ${v}`)
+    .join(', ')}), ${others.length} tests without a leg verdict.`;
   return [
     '# End-to-end run',
     '',
@@ -62,6 +81,17 @@ export function summarize(records: LegRecord[], outcomes: Outcome[]): string {
     '| Side | Commit and format |',
     '| -- | -- |',
     ...[...proofs].map(([side, proof]) => `| ${side} | ${proof} |`),
+    '',
+    '## Scenarios',
+    '',
+    coverage,
+    '',
+    '| Scenario | prop-off | store-on | two-windows |',
+    '| -- | -- | -- | -- |',
+    ...scenarios.map(
+      (s) =>
+        `| ${s} | ${legOf(s, 'prop-off')} | ${legOf(s, 'store-on')} | ${legOf(s, 'two-windows')} |`,
+    ),
     '',
     '## Results',
     '',

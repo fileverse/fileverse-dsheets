@@ -102,7 +102,7 @@ test('tests that wrote no leg verdict still get a row, with the key removed from
     '| EDIT-07 prop-off | FAIL | timeout at http://a/#key=REDACTED |',
   );
   expect(md).not.toContain('SECRET');
-  expect(md.match(/EDIT-06/g)?.length).toBe(1);
+  expect(md).not.toContain('| EDIT-06 store-on |');
 });
 
 test('the run report gives each test its outcome and first reason line', () => {
@@ -173,4 +173,34 @@ test('compare lists new failures and fixes, and leaves the known-bad leg out', (
   expect(result.fixed).toEqual(['EDIT-05 store-on branch: FAIL -> PASS']);
   expect(result.newFailures).toEqual(['EDIT-06 store-on branch: PASS -> FAIL']);
   expect(result.changed).toHaveLength(2);
+});
+
+test('one row per scenario shows each leg, and the builds table names demo patches', () => {
+  const main = {
+    ...side,
+    target: 'main',
+    store: false,
+    format: 1,
+    patches: ['connect-on-open'],
+  };
+  const propOff: LegRecord = {
+    ...rec('EDIT-05', 'REGRESSION'),
+    leg: 'prop-off',
+    test: 'EDIT-05 prop-off',
+    left: main,
+  };
+  const twoWindows: LegRecord = {
+    ...rec('EDIT-05', 'PASS'),
+    leg: 'two-windows',
+    test: 'EDIT-05 two-windows',
+  };
+  const md = summarize(
+    [oracle('REGRESSION'), propOff, rec('EDIT-05', 'PASS'), twoWindows],
+    [],
+  );
+  expect(md).toContain('| EDIT-05 | REGRESSION | PASS | PASS |');
+  expect(md).toContain(
+    '| main v1 | abc1234, format 1, demo patched: connect-on-open |',
+  );
+  expect(md).toContain('Coverage: 1 scenario, 3 legs judged');
 });

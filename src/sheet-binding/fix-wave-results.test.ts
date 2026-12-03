@@ -262,6 +262,20 @@ describe('the self-check', () => {
     later.restore();
   });
 
+  it('reports a completed check after the recipe that ran it, not inside it', async () => {
+    const { a } = await makeBoundPair();
+    a.edit(set(0, 0, 'kept'));
+    await a.binding.idle();
+    const later = deferRecipes(a);
+    expect(await a.binding.selfCheck()).toBeNull();
+    later.runNow();
+    const completed = () => a.events.filter((e) => e.type === 'self-check');
+    expect(completed()).toEqual([]);
+    await Promise.resolve();
+    expect(completed()).toEqual([{ type: 'self-check', tab: TAB, cells: 0 }]);
+    later.restore();
+  });
+
   it('reports rows that differ after the recipe that found them, not inside it', async () => {
     const { a } = await makeBoundPair();
     drift(a, (d) => {

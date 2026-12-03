@@ -30,5 +30,14 @@ Notes:
   about 10 to 20 MB to the collaboration server.
 - `npm run serve` keeps all three builds up for manual checks.
 
+Scenarios are plain objects in `scenarios/*.ts`. `singleLegTests` (in
+`*.single.spec.ts`) runs their prop-off and store-on legs, and `twoWindowTests`
+(in `*.collab.spec.ts`) runs their two-window split. A leg that cannot prove
+its build or mode is reported as BLOCKED with the reason.
+
+`main` is built from the merge-base with one demo-only change: the demo
+connects to the collaboration server when it opens, so a main window can join a
+room. The builds table in SUMMARY names it.
+
 Results, traces and builds stay on your machine (git-ignored). Builds contain the
 values from demo/.env. Share only SUMMARY.md and cell diffs.

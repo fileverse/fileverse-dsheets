@@ -1238,10 +1238,11 @@ export class SheetBinding implements StoreBinding {
    * `self-check-mismatch` event; rows or columns that differ are reported as
    * `axis-mismatch` instead. Every comparison that ran, clean or not, is
    * followed by a `self-check` event with the number of cells redrawn. Events
-   * are sent after the recipe that found them. An open cell editor holds the check back. Returns the number of
-   * cells redrawn, or null when the check was skipped (busy, a store change
-   * or edit during the read, another tab on screen, an open cell editor, or
-   * an axis mismatch) or when the Workbook runs the comparison later.
+   * are sent after the recipe that found them. An open cell editor holds the
+   * check back. Returns the number of cells redrawn, or null when the check
+   * was skipped (busy, a store change or edit during the read, another tab on
+   * screen, an open cell editor, or an axis mismatch) or when the Workbook
+   * runs the comparison later.
    */
   async selfCheck(): Promise<number | null> {
     const tab =

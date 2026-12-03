@@ -13,8 +13,9 @@ const file = () => path.join(process.env.E2E_RUN_DIR!, 'cells-104k.xlsx');
 
 const storedUpdates = (
   page: import('@playwright/test').Page,
+  sheetId: string,
 ): Promise<string[]> =>
-  page.evaluate(async () => {
+  page.evaluate(async (id) => {
     const out: string[] = [];
     const b64 = (u: Uint8Array) => {
       let s = '';
@@ -23,7 +24,7 @@ const storedUpdates = (
       return btoa(s);
     };
     for (const { name } of await indexedDB.databases()) {
-      if (!name) continue;
+      if (!name || !name.includes(id)) continue;
       const db = await new Promise<IDBDatabase>((ok, no) => {
         const req = indexedDB.open(name);
         req.onsuccess = () => ok(req.result);
@@ -40,7 +41,7 @@ const storedUpdates = (
       db.close();
     }
     return out;
-  });
+  }, sheetId);
 
 const docSize = (updates: string[]) => {
   const raw = updates.map((u) => new Uint8Array(Buffer.from(u, 'base64')));
@@ -56,14 +57,14 @@ for (const store of [false, true]) {
   }) => {
     test.setTimeout(600_000);
     if (!fs.existsSync(file())) await makeWorkbook(file(), 2000, 52);
-    await openNewSheet(page, 'branch', { store });
+    const sheetId = await openNewSheet(page, 'branch', { store });
     await importXlsx(page, file());
     await page.waitForTimeout(20_000);
     const cells = (await readSnapshot(page)).tabs.reduce(
       (n, t) => n + Object.keys(t.cells).length,
       0,
     );
-    const size = docSize(await storedUpdates(page));
+    const size = docSize(await storedUpdates(page, sheetId));
     let total = 0;
     let largest = 0;
     page.on('websocket', (ws) =>

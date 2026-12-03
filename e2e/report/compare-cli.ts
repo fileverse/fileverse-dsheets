@@ -8,9 +8,12 @@ const load = (dir: string) =>
     .map((f) =>
       JSON.parse(fs.readFileSync(path.join(dir, 'verdicts', f), 'utf8')),
     );
-const [a, b] = process.argv
-  .slice(2)
-  .map((d) => path.resolve(__dirname, '..', 'results', d));
+const args = process.argv.slice(2);
+if (args.length !== 2) {
+  console.error('Usage: npm run compare -- <run-a> <run-b>');
+  process.exit(1);
+}
+const [a, b] = args.map((d) => path.resolve(__dirname, '..', 'results', d));
 const result = compareRuns(load(a), load(b));
 console.log(
   [
