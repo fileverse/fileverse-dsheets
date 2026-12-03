@@ -7,5 +7,7 @@ for (const t of loadManifest()) {
     cwd: path.join(t.dir, 'demo'),
     stdio: 'inherit',
   });
-  console.log(`${t.name} ${t.sha}${t.dirty ? ' (dirty)' : ''}: http://localhost:${t.port}`);
+  console.log(
+    `${t.name} ${t.sha}${t.dirty ? ' (dirty)' : ''}: http://localhost:${t.port}`,
+  );
 }

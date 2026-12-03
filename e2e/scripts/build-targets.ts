@@ -5,7 +5,8 @@ import { resolveTargets, targetDirName } from './resolve';
 import { PORTS, TARGETS_DIR, type BuiltTarget } from '../targets';
 
 const repo = path.resolve(__dirname, '..', '..');
-const run = (cmd: string, cwd: string) => execSync(cmd, { cwd, stdio: 'inherit' });
+const run = (cmd: string, cwd: string) =>
+  execSync(cmd, { cwd, stdio: 'inherit' });
 const env = path.join(repo, 'demo', '.env');
 
 fs.mkdirSync(TARGETS_DIR, { recursive: true });
@@ -22,9 +23,30 @@ for (const t of resolveTargets(repo)) {
     if (fs.existsSync(env)) fs.symlinkSync(env, path.join(dir, 'demo', '.env'));
     else console.warn('demo/.env missing: collaboration rows will be BLOCKED');
     run('npx vite build', path.join(dir, 'demo'));
-    fs.writeFileSync(stamp, JSON.stringify({ name: t.name, sha: t.sha, dirty: t.dirty, builtAt: new Date().toISOString() }));
+    fs.writeFileSync(
+      stamp,
+      JSON.stringify({
+        name: t.name,
+        sha: t.sha,
+        dirty: t.dirty,
+        builtAt: new Date().toISOString(),
+      }),
+    );
   }
-  built.push({ name: t.name, sha: t.sha, dirty: t.dirty, dir, port: PORTS[t.name] });
+  built.push({
+    name: t.name,
+    sha: t.sha,
+    dirty: t.dirty,
+    dir,
+    port: PORTS[t.name],
+  });
 }
-fs.writeFileSync(path.join(TARGETS_DIR, 'manifest.json'), JSON.stringify(built, null, 2));
-console.log(built.map((b) => `${b.name} ${b.sha}${b.dirty ? ' (dirty)' : ''} -> ${b.port}`).join('\n'));
+fs.writeFileSync(
+  path.join(TARGETS_DIR, 'manifest.json'),
+  JSON.stringify(built, null, 2),
+);
+console.log(
+  built
+    .map((b) => `${b.name} ${b.sha}${b.dirty ? ' (dirty)' : ''} -> ${b.port}`)
+    .join('\n'),
+);

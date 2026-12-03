@@ -2,8 +2,23 @@ import { test, expect } from '@playwright/test';
 import { diffSnapshots, formatDiff } from './diff';
 import type { Snapshot } from './types';
 
-const snap = (cells: Snapshot['tabs'][number]['cells'], name = 'Sheet1'): Snapshot => ({
-  tabs: [{ name, hidden: false, cells, merges: [], hiddenRows: [], hiddenCols: [], rowHeights: {}, colWidths: {}, frozen: null }],
+const snap = (
+  cells: Snapshot['tabs'][number]['cells'],
+  name = 'Sheet1',
+): Snapshot => ({
+  tabs: [
+    {
+      name,
+      hidden: false,
+      cells,
+      merges: [],
+      hiddenRows: [],
+      hiddenCols: [],
+      rowHeights: {},
+      colWidths: {},
+      frozen: null,
+    },
+  ],
 });
 
 test('equal snapshots have no diff', () => {
@@ -12,12 +27,18 @@ test('equal snapshots have no diff', () => {
 });
 
 test('a difference only in shown text is reported', () => {
-  const a = snap({ E3: { text: 'big', formula: '=IF(C1>5,"big","small")', value: 'big' } });
-  const b = snap({ E3: { text: 'NaN ETH', formula: '=IF(C1>5,"big","small")', value: 'big' } });
+  const a = snap({
+    E3: { text: 'big', formula: '=IF(C1>5,"big","small")', value: 'big' },
+  });
+  const b = snap({
+    E3: { text: 'NaN ETH', formula: '=IF(C1>5,"big","small")', value: 'big' },
+  });
   expect(diffSnapshots(a, b)).toEqual([
     { tab: 'Sheet1', cell: 'E3', field: 'text', left: 'big', right: 'NaN ETH' },
   ]);
-  expect(formatDiff(diffSnapshots(a, b)[0])).toBe('Sheet1!E3 text: "big" vs "NaN ETH"');
+  expect(formatDiff(diffSnapshots(a, b)[0])).toBe(
+    'Sheet1!E3 text: "big" vs "NaN ETH"',
+  );
 });
 
 test('a cell on one side only is reported field by field', () => {
@@ -28,10 +49,20 @@ test('a cell on one side only is reported field by field', () => {
 
 test('tab lists that differ are reported once', () => {
   const diffs = diffSnapshots(snap({}, 'One'), snap({}, 'Two'));
-  expect(diffs).toEqual([{ tab: '*', cell: null, field: 'tabs', left: ['One'], right: ['Two'] }]);
+  expect(diffs).toEqual([
+    { tab: '*', cell: null, field: 'tabs', left: ['One'], right: ['Two'] },
+  ]);
 });
 
 test('cells are listed by row, then column', () => {
-  const a = snap({ B10: { text: 'a', formula: null, value: 'a' }, C2: { text: 'b', formula: null, value: 'b' }, A2: { text: 'c', formula: null, value: 'c' } });
-  expect(diffSnapshots(a, snap({})).filter((d) => d.field === 'text').map((d) => d.cell)).toEqual(['A2', 'C2', 'B10']);
+  const a = snap({
+    B10: { text: 'a', formula: null, value: 'a' },
+    C2: { text: 'b', formula: null, value: 'b' },
+    A2: { text: 'c', formula: null, value: 'c' },
+  });
+  expect(
+    diffSnapshots(a, snap({}))
+      .filter((d) => d.field === 'text')
+      .map((d) => d.cell),
+  ).toEqual(['A2', 'C2', 'B10']);
 });

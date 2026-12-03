@@ -3,7 +3,19 @@ import { isSettled } from './settle';
 import type { Snapshot } from '../read/types';
 
 const snap = (cells: Snapshot['tabs'][number]['cells']): Snapshot => ({
-  tabs: [{ name: 'Sheet1', hidden: false, cells, merges: [], hiddenRows: [], hiddenCols: [], rowHeights: {}, colWidths: {}, frozen: null }],
+  tabs: [
+    {
+      name: 'Sheet1',
+      hidden: false,
+      cells,
+      merges: [],
+      hiddenRows: [],
+      hiddenCols: [],
+      rowHeights: {},
+      colWidths: {},
+      frozen: null,
+    },
+  ],
 });
 const marker = { tab: 'Sheet1', cell: 'H1', text: 'sync-1' };
 

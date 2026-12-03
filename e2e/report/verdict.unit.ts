@@ -4,17 +4,62 @@ import { diffSnapshots } from '../read/diff';
 import type { Snapshot } from '../read/types';
 
 const snap = (cells: Snapshot['tabs'][number]['cells']): Snapshot => ({
-  tabs: [{ name: 'Sheet1', hidden: false, cells, merges: [], hiddenRows: [], hiddenCols: [], rowHeights: {}, colWidths: {}, frozen: null }],
+  tabs: [
+    {
+      name: 'Sheet1',
+      hidden: false,
+      cells,
+      merges: [],
+      hiddenRows: [],
+      hiddenCols: [],
+      rowHeights: {},
+      colWidths: {},
+      frozen: null,
+    },
+  ],
 });
-const cell = (text: string, value: string | number, formula: string | null = null) => ({ text, formula, value });
-const run = (left: Snapshot, right: Snapshot, intended: CellExpectation[] = [], known: KnownIssue[] = [], leg: 'prop-off' | 'store-on' = 'prop-off', failingEvents: string[] = []) =>
-  judge({ leg, diffs: diffSnapshots(left, right), left, right, intended, known, failingEvents });
+const cell = (
+  text: string,
+  value: string | number,
+  formula: string | null = null,
+) => ({ text, formula, value });
+const run = (
+  left: Snapshot,
+  right: Snapshot,
+  intended: CellExpectation[] = [],
+  known: KnownIssue[] = [],
+  leg: 'prop-off' | 'store-on' = 'prop-off',
+  failingEvents: string[] = [],
+) =>
+  judge({
+    leg,
+    diffs: diffSnapshots(left, right),
+    left,
+    right,
+    intended,
+    known,
+    failingEvents,
+  });
 
 const E1 = '=C1*2';
 const E3 = '=IF(C1>5,"big","small")';
 const intended: CellExpectation[] = [
-  { leg: 'prop-off', tab: 'Sheet1', cell: 'E1', field: 'text', left: '18', right: '18.00 ETH' },
-  { leg: 'prop-off', tab: 'Sheet1', cell: 'E3', field: 'text', left: 'big', right: 'big' },
+  {
+    leg: 'prop-off',
+    tab: 'Sheet1',
+    cell: 'E1',
+    field: 'text',
+    left: '18',
+    right: '18.00 ETH',
+  },
+  {
+    leg: 'prop-off',
+    tab: 'Sheet1',
+    cell: 'E3',
+    field: 'text',
+    left: 'big',
+    right: 'big',
+  },
 ];
 
 test('equal sides pass', () => {
@@ -24,13 +69,19 @@ test('equal sides pass', () => {
 
 test('a difference that matches an intended entry exactly is EXPECTED', () => {
   const left = snap({ E1: cell('18', 18, E1), E3: cell('big', 'big', E3) });
-  const right = snap({ E1: cell('18.00 ETH', 18, E1), E3: cell('big', 'big', E3) });
+  const right = snap({
+    E1: cell('18.00 ETH', 18, E1),
+    E3: cell('big', 'big', E3),
+  });
   expect(run(left, right, intended).verdict).toBe('EXPECTED');
 });
 
 test('"NaN ETH" on a text formula is a REGRESSION even when the unit is intended elsewhere', () => {
   const left = snap({ E1: cell('18', 18, E1), E3: cell('big', 'big', E3) });
-  const right = snap({ E1: cell('18.00 ETH', 18, E1), E3: cell('NaN ETH', 'big', E3) });
+  const right = snap({
+    E1: cell('18.00 ETH', 18, E1),
+    E3: cell('NaN ETH', 'big', E3),
+  });
   const result = run(left, right, intended);
   expect(result.verdict).toBe('REGRESSION');
   expect(result.unmet.map((e) => e.cell)).toEqual(['E3']);
@@ -45,8 +96,24 @@ test('a difference matching a known issue exactly is KNOWN; a near miss is not',
   const left = snap({ B2: cell('1', 1) });
   const right = snap({ B2: cell('2', 2) });
   const known: KnownIssue[] = [
-    { id: 'K-1', leg: 'store-on', tab: 'Sheet1', cell: 'B2', field: 'text', left: '1', right: '2' },
-    { id: 'K-1', leg: 'store-on', tab: 'Sheet1', cell: 'B2', field: 'value', left: 1, right: 2 },
+    {
+      id: 'K-1',
+      leg: 'store-on',
+      tab: 'Sheet1',
+      cell: 'B2',
+      field: 'text',
+      left: '1',
+      right: '2',
+    },
+    {
+      id: 'K-1',
+      leg: 'store-on',
+      tab: 'Sheet1',
+      cell: 'B2',
+      field: 'value',
+      left: 1,
+      right: 2,
+    },
   ];
   expect(run(left, right, [], known, 'store-on').verdict).toBe('KNOWN');
   const near = snap({ B2: cell('3', 3) });
@@ -55,5 +122,8 @@ test('a difference matching a known issue exactly is KNOWN; a near miss is not',
 
 test('a failing store event fails an otherwise equal leg', () => {
   const s = snap({ A1: cell('x', 'x') });
-  expect(run(s, structuredClone(s), [], [], 'store-on', ['self-check-mismatch']).verdict).toBe('FAIL');
+  expect(
+    run(s, structuredClone(s), [], [], 'store-on', ['self-check-mismatch'])
+      .verdict,
+  ).toBe('FAIL');
 });

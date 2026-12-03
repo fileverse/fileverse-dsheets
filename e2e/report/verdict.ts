@@ -2,7 +2,15 @@ import type { DiffEntry } from '../read/diff';
 import type { Snapshot } from '../read/types';
 
 export type LegName = 'prop-off' | 'store-on' | 'two-windows';
-export type Verdict = 'PASS' | 'REGRESSION' | 'FAIL' | 'EXPECTED' | 'KNOWN' | 'FLAKY' | 'NOT RUN' | 'BLOCKED';
+export type Verdict =
+  | 'PASS'
+  | 'REGRESSION'
+  | 'FAIL'
+  | 'EXPECTED'
+  | 'KNOWN'
+  | 'FLAKY'
+  | 'NOT RUN'
+  | 'BLOCKED';
 type Scalar = string | number | boolean | null;
 
 export type CellExpectation = {
@@ -34,7 +42,9 @@ export function judge(input: {
   failingEvents: string[];
 }) {
   const mine = input.intended.filter((e) => e.leg === input.leg);
-  const unmet = mine.filter((e) => read(input.left, e) !== e.left || read(input.right, e) !== e.right);
+  const unmet = mine.filter(
+    (e) => read(input.left, e) !== e.left || read(input.right, e) !== e.right,
+  );
   const rest = input.diffs.filter((d) => !mine.some((e) => covers(d, e)));
   const known = input.known.filter((k) => k.leg === input.leg);
   const knownHits = new Set<string>();
@@ -45,7 +55,8 @@ export function judge(input: {
   });
   const bad = input.leg === 'prop-off' ? 'REGRESSION' : 'FAIL';
   let verdict: Verdict;
-  if (unmet.length || unexplained.length || input.failingEvents.length) verdict = bad;
+  if (unmet.length || unexplained.length || input.failingEvents.length)
+    verdict = bad;
   else if (knownHits.size) verdict = 'KNOWN';
   else if (mine.some((e) => e.left !== e.right)) verdict = 'EXPECTED';
   else verdict = 'PASS';

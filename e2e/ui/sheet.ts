@@ -2,17 +2,31 @@ import type { Page } from '@playwright/test';
 import { SELECTORS } from './selectors';
 import { baseUrl, type TargetName } from '../targets';
 import { fixPrices } from '../fixtures/prices';
-import { readRawSheets } from '../read/page';
+import { readRawSheets, type PageGlobals } from '../read/page';
 
 export async function waitReady(page: Page, timeout = 60_000) {
   await page.locator(SELECTORS.grid).waitFor({ state: 'visible', timeout });
-  await page.locator(SELECTORS.cellEditor).waitFor({ state: 'attached', timeout });
-  await page.waitForFunction(() => !!(window as any).__dsheetRef?.current, null, { timeout });
-  await page.waitForFunction(() => !!((window as any).ydocRef?.current ?? (window as any).ydocRef), null, { timeout });
+  await page
+    .locator(SELECTORS.cellEditor)
+    .waitFor({ state: 'attached', timeout });
+  await page.waitForFunction(
+    () => !!(window as unknown as PageGlobals).__dsheetRef?.current,
+    null,
+    { timeout },
+  );
+  await page.waitForFunction(
+    () => !!(window as unknown as PageGlobals).ydocRef,
+    null,
+    { timeout },
+  );
   await page.waitForTimeout(1000);
 }
 
-export async function openNewSheet(page: Page, target: TargetName, opts: { store: boolean }) {
+export async function openNewSheet(
+  page: Page,
+  target: TargetName,
+  opts: { store: boolean },
+) {
   const query = opts.store ? '?store=1&selfCheckMs=2000' : '';
   await fixPrices(page);
   await page.goto(`${baseUrl(target)}/${query}`, { waitUntil: 'load' });
@@ -35,7 +49,9 @@ const parseRef = (ref: string) => {
 export async function focusGrid(page: Page) {
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await page.locator(SELECTORS.grid).click({ position: { x: 40, y: 10 }, force: true });
+  await page
+    .locator(SELECTORS.grid)
+    .click({ position: { x: 40, y: 10 }, force: true });
 }
 
 export async function gotoCell(page: Page, ref: string) {
@@ -54,27 +70,46 @@ export async function typeAt(page: Page, ref: string, text: string) {
   if (!text.startsWith('=')) return;
   const { r, c } = parseRef(ref);
   const stored = (await readRawSheets(page)).map((s) => s.data?.[r]?.[c]);
-  if (!stored.some((cell) => cell && typeof cell === 'object' && cell.f === text))
+  if (
+    !stored.some((cell) => cell && typeof cell === 'object' && cell.f === text)
+  )
     throw new Error(`typed ${text} into ${ref}, but the cell does not hold it`);
 }
 
 export async function applyCurrency(page: Page, ref: string, label: string) {
   await gotoCell(page, ref);
   await page.locator(SELECTORS.currencyButton).first().click();
-  await page.locator(SELECTORS.currencySearch).fill(label.replace(/ \(.*\)$/, ''));
-  await page.getByRole('option', { name: new RegExp(label.replace(/[()]/g, '\\$&')) }).first().click();
+  await page
+    .locator(SELECTORS.currencySearch)
+    .fill(label.replace(/ \(.*\)$/, ''));
+  await page
+    .getByRole('option', { name: new RegExp(label.replace(/[()]/g, '\\$&')) })
+    .first()
+    .click();
   const code = /\(([A-Z]+)\)$/.exec(label)?.[1] ?? label;
   const { r, c } = parseRef(ref);
   const until = Date.now() + 5000;
   while (Date.now() < until) {
     const cells = (await readRawSheets(page)).map((s) => s.data?.[r]?.[c]);
-    if (cells.some((cell) => cell && typeof cell === 'object' && String(cell.m ?? '').endsWith(` ${code}`))) return;
+    if (
+      cells.some(
+        (cell) =>
+          cell &&
+          typeof cell === 'object' &&
+          String(cell.m ?? '').endsWith(` ${code}`),
+      )
+    )
+      return;
     await page.waitForTimeout(200);
   }
   throw new Error(`currency ${code} was not applied to ${ref}`);
 }
 
-export async function importXlsx(page: Page, file: string, location = 'Insert new sheet(s)') {
+export async function importXlsx(
+  page: Page,
+  file: string,
+  location = 'Insert new sheet(s)',
+) {
   await page.locator(SELECTORS.importMenu).first().click();
   await page.locator(SELECTORS.importXlsxInput).setInputFiles(file);
   await page.locator(SELECTORS.importLocation).click();

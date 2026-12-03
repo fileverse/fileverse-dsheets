@@ -11,7 +11,9 @@ export type DiffEntry = {
 const stable = (v: unknown): string =>
   JSON.stringify(v, (_k, x) =>
     x && typeof x === 'object' && !Array.isArray(x)
-      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      ? Object.fromEntries(
+          Object.entries(x).sort(([a], [b]) => a.localeCompare(b)),
+        )
       : x,
   );
 
@@ -27,26 +29,44 @@ const byRef = (a: string, b: string) => {
   return ra - rb || ca - cb;
 };
 
-const LAYOUT: (keyof TabSnap)[] = ['hidden', 'merges', 'hiddenRows', 'hiddenCols', 'rowHeights', 'colWidths', 'frozen'];
+const LAYOUT: (keyof TabSnap)[] = [
+  'hidden',
+  'merges',
+  'hiddenRows',
+  'hiddenCols',
+  'rowHeights',
+  'colWidths',
+  'frozen',
+];
 
 export function diffSnapshots(a: Snapshot, b: Snapshot): DiffEntry[] {
   const out: DiffEntry[] = [];
   const left = a.tabs.map((t) => t.name);
   const right = b.tabs.map((t) => t.name);
-  if (stable(left) !== stable(right)) out.push({ tab: '*', cell: null, field: 'tabs', left, right });
+  if (stable(left) !== stable(right))
+    out.push({ tab: '*', cell: null, field: 'tabs', left, right });
   for (const ta of a.tabs) {
     const tb = b.tabs.find((t) => t.name === ta.name);
     if (!tb) continue;
-    const refs = [...new Set([...Object.keys(ta.cells), ...Object.keys(tb.cells)])].sort(byRef);
+    const refs = [
+      ...new Set([...Object.keys(ta.cells), ...Object.keys(tb.cells)]),
+    ].sort(byRef);
     for (const ref of refs)
       for (const field of ['text', 'formula', 'value'] as const) {
         const l = ta.cells[ref]?.[field] ?? null;
         const r = tb.cells[ref]?.[field] ?? null;
-        if (l !== r) out.push({ tab: ta.name, cell: ref, field, left: l, right: r });
+        if (l !== r)
+          out.push({ tab: ta.name, cell: ref, field, left: l, right: r });
       }
     for (const field of LAYOUT)
       if (stable(ta[field]) !== stable(tb[field]))
-        out.push({ tab: ta.name, cell: null, field, left: ta[field], right: tb[field] });
+        out.push({
+          tab: ta.name,
+          cell: null,
+          field,
+          left: ta[field],
+          right: tb[field],
+        });
   }
   return out;
 }

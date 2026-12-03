@@ -13,7 +13,10 @@ export async function startCollaboration(page: Page): Promise<string> {
   return page.evaluate(() => navigator.clipboard.readText());
 }
 
-export async function waitCollabStatus(page: Page, timeoutMs = 30_000): Promise<string> {
+export async function waitCollabStatus(
+  page: Page,
+  timeoutMs = 30_000,
+): Promise<string> {
   const menu = page.locator(SELECTORS.collabMenu).first();
   const until = Date.now() + timeoutMs;
   let status = '';
@@ -25,10 +28,18 @@ export async function waitCollabStatus(page: Page, timeoutMs = 30_000): Promise<
   return status;
 }
 
-export async function joinFromInvite(browser: Browser, invite: string, target: TargetName, log: EventLog, label: string) {
+export async function joinFromInvite(
+  browser: Browser,
+  invite: string,
+  target: TargetName,
+  log: EventLog,
+  label: string,
+) {
   const url = new URL(invite);
   const joined = `${baseUrl(target)}/${url.search}${url.hash}`;
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+  });
   const page = await context.newPage();
   log.attach(page, label);
   page.on('dialog', (d) => d.accept(`e2e-${label}`));
@@ -38,7 +49,9 @@ export async function joinFromInvite(browser: Browser, invite: string, target: T
 }
 
 export async function insertRowAbove(page: Page, row: number) {
-  await page.locator(SELECTORS.rowHeader).click({ button: 'right', position: { x: 10, y: (row - 1) * 20 + 10 } });
+  await page
+    .locator(SELECTORS.rowHeader)
+    .click({ button: 'right', position: { x: 10, y: (row - 1) * 20 + 10 } });
   await page.locator(SELECTORS.insertRowAbove).click();
   await page.waitForTimeout(300);
 }

@@ -4,12 +4,18 @@ import { readSnapshot } from '../read/page';
 import type { Snapshot } from '../read/types';
 
 type Marker = { tab: string; cell: string; text: string };
-const shows = (s: Snapshot, m: Marker) => s.tabs.find((t) => t.name === m.tab)?.cells[m.cell]?.text === m.text;
+const shows = (s: Snapshot, m: Marker) =>
+  s.tabs.find((t) => t.name === m.tab)?.cells[m.cell]?.text === m.text;
 
 export const isSettled = (a: Snapshot, b: Snapshot, m: Marker) =>
   shows(a, m) && shows(b, m) && diffSnapshots(a, b).length === 0;
 
-export async function settle(pa: Page, pb: Page, m: Marker, timeoutMs = 60_000) {
+export async function settle(
+  pa: Page,
+  pb: Page,
+  m: Marker,
+  timeoutMs = 60_000,
+) {
   const until = Date.now() + timeoutMs;
   let a = await readSnapshot(pa);
   let b = await readSnapshot(pb);

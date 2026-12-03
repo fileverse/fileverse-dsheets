@@ -7,7 +7,10 @@ test.describe('EDIT-05', () => {
     test(leg, async ({ browser }) => {
       test.setTimeout(180_000);
       const record = await runLeg(browser, EDIT_05, leg);
-      expect(['PASS', 'EXPECTED', 'KNOWN'], `${record.verdict}\n${[...record.unmet, ...record.diffs].join('\n')}`).toContain(record.verdict);
+      expect(
+        ['PASS', 'EXPECTED', 'KNOWN'],
+        `${record.verdict}\n${[...record.unmet, ...record.diffs].join('\n')}`,
+      ).toContain(record.verdict);
     });
   }
 });
