@@ -1,3 +1,5 @@
+import type { Page } from '@playwright/test';
+import type { Snapshot } from '../read/types';
 import { typeAt } from '../ui/sheet';
 import { cellMenu, rowMenu } from '../ui/menus';
 import { clickCell, dragMoveTo, home, selectRange } from '../ui/grid';
@@ -57,16 +59,49 @@ export const RULE_03 = scenario(
   },
 );
 
+const validate = async (page: Page) => {
+  await addCheckbox(page, 'B1:B3', 'yes', 'no');
+  await addDropdown(page, 'C1', ['low', 'high']);
+};
+
+const tick = async (page: Page) => {
+  await home(page);
+  await mustChange(page, 'tick the checkbox in B1', () =>
+    clickCell(page, 'B1'),
+  );
+};
+
+export const checkboxCheck = (snap: Snapshot): string[] => {
+  const tab = snap.tabs[0];
+  const cells = tab?.cells ?? {};
+  const want: Record<string, string> = { B1: 'yes', B2: 'no', B3: 'no' };
+  const out = Object.entries(want)
+    .filter(([ref, text]) => cells[ref]?.text !== text)
+    .map(
+      ([ref, text]) =>
+        `${ref} reads ${JSON.stringify(cells[ref]?.text)}, want "${text}"`,
+    );
+  for (const ref of ['B1', 'B2', 'B3', 'C1'])
+    if (!tab?.validations?.[ref]) out.push(`${ref} has no validation`);
+  return out;
+};
+
 export const RULE_04 = scenario(
   'RULE-04',
   'Checkbox and list validation, and a checkbox ticked',
   async (page) => {
-    await addCheckbox(page, 'B1:B3', 'yes', 'no');
-    await addDropdown(page, 'C1', ['low', 'high']);
-    await home(page);
-    await mustChange(page, 'tick the checkbox in B1', () =>
-      clickCell(page, 'B1'),
-    );
+    await validate(page);
+    await tick(page);
+  },
+  {
+    twoWindows: {
+      setup: validate,
+      a: tick,
+      b: async () => undefined,
+      order: 'a-then-b',
+      convergesInV1: false,
+      check: checkboxCheck,
+    },
   },
 );
 
