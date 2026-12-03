@@ -1,10 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Browser, Page } from '@playwright/test';
 import { SELECTORS } from '../ui/selectors';
 import { gotoCell, waitReady } from '../ui/sheet';
-import { readRowHeights } from '../read/page';
+import { readRowHeights, readSnapshot } from '../read/page';
+import { joinUrl } from './invite';
 import { rowHeaderY } from './rows';
 import { fixPrices } from '../fixtures/prices';
-import { baseUrl, type TargetName } from '../targets';
+import { baseUrl, loadManifest, type TargetName } from '../targets';
 import type { EventLog } from '../fixtures/events';
 
 export async function startCollaboration(page: Page): Promise<string> {
@@ -36,9 +39,8 @@ export async function joinFromInvite(
   target: TargetName,
   log: EventLog,
   label: string,
+  opts: { store?: boolean; selfCheckMs?: number } = {},
 ) {
-  const url = new URL(invite);
-  const joined = `${baseUrl(target)}/${url.search}${url.hash}`;
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
   });
@@ -46,7 +48,9 @@ export async function joinFromInvite(
   log.attach(page, label);
   page.on('dialog', (d) => d.accept(`e2e-${label}`));
   await fixPrices(page);
-  await page.goto(joined, { waitUntil: 'load' });
+  await page.goto(joinUrl(invite, baseUrl(target), opts), {
+    waitUntil: 'load',
+  });
   return { page, close: () => context.close() };
 }
 
@@ -62,3 +66,24 @@ export async function insertRowAbove(page: Page, row: number) {
 }
 
 export { waitReady };
+
+type Marker = { tab: string; cell: string; text: string };
+
+export async function waitForMarker(page: Page, m: Marker, timeoutMs: number) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    const tab = (await readSnapshot(page)).tabs.find((t) => t.name === m.tab);
+    if (tab?.cells[m.cell]?.text === m.text) return true;
+    await page.waitForTimeout(300);
+  }
+  return false;
+}
+
+export const collabEnvLinked = () =>
+  fs.existsSync(
+    path.join(
+      loadManifest().find((t) => t.name === 'branch')!.dir,
+      'demo',
+      '.env',
+    ),
+  );

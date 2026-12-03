@@ -3,7 +3,7 @@ import path from 'node:path';
 import { test, type Browser } from '@playwright/test';
 import { exportXlsx, openNewSheet, openTab, reloadReady } from '../ui/sheet';
 import { exportProblem, readXlsx } from '../read/export';
-import { evidencePaths, keepEvidence } from '../report/evidence';
+import { evidencePaths, fileEvidence } from '../report/evidence';
 import { SELECTORS } from '../ui/selectors';
 import { readSettled, readTabs } from '../read/page';
 import { proveSide } from './proof';
@@ -135,15 +135,9 @@ export async function runLeg(
       ? [await side('main', false), await side(right, false)]
       : [await side('branch', false), await side('branch', true)];
   const finish = (record: LegRecord) => {
-    const both = [l.files, r.files];
-    if (keepEvidence(record.verdict))
-      record.evidence = both
-        .flatMap((f) => [f.shot, f.trace])
-        .filter((f) => fs.existsSync(f))
-        .map((f) => path.relative(run, f));
-    else
-      for (const f of both.flatMap((x) => [x.shot, x.trace]))
-        fs.rmSync(f, { force: true });
+    const files = [l.files, r.files].flatMap((f) => [f.shot, f.trace]);
+    const evidence = fileEvidence(record.verdict, files, run);
+    if (evidence) record.evidence = evidence;
     recordLeg(record);
     return record;
   };

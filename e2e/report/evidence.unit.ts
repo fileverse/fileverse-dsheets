@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { evidencePaths, keepEvidence } from './evidence';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { evidencePaths, fileEvidence, keepEvidence } from './evidence';
 
 test('evidence is kept for every verdict except a pass', () => {
   expect(
@@ -17,4 +20,19 @@ test('each side has its own screenshot and trace in the run folder', () => {
     shot: '/run/evidence/EDIT-05.store-on.branch-store.png',
     trace: '/run/evidence/EDIT-05.store-on.branch-store.zip',
   });
+});
+
+test('a leg keeps the evidence files that exist when it does not pass, and deletes them when it passes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-evidence-'));
+  const shot = path.join(dir, 'evidence', 'x.png');
+  fs.mkdirSync(path.dirname(shot), { recursive: true });
+  fs.writeFileSync(shot, 'png');
+  const missing = path.join(dir, 'evidence', 'x.zip');
+  expect(fileEvidence('FAIL', [shot, missing], dir)).toEqual([
+    'evidence/x.png',
+  ]);
+  expect(fs.existsSync(shot)).toBe(true);
+  expect(fileEvidence('PASS', [shot, missing], dir)).toBeUndefined();
+  expect(fs.existsSync(shot)).toBe(false);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

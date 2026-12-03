@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { runLeg } from './legs';
+import { runTwoWindowLeg } from './two-windows';
+import { collabEnvLinked } from '../collab/session';
 import type { Scenario } from './model';
 
 export const GOOD_VERDICTS = ['PASS', 'EXPECTED', 'KNOWN'];
@@ -20,5 +22,23 @@ export function singleLegTests(scenarios: Scenario[]) {
             `${record.verdict}\n${[...record.unmet, ...record.diffs].join('\n')}`,
           ).toContain(record.verdict);
         });
+    });
+}
+
+export function twoWindowTests(scenarios: Scenario[]) {
+  for (const s of scenarios.filter(
+    (x) => x.twoWindows && x.legs.includes('two-windows'),
+  ))
+    test.describe(s.id, () => {
+      test('two-windows', async ({ browser }) => {
+        test.skip(!collabEnvLinked(), 'BLOCKED: demo/.env missing');
+        test.setTimeout(s.timeoutMs ?? 300_000);
+        const record = await runTwoWindowLeg(browser, s);
+        test.skip(record.verdict === 'BLOCKED', `BLOCKED: ${record.blocked}`);
+        expect(
+          GOOD_VERDICTS,
+          `${record.verdict}\n${[...record.unmet, ...record.diffs].join('\n')}`,
+        ).toContain(record.verdict);
+      });
     });
 }
