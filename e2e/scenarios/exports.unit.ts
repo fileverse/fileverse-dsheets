@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { compareExports } from './exports';
+import { compareExports, exportCheckpoints } from './exports';
 import type { Snapshot } from '../read/types';
 
 const snap = (text: string): Snapshot => ({
@@ -49,4 +49,14 @@ test('exports are compared per kind: both failed is reported apart, one failed i
       right: 'no exported file',
     },
   ]);
+});
+
+test('an exported file can be judged like a checkpoint named after its kind', () => {
+  expect(
+    exportCheckpoints([
+      { kind: 'xlsx', snap: snap('a') },
+      { kind: 'csv', snap: null, issue: 'no exported file' },
+      { kind: 'json', snap: snap('b') },
+    ]).map((c) => c.label),
+  ).toEqual(['export', 'json']);
 });

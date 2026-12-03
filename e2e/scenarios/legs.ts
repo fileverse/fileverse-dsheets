@@ -5,7 +5,11 @@ import { exportFile, openNewSheet, reloadReady } from '../ui/sheet';
 import { exportProblem, readExport, type ExportKind } from '../read/export';
 import { checkpointDiffs, checkpointsOf } from './checkpoint';
 import { checkEveryTab } from './self-check';
-import { compareExports, type ExportResult } from './exports';
+import {
+  compareExports,
+  exportCheckpoints,
+  type ExportResult,
+} from './exports';
 import { legDiffs } from './leg-diffs';
 import { CONTEXT } from '../fixtures/context';
 import {
@@ -196,7 +200,10 @@ export async function runLeg(
     intended: scenario.intended,
     known: scenario.known,
     failingEvents: [...l.failing, ...r.failing],
-    checkpoints: { left: l.checkpoints, right: r.checkpoints },
+    checkpoints: {
+      left: [...l.checkpoints, ...exportCheckpoints(l.exports)],
+      right: [...r.checkpoints, ...exportCheckpoints(r.exports)],
+    },
   });
   const record: LegRecord = {
     ...base,
@@ -204,7 +211,7 @@ export async function runLeg(
     diffs: judged.unexplained.map(formatDiff),
     unmet: judged.unmet.map(
       (e) =>
-        `${e.tab}!${e.cell} ${e.field}: want ${JSON.stringify(e.left)} / ${JSON.stringify(e.right)}, got ${JSON.stringify(read(l.after, e, l.checkpoints))} / ${JSON.stringify(read(r.after, e, r.checkpoints))}`,
+        `${e.tab}!${e.cell} ${e.field}: want ${JSON.stringify(e.left)} / ${JSON.stringify(e.right)}, got ${JSON.stringify(read(l.after, e, [...l.checkpoints, ...exportCheckpoints(l.exports)]))} / ${JSON.stringify(read(r.after, e, [...r.checkpoints, ...exportCheckpoints(r.exports)]))}`,
     ),
     knownHits: judged.knownHits,
   };

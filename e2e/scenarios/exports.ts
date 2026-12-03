@@ -46,3 +46,10 @@ export function compareExports(
   });
   return { diffs, ...(failed.length ? { failedBoth: failed.join('; ') } : {}) };
 }
+
+export const exportCheckpoints = (results: ExportResult[]) =>
+  results.flatMap((e) =>
+    e.snap
+      ? [{ label: e.kind === 'xlsx' ? 'export' : e.kind, snap: e.snap }]
+      : [],
+  );
