@@ -10,5 +10,25 @@ Runs the demo app in a real browser and compares builds and modes.
     npm run test:collab        # two-window scenarios (needs demo/.env)
     npm run summary            # writes results/<run>/SUMMARY.md
 
+Each test command writes to its own run folder under `results/`. For one
+SUMMARY that covers a full run, share a folder:
+
+    export E2E_RUN_DIR="$PWD/results/$(date +%Y-%m-%d-%H-%M)-full"
+    npm test
+    npm run test:collab
+    npm run summary -- "$E2E_RUN_DIR"
+
+Notes:
+
+- Rerun `npm run build-targets` after changing anything outside `e2e/`. A run
+  refuses to start while the branch build does not match the checkout.
+- `main` is the merge-base with `origin/main`. Set `E2E_MAIN_REF` to compare
+  against another commit.
+- The known-bad row in SUMMARY must read ORACLE OK. If it does not, no other
+  verdict in that run means anything.
+- `npm run probe` runs the step-one probes. The size probe sends a sheet of
+  about 10 to 20 MB to the collaboration server.
+- `npm run serve` keeps all three builds up for manual checks.
+
 Results, traces and builds stay on your machine (git-ignored). Builds contain the
 values from demo/.env. Share only SUMMARY.md and cell diffs.
