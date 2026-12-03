@@ -1,0 +1,26 @@
+import { defineConfig } from '@playwright/test';
+import { webServers } from './targets';
+
+export default defineConfig({
+  testDir: '.',
+  outputDir: 'results/.playwright',
+  globalSetup: './global-setup.ts',
+  retries: 1,
+  reporter: [
+    ['list'],
+    ['json', { outputFile: 'results/.last-run.json' }],
+    ['html', { outputFolder: 'results/.html', open: 'never' }],
+  ],
+  use: {
+    viewport: { width: 1440, height: 900 },
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    { name: 'unit', testMatch: /.*\.unit\.ts$/, retries: 0 },
+    { name: 'single', testMatch: /scenarios\/.*\.single\.spec\.ts$/ },
+    { name: 'collab', testMatch: /scenarios\/.*\.collab\.spec\.ts$/ },
+    { name: 'probe', testMatch: /probes\/.*\.probe\.spec\.ts$/, retries: 0 },
+  ],
+  webServer: process.env.E2E_NO_SERVERS ? [] : webServers(),
+});
