@@ -10,6 +10,8 @@ test('the oracle reports "NaN ETH" on the known-bad commit', async ({
   expect(record.verdict, 'oracle broken: known-bad did not regress').toBe(
     'REGRESSION',
   );
-  expect(record.unmet.join('\n')).toContain('E3');
-  expect(record.unmet.join('\n')).toContain('E4');
+  expect(record.unmet).toEqual([
+    'Sheet1!E3 text: want "small" / "small", got "small" / "NaN ETH"',
+    'Sheet1!E4 text: want "Total: 4.5" / "Total: 4.5", got "Total: 4.5" / "NaN ETH"',
+  ]);
 });

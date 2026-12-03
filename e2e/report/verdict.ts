@@ -45,7 +45,7 @@ export function judge(input: {
   const unmet = mine.filter(
     (e) => read(input.left, e) !== e.left || read(input.right, e) !== e.right,
   );
-  const rest = input.diffs.filter((d) => !mine.some((e) => covers(d, e)));
+  const rest = input.diffs.filter((d) => !mine.some((e) => exactly(d, e)));
   const known = input.known.filter((k) => k.leg === input.leg);
   const knownHits = new Set<string>();
   const unexplained = rest.filter((d) => {

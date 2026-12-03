@@ -127,3 +127,28 @@ test('a failing store event fails an otherwise equal leg', () => {
       .verdict,
   ).toBe('FAIL');
 });
+
+test('a reload difference on an intended cell is reported unless it matches the entry exactly', () => {
+  const left = snap({ E3: cell('big', 'big', E3) });
+  const right = structuredClone(left);
+  const reloadedRight = snap({
+    E3: { text: 'oops', formula: E3, value: 'big' },
+  });
+  const diffs = [
+    ...diffSnapshots(left, right),
+    ...diffSnapshots(left, reloadedRight),
+  ];
+  const result = judge({
+    leg: 'prop-off',
+    diffs,
+    left,
+    right,
+    intended: [intended[1]],
+    known: [],
+    failingEvents: [],
+  });
+  expect(result.verdict).toBe('REGRESSION');
+  expect(result.unexplained.map((d) => `${d.cell} ${d.field}`)).toEqual([
+    'E3 text',
+  ]);
+});
