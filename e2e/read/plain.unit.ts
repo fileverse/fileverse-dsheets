@@ -272,3 +272,35 @@ test('a format range holding only the defaults a typed cell gets reads as no for
   expect(left.tabs[0].formatRanges).toEqual(right.tabs[0].formatRanges);
   expect(left.tabs[0].formatRanges).toEqual(['{"bl":1,"range":"A3"}']);
 });
+
+test('a border reads the same with or without the selection drag position the engine adds', () => {
+  const border = (range: Record<string, unknown>) =>
+    snapshotOf([
+      sheet({
+        config: {
+          borderInfo: [
+            {
+              rangeType: 'range',
+              borderType: 'border-all',
+              style: '1',
+              color: '#000000',
+              range: [range],
+            },
+          ],
+        },
+      }),
+    ]).tabs[0].borders;
+  expect(
+    border({ row: [0, 2], column: [2, 3], moveXY: { x: 0, y: 2 } }),
+  ).toEqual(border({ row: [0, 2], column: [2, 3] }));
+});
+
+test('a link reads from the sheet link map only, not from a marker on the cell', () => {
+  const withMarker = snapshotOf([
+    sheet({ data: [[{ v: 'site', m: 'site', fs: 10, hl: { r: 0, c: 0 } }]] }),
+  ]);
+  const without = snapshotOf([
+    sheet({ data: [[{ v: 'site', m: 'site', fs: 10 }]] }),
+  ]);
+  expect(withMarker.tabs[0].cells.A1).toEqual(without.tabs[0].cells.A1);
+});

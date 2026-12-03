@@ -33,7 +33,6 @@ export function styleOf(obj: RawCellObject): string | undefined {
   }
   const fa = obj.ct?.fa;
   if (fa != null && fa !== '' && fa !== 'General') s.fa = String(fa);
-  if (obj.hl != null) s.hl = 'link';
   if (obj.ps != null) s.ps = 'comment';
   return Object.keys(s).length ? JSON.stringify(s) : undefined;
 }

@@ -15,6 +15,12 @@ export type PageGlobals = {
       getAllSheets(): Partial<RawSheet>[];
       getSheet(): Partial<RawSheet>;
       getRowHeight(rows: number[]): Record<number, number>;
+      getSelection(): {
+        row?: number[];
+        column?: number[];
+        row_focus?: number;
+        column_focus?: number;
+      }[];
       getColumnWidth(cols: number[]): Record<number, number>;
       getWorkbookContext(): { definedNames?: unknown[] };
     } | null;
@@ -158,6 +164,20 @@ export function readActiveHidden(
     return {
       rows: Object.keys(cfg.rowhidden ?? {}).map(Number),
       cols: Object.keys(cfg.colhidden ?? {}).map(Number),
+    };
+  });
+}
+
+export function readFocus(
+  page: Page,
+): Promise<{ r: number; c: number } | null> {
+  return page.evaluate(() => {
+    const handle = (window as unknown as PageGlobals).__dsheetRef?.current;
+    const sel = handle?.getSelection()?.at(-1);
+    if (!sel) return null;
+    return {
+      r: sel.row_focus ?? sel.row?.[0] ?? -1,
+      c: sel.column_focus ?? sel.column?.[0] ?? -1,
     };
   });
 }

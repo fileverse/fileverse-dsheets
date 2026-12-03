@@ -5,6 +5,7 @@ import { preparePage } from '../fixtures/context';
 import {
   readActiveCell,
   readActiveHidden,
+  readFocus,
   readRawSheets,
   readSettled,
   type PageGlobals,
@@ -61,10 +62,43 @@ export async function focusGrid(page: Page) {
     .click({ position: { x: 40, y: 10 }, force: true });
 }
 
+const colLetter = (c: number) => {
+  let n = c + 1;
+  let out = '';
+  while (n > 0) {
+    out = String.fromCharCode(65 + ((n - 1) % 26)) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out;
+};
+
 export function arrowPresses(index: number, hidden: number[]) {
   if (hidden.includes(index))
     throw new Error(`row or column ${index} is hidden`);
   return index - hidden.filter((h) => h < index).length;
+}
+
+async function walk(
+  page: Page,
+  right: number,
+  down: number,
+  rightFirst: boolean,
+) {
+  await focusGrid(page);
+  await page.keyboard.press('Control+Home');
+  const across = async () => {
+    for (let i = 0; i < right; i += 1) await page.keyboard.press('ArrowRight');
+  };
+  const downward = async () => {
+    for (let i = 0; i < down; i += 1) await page.keyboard.press('ArrowDown');
+  };
+  if (rightFirst) {
+    await across();
+    await downward();
+  } else {
+    await downward();
+    await across();
+  }
 }
 
 export async function gotoCell(page: Page, ref: string) {
@@ -72,10 +106,13 @@ export async function gotoCell(page: Page, ref: string) {
   const hidden = await readActiveHidden(page);
   const right = arrowPresses(c, hidden.cols);
   const down = arrowPresses(r, hidden.rows);
-  await focusGrid(page);
-  await page.keyboard.press('Control+Home');
-  for (let i = 0; i < right; i += 1) await page.keyboard.press('ArrowRight');
-  for (let i = 0; i < down; i += 1) await page.keyboard.press('ArrowDown');
+  let at: { r: number; c: number } | null = null;
+  for (const rightFirst of [true, false]) {
+    await walk(page, right, down, rightFirst);
+    at = await readFocus(page);
+    if (!at || (at.r === r && at.c === c)) return;
+  }
+  throw new Error(`moving to ${ref} landed on ${colLetter(at!.c)}${at!.r + 1}`);
 }
 
 export function holdsTyped(cell: RawCell, text: string, exact = true) {

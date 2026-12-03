@@ -14,6 +14,7 @@ const DROP = new Set([
   'column_focus',
   'id',
   'editRuleId',
+  'moveXY',
 ]);
 
 const isRange = (o: Record<string, unknown>) =>
