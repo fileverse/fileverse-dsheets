@@ -129,3 +129,30 @@ test('a JSON export reads every tab from its cell list', () => {
     value: 10,
   });
 });
+
+test('a volatile formula in an export is compared by its formula only', async () => {
+  const file = path.join(os.tmpdir(), `e2e-volatile-${process.pid}.xlsx`);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('One');
+  ws.getCell('A1').value = {
+    formula: 'NOW()',
+    result: 46359.88,
+  } as ExcelJS.CellFormulaValue;
+  ws.getCell('A2').value = {
+    formula: 'RAND()',
+    result: 0.5,
+  } as ExcelJS.CellFormulaValue;
+  await wb.xlsx.writeFile(file);
+  const snap = await readXlsx(file);
+  fs.rmSync(file);
+  expect(snap.tabs[0].cells.A1).toEqual({
+    text: null,
+    formula: '=NOW()',
+    value: null,
+  });
+  expect(snap.tabs[0].cells.A2).toEqual({
+    text: null,
+    formula: '=RAND()',
+    value: null,
+  });
+});

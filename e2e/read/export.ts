@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import ExcelJS from 'exceljs';
-import { a1, colName, snapshotOf } from './normalize';
+import { VOLATILE, a1, colName, snapshotOf } from './normalize';
 import type { CellSnap, RawSheet, Snapshot, TabSnap } from './types';
 
 const scalarOf = (v: unknown): CellSnap['value'] => {
@@ -27,7 +27,10 @@ export async function readXlsx(file: string): Promise<Snapshot> {
       if (row.hidden) hiddenRows.push(r);
       row.eachCell({ includeEmpty: false }, (cell, c) => {
         const formula = cell.formula ? `=${cell.formula}` : null;
-        const value = scalarOf(formula ? cell.result : cell.value);
+        const volatile = !!formula && VOLATILE.test(formula);
+        const value = volatile
+          ? null
+          : scalarOf(formula ? cell.result : cell.value);
         const fa =
           cell.numFmt && cell.numFmt !== 'General' ? cell.numFmt : null;
         if (formula == null && value == null && !fa) return;

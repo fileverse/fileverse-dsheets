@@ -1,5 +1,12 @@
 import type { CellSnap, RawCell, RawSheet, Snapshot, TabSnap } from './types';
-import { keyed, perSelection, plain, validationItem } from './plain';
+import {
+  formatRangeItem,
+  hasFormat,
+  keyed,
+  perSelection,
+  plain,
+  validationItem,
+} from './plain';
 import { stable } from './stable';
 import type { RawCellObject } from './types';
 
@@ -31,7 +38,7 @@ export function styleOf(obj: RawCellObject): string | undefined {
   return Object.keys(s).length ? JSON.stringify(s) : undefined;
 }
 
-const VOLATILE = /\b(NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY)\s*\(/i;
+export const VOLATILE = /\b(NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY)\s*\(/i;
 
 export function colName(c: number): string {
   let n = c + 1;
@@ -112,6 +119,8 @@ export function tabSnap(raw: RawSheet): TabSnap {
       .map((b) => stable(plain(b)))
       .sort(),
     formatRanges: (cfg.cellFormatRanges ?? [])
+      .map(formatRangeItem)
+      .filter(hasFormat)
       .map((f) => stable(plain(f)))
       .sort(),
     rules: (raw.luckysheet_conditionformat_save ?? []).map((r) =>

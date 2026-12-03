@@ -1,4 +1,4 @@
 import { twoWindowTests } from './generate';
-import { EDIT_05 } from './edit';
+import { EDIT } from './edit';
 
-twoWindowTests([EDIT_05]);
+twoWindowTests(EDIT);

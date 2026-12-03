@@ -241,3 +241,34 @@ test('a cell with a comment marker reads it in its style, in both modes alike', 
     style: '{"ps":"comment"}',
   });
 });
+
+test('a format range holding only the defaults a typed cell gets reads as no format range', () => {
+  const left = snapshotOf([
+    sheet({
+      config: {
+        cellFormatRanges: [
+          {
+            row: [0, 1],
+            column: [0, 0],
+            ct: { fa: 'General', t: 'g' },
+            tb: '1',
+          },
+          {
+            row: [2, 2],
+            column: [0, 0],
+            ct: { fa: 'General', t: 'g' },
+            tb: '1',
+            bl: 1,
+          },
+        ],
+      },
+    }),
+  ]);
+  const right = snapshotOf([
+    sheet({
+      config: { cellFormatRanges: [{ row: [2, 2], column: [0, 0], bl: 1 }] },
+    }),
+  ]);
+  expect(left.tabs[0].formatRanges).toEqual(right.tabs[0].formatRanges);
+  expect(left.tabs[0].formatRanges).toEqual(['{"bl":1,"range":"A3"}']);
+});

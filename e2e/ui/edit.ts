@@ -63,7 +63,7 @@ export async function addRowsAtBottom(page: Page) {
   await page
     .locator('#luckysheet-bottom-controll-row')
     .scrollIntoViewIfNeeded();
-  await page.locator('.fortune-add-row-button').click();
+  await page.locator('.fortune-add-row-button').first().click();
   const until = Date.now() + 5000;
   while ((await rowCount(page)) <= before) {
     if (Date.now() > until) throw new Error('no rows were added at the bottom');

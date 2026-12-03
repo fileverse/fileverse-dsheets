@@ -1,4 +1,4 @@
 import { singleLegTests } from './generate';
-import { EDIT_05 } from './edit';
+import { EDIT } from './edit';
 
-singleLegTests([EDIT_05]);
+singleLegTests(EDIT);

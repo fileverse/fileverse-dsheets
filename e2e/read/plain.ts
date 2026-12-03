@@ -57,6 +57,21 @@ export function validationItem(item: unknown): unknown {
   return rule;
 }
 
+export function formatRangeItem(entry: unknown): unknown {
+  if (!entry || typeof entry !== 'object') return entry;
+  const item = { ...(entry as Record<string, unknown>) };
+  const ct = item.ct as { fa?: unknown; t?: unknown } | undefined;
+  if (ct && ct.fa === 'General' && (ct.t === 'g' || ct.t == null))
+    delete item.ct;
+  if (item.tb === '1' || item.tb === 1) delete item.tb;
+  return item;
+}
+
+export const hasFormat = (entry: unknown) =>
+  Object.keys(entry as Record<string, unknown>).some(
+    (k) => k !== 'row' && k !== 'column',
+  );
+
 export function perSelection(entry: unknown): unknown[] {
   const e = entry as { rangeType?: unknown; range?: unknown };
   if (e?.rangeType !== 'range' || !Array.isArray(e.range) || e.range.length < 2)
