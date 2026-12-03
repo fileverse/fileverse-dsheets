@@ -17,6 +17,9 @@ import {
   tabTypeName,
   workbookTypeName,
   writtenByMigration,
+  writtenBySeed,
+  seededByKey,
+  isSeedKey,
 } from './layout';
 import {
   deleteRawPositions,
@@ -188,6 +191,10 @@ export function initSheet(
   doc: Y.Doc,
   root: string,
   tabs: Array<{ id: TabId; name: string; rows: string[]; cols: string[] }>,
+  options: {
+    /** Other devices seeding this sheet use the same tab, row and column IDs. */
+    sharedIds?: boolean;
+  } = {},
 ): void {
   const v1HasSheets = doc.share.has(root) && doc.getArray(root).length > 0;
   if (v1HasSheets || readStoreFormat(doc, root) !== 1) {
@@ -195,6 +202,7 @@ export function initSheet(
   }
   const wb = workbookTypes(doc, root);
   doc.transact(() => {
+    const firstClock = Y.getState(doc.store, doc.clientID);
     wb.meta.set(FORMAT_KEY, STORE_FORMAT);
     for (const tab of tabs) {
       if (!isValidTabId(tab.id))
@@ -203,6 +211,12 @@ export function initSheet(
       wb.tabOrder.push([tab.id]);
       doc.getArray<string>(tabTypeName(tab.id, 'rows')).push(tab.rows);
       doc.getArray<string>(tabTypeName(tab.id, 'cols')).push(tab.cols);
+    }
+    if (options.sharedIds) {
+      wb.meta.set(seededByKey(doc.clientID), [
+        firstClock,
+        Y.getState(doc.store, doc.clientID),
+      ]);
     }
   }, STORE_ORIGINS.init);
 }
@@ -277,6 +291,7 @@ class Store implements SheetStore {
       },
     );
     for (const id of this.tabOrder.ids) this.loadTab(id);
+    this.placeSeedStrays();
     doc.on('afterTransaction', this.onAfterTransaction);
   }
 
@@ -1431,13 +1446,40 @@ class Store implements SheetStore {
     this.tabOrder = visibleOrder(this.wb.tabOrder, this.wb.deletedTabs);
   }
 
-  /** Moves rows inserted next to a migrated copy that clean-up is about to remove to the same side of the copy readers keep. */
+  /**
+   * Cleans the orders of a sheet that two devices seeded, when it holds rows
+   * or columns inserted next to a copy readers skip. Docs that merged while no
+   * store was open bring no remote change to start clean-up. Runs before the
+   * store listens, so what it leaves is the first state anyone reads.
+   */
+  private placeSeedStrays() {
+    if (this.options.readOnly) return;
+    const seeds = [...this.wb.meta.keys()].filter(isSeedKey);
+    if (seeds.length < 2) return;
+    const seeded = (client: number, clock: number) =>
+      writtenBySeed(this.wb.meta, client, clock);
+    const stray = [...this.tabs.values()].filter((state) =>
+      [state.rows, state.cols].some(
+        (raw) => insertedNextToRepeats(raw, seeded).length > 0,
+      ),
+    );
+    if (stray.length === 0) return;
+    this.doc.transact(() => this.cleanOrders(stray), STORE_ORIGINS.cleanup);
+    for (const state of stray) {
+      state.emittedRows = state.rowOrder.ids;
+      state.emittedCols = state.colOrder.ids;
+    }
+    this.ordersToEmit.clear();
+  }
+
+  /** Moves rows inserted next to a migrated or seeded copy that clean-up is about to remove to the same side of the copy readers keep. */
   private reanchor(raw: Y.Array<string>) {
-    const migrated = (client: number, clock: number) =>
-      writtenByMigration(this.wb.meta, client, clock);
+    const sharedRun = (client: number, clock: number) =>
+      writtenByMigration(this.wb.meta, client, clock) ||
+      writtenBySeed(this.wb.meta, client, clock);
     for (const { anchor, before, ids } of insertedNextToRepeats(
       raw,
-      migrated,
+      sharedRun,
     )) {
       deleteRawPositions(raw, rawPositionsOf(raw, new Set(ids)));
       raw.insert(firstRawPosition(raw, anchor) + (before ? 0 : 1), ids);

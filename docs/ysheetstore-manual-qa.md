@@ -318,3 +318,17 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 6. A v2 sheet with a data block: it refreshes without writing a v1 array.
 
 **Status:** 1 to 3 run once in the demo on 2026-12-03. 4 to 6 not run. Covered by `editor/utils/sheet-mode.test.ts`, `editor/utils/bootstrap-sheets.test.ts`, `editor/utils/format-gate.test.ts` and `editor/hooks/use-editor-sync.test.ts`.
+
+## TEC-3427 slice 3, task 3: fixed IDs for the new-sheet seed
+
+**Setup:** with collaboration, or two local copies of one new sheet that sync later.
+
+**Test:**
+
+1. Create the same new v2 sheet on two devices while they are offline from each other, type in a different cell on each, then connect them: one tab, 84 rows, 60 columns, both values.
+2. Delete a row and insert a row after the merge: both copies show the same order.
+3. On each device, insert a row after row 2 before connecting: both rows sit after row 2 on both copies.
+4. Do 3, but close both before they sync, then reopen with the merged content: same result.
+5. Known open case: move a row before connecting. On one of the two devices the move is undone.
+
+**Status:** not run by hand. 1 to 4 are covered by `editor/utils/init-store-sheet.test.ts` (store level); 5 was seen only in a throwaway store test.

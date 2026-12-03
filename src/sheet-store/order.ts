@@ -128,20 +128,20 @@ const itemKey = (id: Y.ID) => `${id.client}:${id.clock}`;
 export type Reanchor = { anchor: string; before: boolean; ids: string[] };
 
 /**
- * IDs that were inserted next to a migrated copy of another ID that is now
- * repeated, so readers skip the copy and clean-up removes it. Two devices
- * migrating at once each push the same run of IDs, and rows one of them
+ * IDs that were inserted next to a copy of another ID that is now repeated,
+ * so readers skip the copy and clean-up removes it. Two devices migrating, or
+ * seeding a new sheet, each push the same run of IDs, and rows one of them
  * inserted into its own run before the merge sit next to copies that lose to
  * the other run. An ID sits after its left neighbour at insert time, or
  * before its right one when it was inserted at the start; an ID inserted next
  * to one of these joins its group. Copies repeated for any other reason, such
  * as two moves of the same row, anchor nothing. Reads each Yjs item's
- * neighbours at insert time; `migrated` says whether an element was written
- * by a migration.
+ * neighbours at insert time; `sharedRun` says whether an element was written
+ * by a migration or a seed.
  */
 export function insertedNextToRepeats(
   raw: Y.Array<string>,
-  migrated: (client: number, clock: number) => boolean,
+  sharedRun: (client: number, clock: number) => boolean,
 ): Reanchor[] {
   type Element = {
     value: string;
@@ -171,7 +171,7 @@ export function insertedNextToRepeats(
     if (seen.has(e.value)) {
       repeats.add(e.key);
       const [client, clock] = e.key.split(':').map(Number);
-      if (migrated(client, clock)) anchors.set(e.key, e.value);
+      if (sharedRun(client, clock)) anchors.set(e.key, e.value);
     }
     seen.add(e.value);
   }

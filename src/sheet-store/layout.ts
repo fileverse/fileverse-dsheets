@@ -34,19 +34,36 @@ export const STORE_FORMAT = 2;
 /** Meta key under which a v1 migration records the clock range of its own writes. */
 export const migratedByKey = (client: number) => `v1MigratedBy:${client}`;
 
-/** Whether the Yjs clock `clock` of `client` falls inside that client's migration writes. */
-export function writtenByMigration(
+/** Meta key under which a sheet created with fixed IDs records the clock range of its own writes. */
+export const seededByKey = (client: number) => `seededBy:${client}`;
+export const isSeedKey = (key: string) => key.startsWith('seededBy:');
+
+function inRecordedRange(
   meta: Y.Map<unknown>,
-  client: number,
+  key: string,
   clock: number,
 ): boolean {
-  const range = meta.get(migratedByKey(client));
+  const range = meta.get(key);
   return (
     Array.isArray(range) &&
     clock >= (range[0] as number) &&
     clock < (range[1] as number)
   );
 }
+
+/** Whether the Yjs clock `clock` of `client` falls inside that client's migration writes. */
+export const writtenByMigration = (
+  meta: Y.Map<unknown>,
+  client: number,
+  clock: number,
+): boolean => inRecordedRange(meta, migratedByKey(client), clock);
+
+/** Whether the Yjs clock `clock` of `client` falls inside the writes that seeded the sheet. */
+export const writtenBySeed = (
+  meta: Y.Map<unknown>,
+  client: number,
+  clock: number,
+): boolean => inRecordedRange(meta, seededByKey(client), clock);
 
 export const workbookTypeName = (root: string, name: string) =>
   `${root}/${name}`;
