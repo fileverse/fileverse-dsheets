@@ -35,6 +35,17 @@ Scenarios are plain objects in `scenarios/*.ts`. `singleLegTests` (in
 (in `*.collab.spec.ts`) runs their two-window split. A leg that cannot prove
 its build or mode is reported as BLOCKED with the reason.
 
+Areas: `edit`, `structure`, `history`, `tabs`, `formatting`, `rules`, `files`
+(single and two-window legs), `concurrency` and `mixed` (two windows only).
+To run one area:
+
+    npx playwright test --project=single scenarios/rules.single.spec.ts
+    npx playwright test --project=collab --workers=1 scenarios/rules.collab.spec.ts
+
+`npx playwright test --project=probe probes/ui.probe.spec.ts` checks every UI
+helper against main, branch and branch with the store on; run it first after a
+UI change in the package.
+
 `main` is built from the merge-base with one demo-only change: the demo
 connects to the collaboration server when it opens, so a main window can join a
 room. The builds table in SUMMARY names it.
