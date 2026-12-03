@@ -23,11 +23,9 @@ import {
   type SheetStoreState,
 } from '../hooks/use-sheet-store';
 import type { SheetStoreEvent } from '../../sheet-binding/binding';
-import {
-  STORE_SUPPORTED_FORMAT,
-  lockWorkbookReadOnly,
-  watchFormatGate,
-} from '../utils/format-gate';
+import { lockWorkbookReadOnly, watchFormatGate } from '../utils/format-gate';
+import { sheetModeForFormat, type SheetMode } from '../utils/sheet-mode';
+import { useSheetFormat } from '../hooks/use-sheet-format';
 import { useEditorSync } from '../hooks/use-editor-sync';
 import {
   getWorkbookHydrationReason,
@@ -83,9 +81,11 @@ export interface EditorContextType {
   isAuthorized: boolean;
   /** True once the sheet's meta.format is above what this client supports. */
   formatLocked?: boolean;
-  /** Store mode is on for this editor. */
-  sheetStore: boolean;
-  /** The store binding and its engine sheets, once a v2 sheet is open in store mode. */
+  /** How the sheet runs, decided by its stored format. */
+  sheetMode: SheetMode;
+  /** The `sheetStore` prop: a new sheet is created as v2. */
+  createAsStore: boolean;
+  /** The store binding and its engine sheets, once a v2 sheet is open. */
   sheetStoreState: SheetStoreState | null;
   dataBlockCalcFunction: { [key: string]: { [key: string]: any } };
   /** In store mode, the data-block list last read from the store. */
@@ -390,8 +390,10 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     onRemoteApplied,
     onIndexedDbError,
     localStoreId,
-    !!sheetStore,
   );
+
+  const sheetFormat = useSheetFormat(ydocRef.current, dsheetId);
+  const sheetMode = sheetModeForFormat(sheetFormat);
 
   // A collaborator may upgrade the sheet to a format this client cannot write.
   // Lock the editor read-only as soon as the doc says so, on open or later.
@@ -400,25 +402,20 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   useEffect(() => {
     const ydoc = ydocRef.current;
     if (!isContentBootstrapReady || !ydoc) return undefined;
-    const unwatch = watchFormatGate(
-      ydoc,
-      dsheetId,
-      () => {
-        lockWorkbookReadOnly(sheetEditorRef.current);
-        setFormatLocked(true);
-      },
-      sheetStore ? STORE_SUPPORTED_FORMAT : undefined,
-    );
+    const unwatch = watchFormatGate(ydoc, dsheetId, () => {
+      lockWorkbookReadOnly(sheetEditorRef.current);
+      setFormatLocked(true);
+    });
     return () => {
       unwatch();
       setFormatLocked(false);
     };
-  }, [isContentBootstrapReady, ydocRef, dsheetId, sheetStore]);
+  }, [isContentBootstrapReady, ydocRef, dsheetId]);
 
   // Set once the host notifier below exists.
   const onStoreUserEditRef = useRef<() => void>(() => {});
   const sheetStoreState = useSheetStore({
-    enabled: !!sheetStore,
+    format: sheetFormat,
     ready: isContentBootstrapReady,
     ydoc: ydocRef.current,
     dsheetId,
@@ -641,8 +638,13 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     onDataBlockEvent,
     resolvedAllowComments,
     collaboration?.enabled === true,
-    !!sheetStore,
+    sheetMode,
   );
+
+  // Outside v1 mode, v1 sheets read before a format change are not the sheet.
+  useEffect(() => {
+    if (sheetMode !== 'v1') currentDataRef.current = [];
+  }, [sheetMode, currentDataRef]);
 
   // In store mode data blocks and live queries come from the store, and data
   // blocks are read again whenever a change can add, move or remove one.
@@ -670,7 +672,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     handleOnChangePortalUpdate,
     syncStatus,
     isDataLoaded,
-    isReadOnly,
+    isReadOnly: isReadOnly || sheetMode !== 'v1',
     remoteUpdateRef,
     structuralRemountPendingRef,
     collabSyncing: isCollabSyncing,
@@ -788,7 +790,8 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
       initialiseLiveQueryData,
       isReadOnly,
       formatLocked,
-      sheetStore: !!sheetStore,
+      sheetMode,
+      createAsStore: !!sheetStore,
       sheetStoreState,
       handleOnChangePortalUpdate,
       // Socket.IO collab
@@ -840,6 +843,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     initialiseLiveQueryData,
     isReadOnly,
     formatLocked,
+    sheetMode,
     sheetStore,
     sheetStoreState,
     collaboration?.enabled,

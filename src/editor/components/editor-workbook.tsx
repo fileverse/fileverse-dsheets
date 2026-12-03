@@ -74,7 +74,7 @@ import {
   bindingMountKey,
   syncEditorDataBlocks,
 } from '../hooks/use-sheet-store';
-import { readStoreFormat } from '../../sheet-store';
+import { workbookWaitsForStore } from '../utils/sheet-mode';
 import { hooksForMode } from './store-mode-hooks';
 import { storeSheetIdSettings } from '../utils/store-tab-ids';
 // import { useEditorData } from '../hooks/use-editor-data';
@@ -179,7 +179,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     onDataBlockEvent,
     smartContract,
     handleOnChangePortalUpdate,
-    sheetStore,
+    sheetMode,
     sheetStoreState,
   } = useEditor();
 
@@ -308,7 +308,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     const setContext = sheetEditorRef.current?.getWorkbookSetContext?.() as
       | ((updater: (draft: any) => void) => void)
       | undefined;
-    if (!ydoc || !setContext || sheetStoreState) return;
+    if (!ydoc || !setContext || sheetMode !== 'v1') return;
 
     const names = readDefinedNamesFromYdoc(ydoc, dsheetId);
     remoteUpdateRef.current = true;
@@ -322,7 +322,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
         remoteUpdateRef.current = false;
       });
     }
-  }, [dsheetId, remoteUpdateRef, sheetEditorRef, ydocRef, sheetStoreState]);
+  }, [dsheetId, remoteUpdateRef, sheetEditorRef, ydocRef, sheetMode]);
 
   // Rehydrate named ranges after Workbook remount (Context resets to []).
   useEffect(() => {
@@ -337,7 +337,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
   // Collaborative / IDB updates to the workbook-level definedNames map.
   useEffect(() => {
     const ydoc = ydocRef.current;
-    if (!ydoc || !dsheetId || sheetStoreState) return undefined;
+    if (!ydoc || !dsheetId || sheetMode !== 'v1') return undefined;
     const map = getDefinedNamesYMap(ydoc, dsheetId);
     const onChange = () => {
       applyDefinedNamesFromYdoc();
@@ -351,7 +351,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     ydocRef,
     applyDefinedNamesFromYdoc,
     forceSheetRender,
-    sheetStoreState,
+    sheetMode,
   ]);
 
   const awarenessRef = useRef(awareness);
@@ -383,7 +383,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
         dataBlockCalcFunction,
         storeBlocksAtRender,
       );
-    } else if (dataBlockCalcFunction) {
+    } else if (dataBlockCalcFunction && sheetMode === 'v1') {
       dataBlockListYdocUpdate({
         sheetEditorRef,
         ydocRef,
@@ -825,16 +825,9 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     sheetStoreState,
   ]);
 
-  // A v2 sheet whose store is being opened again (ready, read-only or format
-  // changed) has no Workbook until the new binding has loaded it.
-  const ydoc = ydocRef.current;
-  if (
-    sheetStore &&
-    !sheetStoreState &&
-    ydoc &&
-    readStoreFormat(ydoc, dsheetId) === 2
-  )
-    return null;
+  // A v2 sheet whose store is being opened (first load, read-only or format
+  // changed) has no Workbook until the binding has loaded it.
+  if (workbookWaitsForStore(sheetMode, !!sheetStoreState)) return null;
 
   return React.cloneElement(workbookElement, {
     sidebarActivePanel,

@@ -49,6 +49,7 @@ import { shouldInitializeDefaultWorkbook } from './hooks/collaboration-lifecycle
 import { INIT_ORIGIN } from './utils/content-change';
 import { FORMAT_LOCKED_MESSAGE, isFormatLocked } from './utils/format-gate';
 import { initNewStoreSheet } from './utils/init-store-sheet';
+import { shouldRenderSheet as canRenderSheet } from './utils/sheet-mode';
 
 // Use the types defined in types.ts
 type OnboardingHandler = OnboardingHandlerType;
@@ -143,7 +144,8 @@ const EditorContent = ({
     isAuthorized,
     smartContract,
     formatLocked,
-    sheetStore,
+    sheetMode,
+    createAsStore,
     sheetStoreState,
   } = useEditor();
   const isReadOnly = Boolean(isReadOnlyProp) || Boolean(formatLocked);
@@ -377,10 +379,13 @@ const EditorContent = ({
     [renderNavbar, editorValues],
   );
 
-  const shouldRenderSheet =
-    sheetStore && sheetStoreState
-      ? true
-      : currentDataRef.current.length > 0 || (isNewSheet && !sheetStore);
+  const shouldRenderSheet = canRenderSheet({
+    mode: sheetMode,
+    storeLoaded: !!sheetStoreState,
+    v1SheetCount: currentDataRef.current.length,
+    isNewSheet: !!isNewSheet,
+    createAsStore,
+  });
 
   // [DSheet:Skeleton] Why the workbook is hidden behind the skeleton.
   const showSkeletonOnly = loading || !shouldRenderSheet;
@@ -503,7 +508,7 @@ const EditorContent = ({
       return;
     }
 
-    if (sheetStore) {
+    if (createAsStore) {
       initNewStoreSheet(ydocRef.current, dsheetId, isLocalStoreSynced());
       return;
     }
@@ -535,7 +540,7 @@ const EditorContent = ({
     dsheetId,
     ydocRef,
     currentDataRef,
-    sheetStore,
+    createAsStore,
   ]);
 
   return (

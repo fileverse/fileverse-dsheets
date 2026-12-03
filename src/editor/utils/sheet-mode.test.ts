@@ -7,6 +7,7 @@ import {
   sheetModeForFormat,
   shouldRenderSheet,
   subscribeSheetFormat,
+  workbookWaitsForStore,
   type SheetMode,
 } from './sheet-mode';
 
@@ -78,4 +79,15 @@ describe('shouldRenderSheet', () => {
       ).toBe(expected);
     },
   );
+});
+
+describe('workbookWaitsForStore', () => {
+  it.each<[SheetMode, boolean, boolean]>([
+    ['v1', false, false],
+    ['store', false, true],
+    ['store', true, false],
+    ['locked', false, true],
+  ])('%s, loaded %s -> %s', (mode, storeLoaded, expected) => {
+    expect(workbookWaitsForStore(mode, storeLoaded)).toBe(expected);
+  });
 });

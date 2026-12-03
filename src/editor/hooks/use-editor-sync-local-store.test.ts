@@ -55,8 +55,6 @@ const renderEditorSync = (
       undefined,
       undefined,
       () => {},
-      undefined,
-      true,
     );
     return null;
   };

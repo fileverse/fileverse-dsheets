@@ -3,7 +3,6 @@ import isEqual from 'lodash/isEqual';
 import type * as Y from 'yjs';
 import {
   createSheetStore,
-  readStoreFormat,
   type BatchOrigin,
   type SheetStore,
 } from '../../sheet-store';
@@ -106,11 +105,11 @@ export async function loadSheetBinding(
 }
 
 /**
- * In store mode, opens the sheet store once the doc is bootstrapped and holds
- * a v2 sheet, and builds the engine sheets from it.
+ * Opens the sheet store once the doc is bootstrapped and holds a v2 sheet, and
+ * builds the engine sheets from it.
  */
 export function useSheetStore({
-  enabled,
+  format,
   ready,
   ydoc,
   dsheetId,
@@ -119,7 +118,8 @@ export function useSheetStore({
   onEvent,
   onUserEdit,
 }: {
-  enabled: boolean;
+  /** The sheet's stored format. */
+  format: number;
   ready: boolean;
   ydoc: Y.Doc | null;
   dsheetId: string;
@@ -129,22 +129,12 @@ export function useSheetStore({
   /** Called after each store change a user action here made, so the host hears of it. */
   onUserEdit?: () => void;
 }): SheetStoreState | null {
-  const [format, setFormat] = useState(1);
   const [state, setState] = useState<SheetStoreState | null>(null);
   const callbacks = useRef({ getFingerprint, onEvent, onUserEdit });
   callbacks.current = { getFingerprint, onEvent, onUserEdit };
 
   useEffect(() => {
-    if (!enabled || !ready || !ydoc) return undefined;
-    const meta = ydoc.getMap(`${dsheetId}/meta`);
-    const read = () => setFormat(readStoreFormat(ydoc, dsheetId));
-    read();
-    meta.observe(read);
-    return () => meta.unobserve(read);
-  }, [enabled, ready, ydoc, dsheetId]);
-
-  useEffect(() => {
-    if (!enabled || !ready || !ydoc || format !== 2) return undefined;
+    if (!ready || !ydoc || format !== 2) return undefined;
     const store = createSheetStore(ydoc, dsheetId, {
       getFingerprint: () => callbacks.current.getFingerprint() ?? '',
       readOnly,
@@ -168,7 +158,7 @@ export function useSheetStore({
       store.destroy();
       setState(null);
     };
-  }, [enabled, ready, ydoc, dsheetId, format, readOnly]);
+  }, [ready, ydoc, dsheetId, format, readOnly]);
 
   return state;
 }

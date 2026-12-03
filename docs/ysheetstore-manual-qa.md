@@ -303,3 +303,18 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:** nothing to run by hand.
 
 **Status:** not run by hand. Covered by `editor/utils/sheet-mode.test.ts` and `editor/hooks/use-sheet-format.test.ts`.
+
+## TEC-3427 slice 3, task 2: the editor opens a sheet in the mode its format needs
+
+**Setup:** `cd demo && npx vite --port 5173`. In the demo, `?store=1` and no `store=1` use different local databases, so a sheet made with one is empty under the other. To open a v2 sheet with the prop off, copy the `updates` rows of the IndexedDB database `tab-<sessionStorage 'dsheet-demo-tab'>` into a new database named by the sheet ID (stores `updates`, auto-increment, and `custom`). Keep the browser visible: in a hidden pane screenshots can show a stale loading skeleton.
+
+**Test:**
+
+1. `?store=1`, new sheet: type in A1. The value shows.
+2. Open that sheet without `store=1` (after the copy above): the value shows, another cell can be edited, and both survive a reload. The stored doc is still format 2 with an empty v1 array.
+3. New sheet without `store=1`: it is v1, a cell can be edited, and the value survives a reload. The stored doc has no format key.
+4. With collaboration: join, with the prop off, a room whose sheet is v2. The sheet opens in store mode and stays editable.
+5. A sheet with format above 2: the locked message shows and no workbook is shown.
+6. A v2 sheet with a data block: it refreshes without writing a v1 array.
+
+**Status:** 1 to 3 run once in the demo on 2026-12-03. 4 to 6 not run. Covered by `editor/utils/sheet-mode.test.ts`, `editor/utils/bootstrap-sheets.test.ts`, `editor/utils/format-gate.test.ts` and `editor/hooks/use-editor-sync.test.ts`.

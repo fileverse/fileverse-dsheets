@@ -48,3 +48,15 @@ export function shouldRenderSheet({
   if (mode === 'store') return storeLoaded;
   return v1SheetCount > 0 || (isNewSheet && !createAsStore);
 }
+
+/**
+ * True while no Workbook may mount: a sheet outside v1 mode whose store is not
+ * loaded. The v1 Workbook would show a default sheet or a migrated sheet's old
+ * v1 content.
+ */
+export function workbookWaitsForStore(
+  mode: SheetMode,
+  storeLoaded: boolean,
+): boolean {
+  return mode !== 'v1' && !storeLoaded;
+}

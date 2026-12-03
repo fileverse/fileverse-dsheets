@@ -38,7 +38,6 @@ export const useEditorSync = (
   onRemoteApplied?: (update: Uint8Array) => void,
   onIndexedDbError?: (error: Error) => void,
   localStoreId?: string,
-  sheetStore = false,
 ) => {
   // Names the local database and labels snapshots; dsheetId stays the root key.
   const storeId = localStoreId ?? dsheetId;
@@ -122,7 +121,7 @@ export const useEditorSync = (
     (generation: number) => {
       // dDoc parity: host/published state is present in the one Y.Doc before
       // SyncManager is allowed to connect.
-      if (!formatLockedFor(ydoc, dsheetId, sheetStore)) {
+      if (!formatLockedFor(ydoc, dsheetId)) {
         mergePublishedContentIntoYdoc(ydoc, portalContent);
       }
 
@@ -137,7 +136,7 @@ export const useEditorSync = (
       setSyncStatus('synced');
       setIsContentBootstrapReady(true);
     },
-    [dsheetId, portalContent, ydoc, sheetStore],
+    [dsheetId, portalContent, ydoc],
   );
 
   const bootstrapEditorIndexedDB = useCallback(async () => {

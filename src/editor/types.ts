@@ -167,7 +167,7 @@ export interface DsheetProps {
    * rows the live doc never loaded, so rebuilding it can drop unpublished
    * edits. Check with `isPersistenceSyncTimeoutError` before rebuilding. */
   onIndexedDbError?: (error: Error) => void;
-  /** Opens new and v2 sheets through the sheet store. v1 sheets open as before. */
+  /** Format of new sheets: v2 through the sheet store when true. Existing sheets open by their stored format. */
   sheetStore?: boolean;
   /** Counted events from the sheet store binding, for the host's logs. */
   onSheetStoreEvent?: (event: SheetStoreEvent) => void;
