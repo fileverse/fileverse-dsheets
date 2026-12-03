@@ -3,7 +3,12 @@ import path from 'node:path';
 import { test, type Browser } from '@playwright/test';
 import { exportXlsx, openNewSheet, openTab, reloadReady } from '../ui/sheet';
 import { exportProblem, readXlsx } from '../read/export';
-import { evidencePaths, fileEvidence } from '../report/evidence';
+import {
+  attemptTag,
+  evidencePaths,
+  fileEvidence,
+  keepEvidence,
+} from '../report/evidence';
 import { SELECTORS } from '../ui/selectors';
 import { readSettled, readTabs } from '../read/page';
 import { proveSide } from './proof';
@@ -125,7 +130,10 @@ export async function runLeg(
 ): Promise<LegRecord> {
   const run = process.env.E2E_RUN_DIR!;
   const side = (target: TargetName, store: boolean) => {
-    const tag = `${scenario.id}.${leg}.${right}.${target}-${store ? 'store' : 'v1'}`;
+    const tag = attemptTag(
+      `${scenario.id}.${leg}.${right}.${target}-${store ? 'store' : 'v1'}`,
+      test.info().retry,
+    );
     const exportTo =
       leg === 'store-on' ? path.join(run, 'exports', `${tag}.xlsx`) : undefined;
     return runSide(browser, scenario, target, store, { tag, exportTo });
@@ -146,6 +154,8 @@ export async function runLeg(
     test: test.info().titlePath.slice(1).join(' '),
     leg,
     right,
+    attempt: test.info().retry,
+    declared: scenario.legs,
     left: summary(l),
     rightSide: summary(r),
   };
@@ -161,36 +171,31 @@ export async function runLeg(
     };
     return finish(record);
   }
-  if (l.exportIssue && r.exportIssue) {
-    const record: LegRecord = {
-      ...base,
-      verdict: 'BLOCKED',
-      diffs: [],
-      unmet: [],
-      knownHits: [],
-      blocked: `export failed on both sides: ${l.exportIssue}`,
-    };
-    return finish(record);
-  }
-  const exportDiffs = [
-    ...(l.exportIssue !== r.exportIssue
-      ? [
-          {
-            tab: '*',
-            cell: null,
-            field: 'export',
-            left: l.exportIssue ?? 'ok',
-            right: r.exportIssue ?? 'ok',
-          },
-        ]
-      : []),
-    ...(l.exported && r.exported
-      ? diffSnapshots(l.exported, r.exported).map((d) => ({
-          ...d,
-          field: `export:${d.field}`,
-        }))
-      : []),
-  ];
+  const exportsFailed =
+    l.exportIssue && r.exportIssue
+      ? `export failed on both sides: ${l.exportIssue} / ${r.exportIssue}`
+      : undefined;
+  const exportDiffs = exportsFailed
+    ? []
+    : [
+        ...(l.exportIssue !== r.exportIssue
+          ? [
+              {
+                tab: '*',
+                cell: null,
+                field: 'export',
+                left: l.exportIssue ?? 'ok',
+                right: r.exportIssue ?? 'ok',
+              },
+            ]
+          : []),
+        ...(l.exported && r.exported
+          ? diffSnapshots(l.exported, r.exported).map((d) => ({
+              ...d,
+              field: `export:${d.field}`,
+            }))
+          : []),
+      ];
   const reloadLoss = diffSnapshots(r.after, r.reloaded).map((d) => ({
     ...d,
     field: `reload:${d.field}`,
@@ -223,5 +228,8 @@ export async function runLeg(
     ),
     knownHits: judged.knownHits,
   };
+  if (exportsFailed && !keepEvidence(record.verdict))
+    return finish({ ...record, verdict: 'BLOCKED', blocked: exportsFailed });
+  if (exportsFailed) record.note = exportsFailed;
   return finish(record);
 }

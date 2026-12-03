@@ -116,3 +116,113 @@ test('dropdowns, links and the filter read by cell name, with shared dropdown en
   });
   expect(tab.filter).toBe('{"columns":{},"range":"A1:C10"}');
 });
+
+const dropdownFromDialog = {
+  type: 'dropdown',
+  type2: '',
+  rangeTxt: 'A1:A5',
+  value1: 'a,b',
+  value2: '',
+  validity: '',
+  remote: false,
+  prohibitInput: false,
+  hintShow: false,
+  hintValue: '',
+  checked: false,
+};
+
+test('a dropdown reads the same whether the engine kept its dialog fields or the store dropped them, and a checkbox keeps its state', () => {
+  const stored: Record<string, unknown> = { ...dropdownFromDialog };
+  delete stored.rangeTxt;
+  delete stored.checked;
+  const v1 = snapshotOf([
+    sheet({
+      dataVerification: {
+        '0_0': dropdownFromDialog,
+        '0_1': { type: 'checkbox', value1: 'y', value2: 'n', checked: true },
+      },
+    }),
+  ]).tabs[0];
+  const store = snapshotOf([
+    sheet({
+      dataVerification: {
+        '0_0': stored,
+        '0_1': { type: 'checkbox', value1: 'y', value2: 'n', checked: false },
+      },
+    }),
+  ]).tabs[0];
+  expect(store.validations!.A1).toBe(v1.validations!.A1);
+  expect(store.validations!.B1).not.toBe(v1.validations!.B1);
+});
+
+test('a literal-condition rule reads the same with an empty condition range or none', () => {
+  const rule = {
+    type: 'default',
+    cellrange: [{ row: [1, 3], column: [0, 0] }],
+    format: { textColor: '#000000', cellColor: '#ff0000' },
+    conditionName: 'greaterThan',
+    conditionRange: [],
+    conditionValue: ['5'],
+  };
+  const stored: Record<string, unknown> = { ...rule };
+  delete stored.conditionRange;
+  const v1 = snapshotOf([sheet({ luckysheet_conditionformat_save: [rule] })]);
+  const store = snapshotOf([
+    sheet({ luckysheet_conditionformat_save: [stored] }),
+  ]);
+  expect(store.tabs[0].rules).toEqual(v1.tabs[0].rules);
+});
+
+test('borders and format ranges compare as sets, with a border over several selections read once per selection', () => {
+  const v1 = snapshotOf([
+    sheet({
+      config: {
+        borderInfo: [
+          {
+            rangeType: 'range',
+            borderType: 'border-all',
+            style: 1,
+            color: '#000',
+            range: [
+              { row: [0, 1], column: [0, 0] },
+              { row: [3, 4], column: [2, 2] },
+            ],
+          },
+        ],
+        cellFormatRanges: [
+          { row: [0, 9], column: [0, 0], bl: 1 },
+          { row: [0, 4], column: [0, 0], it: 1 },
+        ],
+      },
+    }),
+  ]);
+  const store = snapshotOf([
+    sheet({
+      config: {
+        borderInfo: [
+          {
+            rangeType: 'range',
+            borderType: 'border-all',
+            style: 1,
+            color: '#000',
+            range: [{ row: [3, 4], column: [2, 2] }],
+          },
+          {
+            rangeType: 'range',
+            borderType: 'border-all',
+            style: 1,
+            color: '#000',
+            range: [{ row: [0, 1], column: [0, 0] }],
+          },
+        ],
+        cellFormatRanges: [
+          { row: [0, 4], column: [0, 0], it: 1 },
+          { row: [0, 9], column: [0, 0], bl: 1 },
+        ],
+      },
+    }),
+  ]);
+  expect(store.tabs[0].borders).toEqual(v1.tabs[0].borders);
+  expect(store.tabs[0].formatRanges).toEqual(v1.tabs[0].formatRanges);
+  expect(v1.tabs[0].borders).toHaveLength(2);
+});

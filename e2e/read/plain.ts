@@ -38,7 +38,9 @@ export function plain(value: unknown): unknown {
   if (typeof o.row_index === 'number' && typeof o.col_index === 'number')
     out.cell = a1(o.row_index, o.col_index);
   for (const k of Object.keys(o).sort()) {
-    if (DROP.has(k) || o[k] == null || o[k] === '') continue;
+    const v = o[k];
+    if (DROP.has(k) || v == null || v === '') continue;
+    if (Array.isArray(v) && v.length === 0) continue;
     if ((k === 'row' || k === 'column') && 'range' in out) continue;
     if ((k === 'row_index' || k === 'col_index') && 'cell' in out) continue;
     out[k] = plain(o[k]);
@@ -47,9 +49,25 @@ export function plain(value: unknown): unknown {
   return keys.length === 1 && keys[0] === 'range' ? out.range : out;
 }
 
+export function validationItem(item: unknown): unknown {
+  if (!item || typeof item !== 'object') return item;
+  const rule = { ...(item as Record<string, unknown>) };
+  delete rule.rangeTxt;
+  if (rule.type !== 'checkbox') delete rule.checked;
+  return rule;
+}
+
+export function perSelection(entry: unknown): unknown[] {
+  const e = entry as { rangeType?: unknown; range?: unknown };
+  if (e?.rangeType !== 'range' || !Array.isArray(e.range) || e.range.length < 2)
+    return [entry];
+  return e.range.map((sel) => ({ ...e, range: [sel] }));
+}
+
 export function keyed(
   map: unknown,
   defs: unknown[] = [],
+  shape: (entry: unknown) => unknown = (x) => x,
 ): Record<string, string> {
   const out: Record<string, string> = {};
   if (!map || typeof map !== 'object') return out;
@@ -57,7 +75,7 @@ export function keyed(
     const m = /^(\d+)_(\d+)$/.exec(key);
     const entry = typeof v === 'number' ? defs[v] : v;
     if (!m || entry == null) continue;
-    out[a1(Number(m[1]), Number(m[2]))] = stable(plain(entry));
+    out[a1(Number(m[1]), Number(m[2]))] = stable(plain(shape(entry)));
   }
   return out;
 }

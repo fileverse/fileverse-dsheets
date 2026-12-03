@@ -15,7 +15,7 @@ import { settle } from '../collab/settle';
 import { diffSnapshots, formatDiff } from '../read/diff';
 import { judge, read, type Verdict } from '../report/verdict';
 import { recordLeg, type LegRecord, type SideSummary } from '../report/record';
-import { evidencePaths, fileEvidence } from '../report/evidence';
+import { attemptTag, evidencePaths, fileEvidence } from '../report/evidence';
 import { proveSide } from './proof';
 import type { Scenario } from './model';
 import type { Snapshot } from '../read/types';
@@ -35,6 +35,11 @@ type Session = {
 };
 
 const EMPTY: Snapshot = { tabs: [] };
+
+export const offSplitBlocked = (off: { settled: boolean; blocked?: string }) =>
+  off.blocked || !off.settled
+    ? `store-off split not compared: ${off.blocked ?? 'v1 did not settle'}`
+    : undefined;
 
 const unseen = (store: boolean): SideSummary => ({
   target: 'branch',
@@ -91,7 +96,10 @@ async function session(
 ): Promise<Session> {
   const split = scenario.twoWindows!;
   const log = new EventLog();
-  const tag = `${scenario.id}.two-windows.${store ? 'store' : 'v1'}`;
+  const tag = attemptTag(
+    `${scenario.id}.two-windows.${store ? 'store' : 'v1'}`,
+    test.info().retry,
+  );
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
   });
@@ -201,6 +209,8 @@ export async function runTwoWindowLeg(
     test: test.info().titlePath.slice(1).join(' '),
     leg: 'two-windows' as const,
     right: 'branch',
+    attempt: test.info().retry,
+    declared: scenario.legs,
     left: on.sides[0],
     rightSide: on.sides[1],
   };
@@ -237,10 +247,8 @@ export async function runTwoWindowLeg(
   if (!scenario.twoWindows!.convergesInV1) return done('PASS', []);
   const off = await session(browser, scenario, false);
   shots.push(...off.shots);
-  if (off.blocked || !off.settled)
-    return done('PASS', [], {
-      note: `store-off split not compared: ${off.blocked ?? 'v1 did not settle'}`,
-    });
+  const offBlocked = offSplitBlocked(off);
+  if (offBlocked) return done('BLOCKED', [], { blocked: offBlocked });
   const judged = judge({
     leg: 'two-windows',
     diffs: diffSnapshots(off.a, on.a),

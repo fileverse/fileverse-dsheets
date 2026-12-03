@@ -61,3 +61,25 @@ test('an export that is missing or empty while the sheet has cells is a problem'
   expect(exportProblem(full, full)).toBeUndefined();
   expect(exportProblem(tab({}), tab({}))).toBeUndefined();
 });
+
+test('a sheet whose only cells are formatted but empty has nothing an export must carry', () => {
+  const tab = (cells: Snapshot['tabs'][number]['cells']) => ({
+    tabs: [
+      {
+        name: 'Sheet1',
+        hidden: false,
+        cells,
+        merges: [],
+        hiddenRows: [],
+        hiddenCols: [],
+        rowHeights: {},
+        colWidths: {},
+        frozen: null,
+      },
+    ],
+  });
+  const styled = tab({
+    A1: { text: null, formula: null, value: null, style: '{"bg":"#ff0000"}' },
+  });
+  expect(exportProblem(styled, tab({}))).toBeUndefined();
+});

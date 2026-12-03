@@ -61,18 +61,23 @@ test('MIX-a a main window and a branch window edit one v1 sheet and converge', a
 test('MIX-b (C-02) a main window that joins a v2 sheet locks and writes nothing', async ({
   browser,
 }) => {
+  let owner: Awaited<ReturnType<typeof proveSide>> | undefined;
+  let before: Awaited<ReturnType<typeof readSnapshot>> = { tabs: [] };
+  let writers: number[] = [];
   const pair = await openPair(
     browser,
     { target: 'branch', store: true },
     { target: 'main' },
     (p) => typeAt(p, 'A1', 'kept'),
+    async (a) => {
+      owner = await proveSide(a, 'branch', true);
+      before = await readSnapshot(a);
+      writers = await readWriters(a);
+    },
   );
   try {
     test.skip(!!pair.blocked, `BLOCKED: ${pair.blocked}`);
-    const owner = await proveSide(pair.a, 'branch', true);
-    test.skip(!!owner.blocked, `BLOCKED: window A: ${owner.blocked}`);
-    const before = await readSnapshot(pair.a);
-    const writers = await readWriters(pair.a);
+    test.skip(!!owner?.blocked, `BLOCKED: window A: ${owner?.blocked}`);
     const locked = await pair.b
       .locator(SELECTORS.lockedMessage)
       .waitFor({ state: 'visible', timeout: 60_000 })

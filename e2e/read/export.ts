@@ -58,7 +58,14 @@ export async function readXlsx(file: string): Promise<Snapshot> {
 }
 
 const cellCount = (s: Snapshot) =>
-  s.tabs.reduce((n, t) => n + Object.keys(t.cells).length, 0);
+  s.tabs.reduce(
+    (n, t) =>
+      n +
+      Object.values(t.cells).filter(
+        (c) => c.text != null || c.formula != null || c.value != null,
+      ).length,
+    0,
+  );
 
 export function exportProblem(after: Snapshot, exported: Snapshot | null) {
   if (!exported) return 'no exported file';

@@ -22,3 +22,6 @@ export function fileEvidence(
   for (const f of files) fs.rmSync(f, { force: true });
   return undefined;
 }
+
+export const attemptTag = (tag: string, attempt: number) =>
+  attempt ? `${tag}.retry${attempt}` : tag;

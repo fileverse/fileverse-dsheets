@@ -15,6 +15,7 @@ export async function openPair(
   a: { target: TargetName; store: boolean },
   b: { target: TargetName; joinStore?: boolean },
   setup: Steps,
+  beforeJoin?: Steps,
 ) {
   const log = new EventLog();
   const context = await browser.newContext({
@@ -48,6 +49,7 @@ export async function openPair(
       close,
       blocked: 'the invite is not for the sheet window A opened',
     };
+  if (beforeJoin) await beforeJoin(pageA);
   const joined = await joinFromInvite(browser, invite, b.target, log, 'b', {
     store: b.joinStore,
     selfCheckMs: 2000,

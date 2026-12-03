@@ -1,5 +1,5 @@
 import type { CellSnap, RawCell, RawSheet, Snapshot, TabSnap } from './types';
-import { keyed, plain } from './plain';
+import { keyed, perSelection, plain, validationItem } from './plain';
 import { stable } from './stable';
 import type { RawCellObject } from './types';
 
@@ -106,12 +106,21 @@ export function tabSnap(raw: RawSheet): TabSnap {
       ]),
     ),
     frozen: raw.frozen ? JSON.stringify(raw.frozen) : null,
-    borders: (cfg.borderInfo ?? []).map((b) => stable(plain(b))),
-    formatRanges: (cfg.cellFormatRanges ?? []).map((f) => stable(plain(f))),
+    borders: (cfg.borderInfo ?? [])
+      .flatMap(perSelection)
+      .map((b) => stable(plain(b)))
+      .sort(),
+    formatRanges: (cfg.cellFormatRanges ?? [])
+      .map((f) => stable(plain(f)))
+      .sort(),
     rules: (raw.luckysheet_conditionformat_save ?? []).map((r) =>
       stable(plain(r)),
     ),
-    validations: keyed(raw.dataVerification, raw.dataVerificationDefs ?? []),
+    validations: keyed(
+      raw.dataVerification,
+      raw.dataVerificationDefs ?? [],
+      validationItem,
+    ),
     filter: raw.filter_select
       ? stable(
           plain({ range: plain(raw.filter_select), columns: raw.filter ?? {} }),

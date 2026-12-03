@@ -2,7 +2,12 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { evidencePaths, fileEvidence, keepEvidence } from './evidence';
+import {
+  attemptTag,
+  evidencePaths,
+  fileEvidence,
+  keepEvidence,
+} from './evidence';
 
 test('evidence is kept for every verdict except a pass', () => {
   expect(
@@ -35,4 +40,13 @@ test('a leg keeps the evidence files that exist when it does not pass, and delet
   expect(fileEvidence('PASS', [shot, missing], dir)).toBeUndefined();
   expect(fs.existsSync(shot)).toBe(false);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a retry gets its own evidence names, so a passing retry cannot delete the failed attempt's files", () => {
+  expect(attemptTag('EDIT-05.store-on.branch.branch-store', 0)).toBe(
+    'EDIT-05.store-on.branch.branch-store',
+  );
+  expect(attemptTag('EDIT-05.store-on.branch.branch-store', 1)).toBe(
+    'EDIT-05.store-on.branch.branch-store.retry1',
+  );
 });

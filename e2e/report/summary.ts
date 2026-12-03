@@ -1,13 +1,29 @@
-import { redact, type LegRecord } from './record';
+import {
+  latestAttempts,
+  legKey as key,
+  redact,
+  type LegRecord,
+} from './record';
 import type { Outcome } from './outcomes';
 
-const key = (r: LegRecord) => `${r.scenario} ${r.leg} ${r.right}`;
+const LEG_TITLE = /^(\S+) (prop-off|store-on|two-windows)$/;
 const isOracle = (r: LegRecord) => r.right === 'known-bad';
-const evidence = (r: LegRecord) =>
-  (r.blocked
+const lines = (r: LegRecord) =>
+  r.blocked
     ? [r.blocked]
-    : [...r.unmet, ...r.diffs, ...r.knownHits.map((k) => `known ${k}`)]
-  ).join('<br>');
+    : [...r.unmet, ...r.diffs, ...r.knownHits.map((k) => `known ${k}`)];
+const evidence = (r: LegRecord, earlier: LegRecord[] = []) =>
+  [
+    ...lines(r),
+    ...(r.note ? [r.note] : []),
+    ...earlier
+      .filter((e) => e.verdict !== r.verdict)
+      .flatMap((e) => [
+        `earlier attempt: ${e.verdict}`,
+        ...lines(e),
+        ...(e.evidence ?? []),
+      ]),
+  ].join('<br>');
 
 function shown(r: LegRecord, flaky: Set<string>) {
   if (isOracle(r))
@@ -23,7 +39,11 @@ export function summarize(records: LegRecord[], outcomes: Outcome[]): string {
   const flaky = new Set(
     outcomes.filter((o) => o.result === 'FLAKY').map((o) => o.title),
   );
-  const all = [...records].sort((a, b) => key(a).localeCompare(key(b)));
+  const attempts = latestAttempts(records);
+  const earlierOf = new Map(attempts.map((a) => [key(a.latest), a.earlier]));
+  const all = attempts
+    .map((a) => a.latest)
+    .sort((a, b) => key(a).localeCompare(key(b)));
   const oracle = all.filter(isOracle);
   const broken = oracle.some(
     (r) => r.verdict !== 'REGRESSION' && r.verdict !== 'BLOCKED',
@@ -54,14 +74,28 @@ export function summarize(records: LegRecord[], outcomes: Outcome[]): string {
           '',
         ];
   const judged = rows.filter((r) => !isOracle(r));
-  const scenarios = [...new Set(judged.map((r) => r.scenario))].sort();
+  const stopped = others.flatMap((o) => {
+    const m = LEG_TITLE.exec(o.title);
+    return m ? [{ scenario: m[1], leg: m[2], result: o.result }] : [];
+  });
+  const scenarios = [
+    ...new Set([...judged, ...stopped].map((r) => r.scenario)),
+  ].sort();
   const legOf = (scenario: string, leg: string) => {
     const r = judged.find((x) => x.scenario === scenario && x.leg === leg);
-    return r ? shown(r, flaky) : 'NOT RUN';
+    if (r) return shown(r, flaky);
+    const s = stopped.find((x) => x.scenario === scenario && x.leg === leg);
+    if (s) return s.result;
+    const declared = judged.find(
+      (x) => x.scenario === scenario && x.declared,
+    )?.declared;
+    return declared && !declared.includes(leg as never) ? '-' : 'NOT RUN';
   };
   const tally = (verdict: string) =>
     judged.filter((r) => shown(r, flaky) === verdict).length;
-  const coverage = `Coverage: ${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'}, ${judged.length} legs judged (${[
+  const plural = (n: number, word: string) =>
+    `${n} ${word}${n === 1 ? '' : 's'}`;
+  const coverage = `Coverage: ${plural(scenarios.length, 'scenario')}, ${judged.length} legs judged (${[
     'PASS',
     'EXPECTED',
     'KNOWN',
@@ -71,7 +105,9 @@ export function summarize(records: LegRecord[], outcomes: Outcome[]): string {
     'BLOCKED',
   ]
     .map((v) => `${tally(v)} ${v}`)
-    .join(', ')}), ${others.length} tests without a leg verdict.`;
+    .join(
+      ', ',
+    )}), ${stopped.length ? `${plural(stopped.length, 'leg')} stopped before a verdict, ` : ''}${others.length} tests without a leg verdict.`;
   return [
     '# End-to-end run',
     '',
@@ -99,7 +135,7 @@ export function summarize(records: LegRecord[], outcomes: Outcome[]): string {
     '| -- | -- | -- | -- | -- |',
     ...rows.map(
       (r) =>
-        `| ${r.scenario} | ${r.leg} | ${r.right} | ${shown(r, flaky)} | ${evidence(r)} |`,
+        `| ${r.scenario} | ${r.leg} | ${r.right} | ${shown(r, flaky)} | ${evidence(r, earlierOf.get(key(r)))} |`,
     ),
     '',
     ...(others.length

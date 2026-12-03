@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
-import { redact, redactUrl, type LegRecord } from './record';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { recordLeg, redact, redactUrl, type LegRecord } from './record';
 import { summarize } from './summary';
 import { compareRuns } from './compare';
 import { outcomesOf, type Outcome } from './outcomes';
@@ -203,4 +206,71 @@ test('one row per scenario shows each leg, and the builds table names demo patch
     '| main v1 | abc1234, format 1, demo patched: connect-on-open |',
   );
   expect(md).toContain('Coverage: 1 scenario, 3 legs judged');
+});
+
+test("a FLAKY leg shows its latest attempt once, with the failed attempt's lines kept", () => {
+  const failed: LegRecord = {
+    ...rec('EDIT-05', 'FAIL'),
+    attempt: 0,
+    evidence: ['evidence/x.png'],
+  };
+  const passed: LegRecord = { ...rec('EDIT-05', 'PASS'), attempt: 1 };
+  const md = summarize(
+    [oracle('REGRESSION'), failed, passed],
+    [{ title: 'EDIT-05 store-on', result: 'FLAKY', reason: '' }],
+  );
+  expect(md.match(/\| EDIT-05 \| store-on \| branch \|/g)).toHaveLength(1);
+  expect(md).toContain(
+    '| EDIT-05 | store-on | branch | FLAKY | earlier attempt: FAIL<br>Sheet1!A1 text: "a" vs "b"<br>evidence/x.png |',
+  );
+  expect(
+    compareRuns([rec('EDIT-05', 'PASS')], [failed, passed]).changed,
+  ).toEqual([]);
+});
+
+test('the scenario table shows a leg that stopped without a verdict by its test result, and a leg the scenario does not have as a dash', () => {
+  const declared: LegRecord = {
+    ...rec('EDIT-05', 'PASS'),
+    declared: ['prop-off', 'store-on'],
+  };
+  const md = summarize(
+    [oracle('REGRESSION'), declared],
+    [
+      { title: 'EDIT-05 prop-off', result: 'FAIL', reason: 'Timeout' },
+      { title: 'C-09 two-windows', result: 'FAIL', reason: 'Timeout' },
+    ],
+  );
+  expect(md).toContain('| EDIT-05 | FAIL | PASS | - |');
+  expect(md).toContain('| C-09 | NOT RUN | NOT RUN | FAIL |');
+  expect(md).toContain('2 legs stopped before a verdict');
+});
+
+test('a leg note is shown with its evidence', () => {
+  const md = summarize(
+    [
+      oracle('REGRESSION'),
+      { ...rec('EDIT-05', 'PASS'), note: 'checked by hand' },
+    ],
+    [],
+  );
+  expect(md).toContain(
+    '| EDIT-05 | store-on | branch | PASS | checked by hand |',
+  );
+});
+
+test('a retry writes its own verdict file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-record-'));
+  const was = process.env.E2E_RUN_DIR;
+  process.env.E2E_RUN_DIR = dir;
+  try {
+    recordLeg({ ...rec('EDIT-05', 'FAIL'), attempt: 0 });
+    recordLeg({ ...rec('EDIT-05', 'PASS'), attempt: 1 });
+    expect(fs.readdirSync(path.join(dir, 'verdicts')).sort()).toEqual([
+      'EDIT-05.store-on.branch.json',
+      'EDIT-05.store-on.branch.retry1.json',
+    ]);
+  } finally {
+    process.env.E2E_RUN_DIR = was;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
