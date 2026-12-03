@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { SELECTORS } from './selectors';
-import { clickCell, colCenterX, home } from './grid';
+import { clickCell, colCenterX, expectSelected, home } from './grid';
 import { focusGrid, parseRef } from './sheet';
 import { mustChange } from './guard';
 import { readColWidths, readRowHeights } from '../read/page';
@@ -60,6 +60,7 @@ export async function openRowMenu(page: Page, row: number, label: string) {
     button: 'right',
     position: { x: 10, y: rowHeaderY(heights, row) },
   });
+  await expectSelected(page, `right-click on row ${row}`, row - 1, null);
   await menuItem(page, label);
 }
 
@@ -77,6 +78,7 @@ export async function openColMenu(page: Page, col: string, label: string) {
     button: 'right',
     position: { x: colCenterX(widths, c), y: 12 },
   });
+  await expectSelected(page, `right-click on column ${col}`, null, c);
   await menuItem(page, label);
 }
 

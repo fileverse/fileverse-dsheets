@@ -10,6 +10,8 @@ type SplitBase = {
   a: Steps;
   b: Steps;
   order: 'parallel' | 'a-then-b';
+  offline?: 'both' | 'b';
+  then?: { b: Steps; check: (snap: Snapshot) => string[] };
 };
 
 export type TwoWindowSplit = SplitBase &

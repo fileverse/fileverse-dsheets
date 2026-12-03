@@ -6,12 +6,14 @@ import { SELECTORS } from '../ui/selectors';
 import { EventLog } from '../fixtures/events';
 import { inviteSheet } from '../collab/invite';
 import {
+  goOffline,
+  goOnline,
   joinFromInvite,
   startCollaboration,
   waitCollabStatus,
   waitForMarker,
 } from '../collab/session';
-import { settle } from '../collab/settle';
+import { caughtUp, settle } from '../collab/settle';
 import { diffSnapshots, formatDiff } from '../read/diff';
 import { judge, read, type Verdict } from '../report/verdict';
 import { recordLeg, type LegRecord, type SideSummary } from '../report/record';
@@ -20,7 +22,8 @@ import { proveSide } from './proof';
 import { splitOf, type Scenario } from './model';
 import { checkEveryTab } from './self-check';
 import { CONTEXT } from '../fixtures/context';
-import type { Snapshot } from '../read/types';
+import type { Checkpoint, Snapshot } from '../read/types';
+import { checkpointDiffs, checkpointsOf } from './checkpoint';
 
 export const MARKER_A = { tab: 'Sheet1', cell: 'Z1', text: 'sync-a' };
 export const MARKER_B = { tab: 'Sheet1', cell: 'Z2', text: 'sync-b' };
@@ -28,6 +31,7 @@ export const MARKER_B = { tab: 'Sheet1', cell: 'Z2', text: 'sync-b' };
 type Session = {
   settled: boolean;
   a: Snapshot;
+  checkpoints: Checkpoint[];
   b: Snapshot;
   sides: [SideSummary, SideSummary];
   failing: string[];
@@ -111,6 +115,7 @@ async function session(
   ): Promise<Session> => ({
     settled: false,
     a: EMPTY,
+    checkpoints: [],
     b: EMPTY,
     sides,
     failing: [],
@@ -156,19 +161,63 @@ async function session(
         proofBlocked,
       );
     const problems: string[] = [];
+    const offline: [string, Page][] =
+      split.offline === 'both'
+        ? [
+            ['a', a],
+            ['b', b.page],
+          ]
+        : split.offline === 'b'
+          ? [['b', b.page]]
+          : [];
+    if (offline.length) {
+      const online = await goOffline(offline);
+      if (online) {
+        await goOnline(offline);
+        return stop(
+          [
+            await sideOf(a, store, log, 'a', null),
+            await sideOf(b.page, store, log, 'b', null),
+          ],
+          `offline not reached in window ${online}`,
+        );
+      }
+    }
     if (split.order === 'parallel') {
       await Promise.all([split.a(a), split.b(b.page)]);
+      if (offline.length) {
+        await goOnline(offline);
+        await waitCollabStatus(a);
+        await waitCollabStatus(b.page);
+        await caughtUp(a, b.page);
+      }
       await typeAt(a, MARKER_A.cell, MARKER_A.text);
     } else {
       await split.a(a);
+      await goOnline(offline);
       await typeAt(a, MARKER_A.cell, MARKER_A.text);
       if (!(await waitForMarker(b.page, MARKER_A, 60_000)))
         problems.push("window B never showed window A's edits");
       else await split.b(b.page);
     }
-    await typeAt(b.page, MARKER_B.cell, MARKER_B.text);
-    const typed = Date.now();
-    const result = await settle(a, b.page, [MARKER_A, MARKER_B]);
+    if (!split.then) await typeAt(b.page, MARKER_B.cell, MARKER_B.text);
+    let typed = Date.now();
+    let result = await settle(
+      a,
+      b.page,
+      split.then ? [MARKER_A] : [MARKER_A, MARKER_B],
+    );
+    if (result.settled && split.then) {
+      const first = split.check ?? (() => []);
+      problems.push(
+        ...first(result.a).map((p) => `A before the second phase: ${p}`),
+        ...first(result.b).map((p) => `B before the second phase: ${p}`),
+      );
+      await split.then.b(b.page);
+      await typeAt(b.page, MARKER_B.cell, MARKER_B.text);
+      typed = Date.now();
+      result = await settle(a, b.page, [MARKER_B]);
+    }
     let selfCheck: boolean | null = null;
     let missing: string | undefined;
     if (store) {
@@ -183,14 +232,16 @@ async function session(
           : undefined;
       selfCheck = !missing;
     }
-    if (result.settled && split.check)
+    const finalCheck = split.then?.check ?? split.check;
+    if (result.settled && finalCheck)
       problems.push(
-        ...split.check(result.a).map((p) => `A: ${p}`),
-        ...split.check(result.b).map((p) => `B: ${p}`),
+        ...finalCheck(result.a).map((p) => `A: ${p}`),
+        ...finalCheck(result.b).map((p) => `B: ${p}`),
       );
     return {
       settled: result.settled,
       a: result.a,
+      checkpoints: checkpointsOf(a),
       b: result.b,
       sides: [
         await sideOf(a, store, log, 'a', selfCheck),
@@ -260,20 +311,36 @@ export async function runTwoWindowLeg(
   shots.push(...off.shots);
   const offBlocked = offSplitBlocked(off);
   if (offBlocked) return done('BLOCKED', [], { blocked: offBlocked });
+  const judged = judgeSplits(scenario, off, on);
+  return done(judged.verdict, judged.diffs, {
+    unmet: judged.unmet,
+    knownHits: judged.knownHits,
+  });
+}
+
+type Split = { a: Snapshot; checkpoints: Checkpoint[] };
+
+export function judgeSplits(scenario: Scenario, off: Split, on: Split) {
   const judged = judge({
     leg: 'two-windows',
-    diffs: diffSnapshots(off.a, on.a),
+    diffs: [
+      ...diffSnapshots(off.a, on.a),
+      ...checkpointDiffs(off.checkpoints, on.checkpoints),
+    ],
     left: off.a,
     right: on.a,
     intended: scenario.intended,
     known: scenario.known,
     failingEvents: [],
+    checkpoints: { left: off.checkpoints, right: on.checkpoints },
   });
-  return done(judged.verdict, judged.unexplained.map(formatDiff), {
+  return {
+    verdict: judged.verdict,
+    diffs: judged.unexplained.map(formatDiff),
     unmet: judged.unmet.map(
       (e) =>
-        `${e.tab}!${e.cell} ${e.field}: want ${JSON.stringify(e.left)} / ${JSON.stringify(e.right)}, got ${JSON.stringify(read(off.a, e))} / ${JSON.stringify(read(on.a, e))}`,
+        `${e.tab}!${e.cell} ${e.field}: want ${JSON.stringify(e.left)} / ${JSON.stringify(e.right)}, got ${JSON.stringify(read(off.a, e, off.checkpoints))} / ${JSON.stringify(read(on.a, e, on.checkpoints))}`,
     ),
     knownHits: judged.knownHits,
-  });
+  };
 }

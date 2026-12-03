@@ -181,3 +181,20 @@ export function readFocus(
     };
   });
 }
+
+export function readSelection(
+  page: Page,
+): Promise<{ row: [number, number]; column: [number, number] } | null> {
+  return page.evaluate(() => {
+    const handle = (window as unknown as PageGlobals).__dsheetRef?.current;
+    const sel = handle?.getSelection()?.at(-1);
+    if (!sel?.row || !sel?.column) return null;
+    return {
+      row: [sel.row[0], sel.row[1] ?? sel.row[0]] as [number, number],
+      column: [sel.column[0], sel.column[1] ?? sel.column[0]] as [
+        number,
+        number,
+      ],
+    };
+  });
+}

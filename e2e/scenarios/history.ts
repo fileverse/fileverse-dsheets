@@ -127,6 +127,7 @@ export const HIST_06 = scenario(
       ...refAfterTabDelete('store-on', 'tab-done'),
       ...refAfterTabDelete('store-on', 'export'),
       ...refAfterTabDelete('two-windows'),
+      ...refAfterTabDelete('two-windows', 'tab-done'),
     ],
   },
 );

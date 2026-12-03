@@ -154,7 +154,7 @@ for (const [target, store] of sides)
       expect(t.cells.A3.style).toContain('"bg"');
       expect(t.borders?.length).toBeGreaterThan(0);
       expect(t.merges).toEqual(['F1:G2']);
-      expect(t.cells.A4.style).toContain('"tb"');
+      expect(t.cells.A4.style).toMatch(/"tb":"(2|wrap)"/);
       await undo(page);
       await redo(page);
     });
@@ -209,7 +209,7 @@ for (const [target, store] of sides)
       expect(await text(page, 'H5')).toBe('1');
     });
 
-    test('every other helper changes something', async ({ browser }) => {
+    test('every other helper has its effect', async ({ browser }) => {
       const page = await open(browser);
       for (const [ref, v] of [
         ['A1', '1'],
@@ -225,26 +225,44 @@ for (const [target, store] of sides)
       await toolbarToggle(page, 'strike-through');
       await setFontSize(page, '18');
       await alignH(page, 'center');
+      const a1 = (await tab(page)).cells.A1.style;
+      expect(a1).toContain('"it":"1"');
+      expect(a1).toContain('"cl":"1"');
+      expect(a1).toContain('"fs":"18"');
+      expect(a1).toMatch(/"ht":"(0|center)"/);
       await selectRange(page, 'D1:E2');
       await setBorder(page, 'outside');
+      expect(JSON.stringify((await tab(page)).borders)).toContain('outside');
       await mergeCells(page, 'Merge Horizontally');
+      expect((await tab(page)).merges.sort()).toEqual(['D1:E1', 'D2:E2']);
       await mergeCells(page, 'Unmerge');
+      expect((await tab(page)).merges).toEqual([]);
       await rowMenu(page, 4, 'Hide selected Row');
+      expect((await tab(page)).hiddenRows).toHaveLength(1);
       await mustChange(page, 'unhide rows', async () => {
         await focusGrid(page);
         await page.keyboard.press('ControlOrMeta+Shift+9');
       });
+      expect((await tab(page)).hiddenRows).toEqual([]);
       await rowMenu(page, 2, 'Freeze upto current row');
+      expect((await tab(page)).frozen).not.toBeNull();
       await cutSelection(page, 'C1');
       await pasteAt(page, 'C5');
+      expect(await text(page, 'C5')).toBe('c');
+      expect(await text(page, 'C1')).toBeNull();
       await selectRange(page, 'B1');
       await cellMenu(page, 'B1', 'Delete cells', 'Delete cells and shift up');
+      expect(await text(page, 'B1')).toBeNull();
       await addRule(page, 'A1:A3', 'Greater than', '1');
+      expect((await tab(page)).rules).toHaveLength(1);
       await editRule(page, 'A1:A3', 0, '2');
+      expect((await tab(page)).rules?.[0]).toContain('"conditionValue":["2"]');
       await deleteRule(page, 'A1:A3', 0);
+      expect((await tab(page)).rules ?? []).toEqual([]);
       await insertLink(page, 'F3', 'x', 'https://example.com');
+      expect((await tab(page)).hyperlinks?.F3).toContain('example.com');
       await removeLink(page, 'F3');
-      expect((await tab(page)).frozen).not.toBeNull();
+      expect((await tab(page)).hyperlinks?.F3).toBeUndefined();
     });
 
     test('files', async ({ browser }) => {

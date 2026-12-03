@@ -1,7 +1,12 @@
 import type { Page } from '@playwright/test';
 import { focusGrid, gotoCell, parseRef } from './sheet';
 import { mustChange } from './guard';
-import { readColWidths, readRowHeights } from '../read/page';
+import {
+  readActiveHidden,
+  readColWidths,
+  readRowHeights,
+  readSelection,
+} from '../read/page';
 import { rowHeaderY } from '../collab/rows';
 
 export const colCenterX = (widths: number[], col: number) =>
@@ -13,8 +18,44 @@ export async function home(page: Page) {
   await page.keyboard.press('Control+Home');
 }
 
+type Span = { row: [number, number]; column: [number, number] };
+
+export const covers = (sel: Span | null, r: number | null, c: number | null) =>
+  !!sel &&
+  (r === null || (sel.row[0] <= r && r <= sel.row[1])) &&
+  (c === null || (sel.column[0] <= c && c <= sel.column[1]));
+
+const colName = (c: number): string =>
+  c < 26
+    ? String.fromCharCode(65 + c)
+    : colName(Math.floor(c / 26) - 1) + colName(c % 26);
+
+export function hiddenOnPath(
+  r: number,
+  c: number,
+  hidden: { rows: number[]; cols: number[] },
+) {
+  const row = hidden.rows.filter((h) => h <= r).sort((x, y) => x - y)[0];
+  if (row !== undefined) return `row ${row + 1} is hidden`;
+  const col = hidden.cols.filter((h) => h <= c).sort((x, y) => x - y)[0];
+  if (col !== undefined) return `column ${colName(col)} is hidden`;
+  return undefined;
+}
+
+export async function expectSelected(
+  page: Page,
+  what: string,
+  r: number | null,
+  c: number | null,
+) {
+  if (!covers(await readSelection(page), r, c))
+    throw new Error(`${what}: the selection does not cover it`);
+}
+
 export async function cellPoint(page: Page, ref: string) {
   const { r, c } = parseRef(ref);
+  const hidden = hiddenOnPath(r, c, await readActiveHidden(page));
+  if (hidden) throw new Error(`cannot click ${ref} with the mouse: ${hidden}`);
   const heights = await readRowHeights(page, r + 1);
   const widths = await readColWidths(page, c + 1);
   return { x: colCenterX(widths, c), y: rowHeaderY(heights, r + 1) };
@@ -33,6 +74,8 @@ export async function clickCell(
     button: opts.button ?? 'left',
     modifiers: opts.modifiers,
   });
+  const { r, c } = parseRef(ref);
+  await expectSelected(page, `click on ${ref}`, r, c);
 }
 
 export async function selectRange(page: Page, range: string) {

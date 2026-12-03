@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { isSettled } from './settle';
+import { isSettled, sameSheets } from './settle';
+import { stillOnline } from './session';
 import type { Snapshot } from '../read/types';
 
 const snap = (cells: Snapshot['tabs'][number]['cells']): Snapshot => ({
@@ -99,4 +100,25 @@ test('comment markers do not stop two windows from settling (threads stay in the
       { tab: 'Sheet1', cell: 'Z1', text: 'sync-a' },
     ]),
   ).toBe(true);
+});
+
+test('a window whose collaboration still reads ready has not gone offline', () => {
+  expect(
+    stillOnline([
+      ['a', 'reconnecting'],
+      ['b', 'ready'],
+    ]),
+  ).toBe('b');
+  expect(
+    stillOnline([
+      ['a', 'reconnecting'],
+      ['b', 'connecting'],
+    ]),
+  ).toBeUndefined();
+});
+
+test('two windows show the same sheet when their cells agree', () => {
+  const a = snap({ A1: cell('x') });
+  expect(sameSheets(a, snap({ A1: cell('x') }))).toBe(true);
+  expect(sameSheets(a, snap({ A1: cell('y') }))).toBe(false);
 });

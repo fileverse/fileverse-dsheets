@@ -13,6 +13,7 @@ import {
 import { createFilter, filterOut } from '../ui/panels';
 import { mergeCells, toolbarToggle } from '../ui/toolbar';
 import { checkpoint } from './checkpoint';
+import type { Snapshot } from '../read/types';
 import { scenario, type Scenario, type Steps } from './model';
 
 export const column = async (page: Page, col: string, values: string[]) => {
@@ -115,6 +116,30 @@ const sortIt: Steps = async (page) => {
   await cellMenu(page, 'A1', 'Ascending sort');
 };
 
+export const sortCheck = (snap: Snapshot): string[] => {
+  const cells = snap.tabs[0]?.cells ?? {};
+  const want: Record<string, [string | null, string]> = {
+    A6: ['=SUM(A1:A5)', '15'],
+    C1: ['=A3', '3'],
+  };
+  for (let r = 1; r <= 5; r += 1) {
+    want[`A${r}`] = [null, String(r)];
+    want[`B${r}`] = [`=A${r}*10`, String(r * 10)];
+  }
+  const show = (formula: string | null, text: string | null | undefined) =>
+    formula ? `${formula} ${JSON.stringify(text)}` : JSON.stringify(text);
+  return Object.keys(want)
+    .sort()
+    .flatMap((ref) => {
+      const [formula, text] = want[ref];
+      const got = cells[ref];
+      if ((got?.formula ?? null) === formula && got?.text === text) return [];
+      return [
+        `${ref} is ${show(got?.formula ?? null, got?.text)}, want ${show(formula, text)}`,
+      ];
+    });
+};
+
 export const STR_05 = scenario(
   'STR-05',
   'Sort a range that holds formulas, with formulas outside it',
@@ -129,19 +154,7 @@ export const STR_05 = scenario(
       b: async () => undefined,
       order: 'a-then-b',
       convergesInV1: false,
-      check: (snap) => {
-        const cells = snap.tabs[0]?.cells ?? {};
-        const got = [1, 2, 3, 4, 5].map((r) => [
-          cells[`A${r}`]?.text,
-          cells[`B${r}`]?.text,
-        ]);
-        const want = [1, 2, 3, 4, 5].map((r) => [String(r), String(r * 10)]);
-        return JSON.stringify(got) === JSON.stringify(want)
-          ? []
-          : [
-              `A1:B5 reads ${JSON.stringify(got)}, want ${JSON.stringify(want)}`,
-            ];
-      },
+      check: sortCheck,
     },
   },
 );

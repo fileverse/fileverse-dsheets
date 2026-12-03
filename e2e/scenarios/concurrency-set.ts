@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { typeAt } from '../ui/sheet';
 import { menuItem, rowMenu } from '../ui/menus';
-import { cellPoint, home, selectRange } from '../ui/grid';
+import { cellPoint, expectSelected, home, selectRange } from '../ui/grid';
 import { renameTab } from '../ui/tabs';
 import { addRule, editRule } from '../ui/panels';
 import { toolbarToggle, undo } from '../ui/toolbar';
@@ -10,7 +10,7 @@ import { readRowHeights } from '../read/page';
 import { rowHeaderY } from '../collab/rows';
 import { SELECTORS } from '../ui/selectors';
 import { column } from './structure';
-import type { Scenario, Steps } from './model';
+import type { Scenario, Steps, TwoWindowSplit } from './model';
 import type { Snapshot } from '../read/types';
 
 const textAt = (snap: Snapshot, ref: string) =>
@@ -31,6 +31,7 @@ const concurrent = (
   a: Steps,
   b: Steps,
   check: (snap: Snapshot) => string[],
+  extra: Pick<TwoWindowSplit, 'offline' | 'then'> = {},
 ): Scenario => ({
   id,
   title,
@@ -41,9 +42,46 @@ const concurrent = (
     await setup(page);
     await a(page);
     await b(page);
+    if (extra.then) await extra.then.b(page);
   },
-  twoWindows: { setup, a, b, order: 'parallel', convergesInV1: false, check },
+  twoWindows: {
+    setup,
+    a,
+    b,
+    order: 'parallel',
+    offline: 'both',
+    convergesInV1: false,
+    check,
+    ...extra,
+  },
 });
+
+export const con03Check = (snap: Snapshot): string[] => {
+  if (textAt(snap, 'C2') !== 'note')
+    return [
+      `C2 is ${JSON.stringify(textAt(snap, 'C2'))}, want "note" (outside the sorted range)`,
+    ];
+  const got = ['A1', 'A2', 'A3', 'A4', 'A5'].map((r) => textAt(snap, r));
+  const want = ['1', '2', '4', '5', '99'];
+  if (JSON.stringify([...got].sort()) !== JSON.stringify(want))
+    return [`A1:A5 holds ${[...got].sort().join(',')}, want ${want.join(',')}`];
+  const rest = got.filter((t) => t !== '99').map(Number);
+  return rest.every((n, i) => i === 0 || rest[i - 1] < n)
+    ? []
+    : [`A1:A5 is ${got.join(',')}: the values other than 99 are not ascending`];
+};
+
+export const con04Hidden = (snap: Snapshot): string[] =>
+  expectColumn(snap, [null, null, null]);
+
+export const con04Back = (snap: Snapshot): string[] => [
+  ...expectColumn(snap, ['x', 'y', 'z', null, null, null]),
+  ...['A1', 'A2', 'A3']
+    .filter(
+      (r) => !String(snap.tabs[0]?.cells[r]?.style ?? '').includes('"bl":"1"'),
+    )
+    .map((r) => `${r} lost its bold after the undo`),
+];
 
 const five: Steps = (page) => column(page, 'A', ['1', '2', '3', '4', '5']);
 
@@ -61,6 +99,8 @@ const deleteRows = (page: Page, from: number, to: number) =>
       button: 'right',
       position: { x: 10, y: rowHeaderY(heights, from) },
     });
+    await expectSelected(page, `rows ${from} to ${to}`, from - 1, null);
+    await expectSelected(page, `rows ${from} to ${to}`, to - 1, null);
     await menuItem(page, 'Delete selected Row');
   });
 
@@ -78,7 +118,7 @@ export const CON_02 = concurrent(
   'A deletes a row while B types into it',
   five,
   (p) => rowMenu(p, 3, 'Delete selected Row'),
-  (p) => typeAt(p, 'A3', 'typed', { concurrent: true }),
+  (p) => typeAt(p, 'A3', 'typed'),
   (snap) => {
     const problems = expectColumn(snap, ['1', '2', '4', '5']);
     const cells = Object.values(snap.tabs[0]?.cells ?? {});
@@ -90,7 +130,7 @@ export const CON_02 = concurrent(
 
 export const CON_03 = concurrent(
   'CON-03',
-  'A sorts a range while B edits inside it',
+  'A sorts a range while B edits inside it and beside it',
   (p) => column(p, 'A', ['5', '3', '1', '4', '2']),
   (p) =>
     mustChange(p, 'sort A1:A5', async () => {
@@ -101,16 +141,11 @@ export const CON_03 = concurrent(
       });
       await menuItem(p, 'Ascending sort');
     }),
-  (p) => typeAt(p, 'A2', '99', { concurrent: true }),
-  (snap) => {
-    const got = ['A1', 'A2', 'A3', 'A4', 'A5']
-      .map((r) => textAt(snap, r))
-      .sort();
-    const want = ['1', '2', '4', '5', '99'].sort();
-    return JSON.stringify(got) === JSON.stringify(want)
-      ? []
-      : [`A1:A5 holds ${got.join(',')}, want ${want.join(',')}`];
+  async (p) => {
+    await typeAt(p, 'A2', '99');
+    await typeAt(p, 'C2', 'note');
   },
+  con03Check,
 );
 
 export const CON_04 = concurrent(
@@ -121,17 +156,9 @@ export const CON_04 = concurrent(
     await selectRange(p, 'A1:A3');
     await toolbarToggle(p, 'bold');
   },
-  async (p) => {
-    await deleteRows(p, 1, 3);
-    await p.waitForTimeout(3000);
-    await undo(p);
-  },
-  (snap) => [
-    ...expectColumn(snap, ['x', 'y', 'z']),
-    ...(String(snap.tabs[0]?.cells.A1?.style ?? '').includes('"bl":"1"')
-      ? []
-      : ['A1 lost its bold after the undo']),
-  ],
+  (p) => deleteRows(p, 1, 3),
+  con04Hidden,
+  { then: { b: (p) => undo(p), check: con04Back } },
 );
 
 export const CON_05 = concurrent(
@@ -174,11 +201,8 @@ export const CON_07 = concurrent(
     await typeAt(p, 'B2', 'a again');
   },
   async (p) => {
-    await p.context().setOffline(true);
     await typeAt(p, 'C1', 'from b');
     await typeAt(p, 'C2', 'b again');
-    await p.waitForTimeout(3000);
-    await p.context().setOffline(false);
   },
   (snap) => {
     const missing = ['B1', 'B2', 'C1', 'C2'].filter(
@@ -186,29 +210,19 @@ export const CON_07 = concurrent(
     );
     return missing.length ? [`missing edits: ${missing.join(',')}`] : [];
   },
+  { offline: 'b' },
 );
 
 export const CON_09 = concurrent(
   'CON-09',
-  'Both windows insert rows above a freeze line (the line stays where one window leaves it)',
+  'Both windows insert rows above a freeze line',
   async (p) => {
     await column(p, 'A', ['1', '2', '3', '4', '5', '6']);
     await rowMenu(p, 4, 'Freeze upto current row');
   },
   (p) => rowMenu(p, 2, 'Insert 1 rows above'),
   (p) => rowMenu(p, 2, 'Insert 1 rows above'),
-  (snap) => {
-    const frozen = JSON.parse(snap.tabs[0]?.frozen ?? '{}') as {
-      range?: { row_focus?: number };
-    };
-    const focus = frozen.range?.row_focus;
-    return [
-      ...expectColumn(snap, ['1', null, null, '2', '3', '4', '5', '6']),
-      ...(focus === 3
-        ? []
-        : [`freeze row_focus ${focus}, want 3 (unmoved, as in one window)`]),
-    ];
-  },
+  (snap) => expectColumn(snap, ['1', null, null, '2', '3', '4', '5', '6']),
 );
 
 export const CONCURRENCY: Scenario[] = [

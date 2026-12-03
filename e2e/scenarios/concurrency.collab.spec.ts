@@ -9,6 +9,8 @@ import { settle } from '../collab/settle';
 import { typeAt, waitReady } from '../ui/sheet';
 import { diffSnapshots, formatDiff } from '../read/diff';
 import { column } from './structure';
+import { proveSide } from './proof';
+import { checkEveryTab } from './self-check';
 
 twoWindowTests([C_01, ...CONCURRENCY]);
 
@@ -38,9 +40,14 @@ test('CON-08 a late joiner opens the sheet mid-session and converges', async ({
     );
     try {
       await waitReady(late.page);
+      for (const page of [pair.a, pair.b, late.page]) {
+        const proof = await proveSide(page, 'branch', true);
+        test.skip(!!proof.blocked, `BLOCKED: ${proof.blocked}`);
+      }
       await typeAt(late.page, 'B3', 'c-edit');
       await typeAt(pair.a, MARKER_A.cell, MARKER_A.text);
       await typeAt(pair.b, MARKER_B.cell, MARKER_B.text);
+      const typed = Date.now();
       const ab = await settle(pair.a, pair.b, [MARKER_A, MARKER_B]);
       const ac = await settle(pair.a, late.page, [MARKER_A, MARKER_B]);
       expect(
@@ -54,6 +61,15 @@ test('CON-08 a late joiner opens the sheet mid-session and converges', async ({
       expect(
         ['B1', 'B2', 'B3'].map((r) => ac.b.tabs[0].cells[r]?.text),
       ).toEqual(['a-edit', 'b-edit', 'c-edit']);
+      for (const [page, label] of [
+        [pair.a, 'a'],
+        [pair.b, 'b'],
+        [late.page, 'c'],
+      ] as const)
+        expect(
+          await checkEveryTab(page, pair.log, label, typed),
+          `no self-check for this tab in window ${label}`,
+        ).toBeUndefined();
       expect(pair.log.failing()).toEqual([]);
     } finally {
       await late.close();

@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Browser, Page } from '@playwright/test';
 import { SELECTORS } from '../ui/selectors';
 import { gotoCell, waitReady } from '../ui/sheet';
+import { expectSelected } from '../ui/grid';
 import { readRowHeights, readSnapshot } from '../read/page';
 import { joinUrl } from './invite';
 import { rowHeaderY } from './rows';
@@ -59,6 +60,7 @@ export async function insertRowAbove(page: Page, row: number) {
     button: 'right',
     position: { x: 10, y: rowHeaderY(heights, row) },
   });
+  await expectSelected(page, `right-click on row ${row}`, row - 1, null);
   await page.locator(SELECTORS.insertRowAbove).click();
   await page.waitForTimeout(300);
 }
@@ -85,3 +87,33 @@ export const collabEnvLinked = () =>
       '.env',
     ),
   );
+
+export const stillOnline = (statuses: [string, string][]) =>
+  statuses.find(([, status]) => status === 'ready')?.[0];
+
+const readCollabStatus = async (page: Page) =>
+  (
+    (await page.locator(SELECTORS.collabMenu).first().getAttribute('title')) ??
+    ''
+  ).replace('Collab: ', '');
+
+export async function goOffline(
+  windows: [string, Page][],
+  timeoutMs = 15_000,
+): Promise<string | undefined> {
+  for (const [, page] of windows) await page.context().setOffline(true);
+  const until = Date.now() + timeoutMs;
+  let online: string | undefined;
+  do {
+    await windows[0][1].waitForTimeout(500);
+    const statuses: [string, string][] = [];
+    for (const [label, page] of windows)
+      statuses.push([label, await readCollabStatus(page)]);
+    online = stillOnline(statuses);
+  } while (online && Date.now() < until);
+  return online;
+}
+
+export async function goOnline(windows: [string, Page][]) {
+  for (const [, page] of windows) await page.context().setOffline(false);
+}
