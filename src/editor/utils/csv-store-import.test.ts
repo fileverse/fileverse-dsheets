@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { updateCell } from '../../sheet-engine/core/modules/cell';
 import { saveHyperlink } from '../../sheet-engine/core/modules/hyperlink';
 import { mergeCells } from '../../sheet-engine/core/modules/merge';
@@ -12,9 +12,13 @@ import {
   TAB,
   bindEngine,
   makeBoundPair,
+  newSheetDocs,
+  ROOT,
   type BoundEngine,
 } from '../../sheet-binding/testing/bound-engines';
+import { handleCSVUpload } from './csv-import';
 import { writeCsvIntoSheet, type CsvCell } from './csv-store-import';
+import { registerStoreBinding } from './import-target';
 
 beforeAll(loadEngineLocale);
 
@@ -211,4 +215,68 @@ describe('CSV with many links', () => {
     }
     expect([...a.events, ...b.events]).toEqual([]);
   }, 30000);
+});
+
+describe('handleCSVUpload on a mounted v2 editor, called without options', () => {
+  /** Node has no FileReader; the import uses only readAsText and onload. */
+  beforeAll(() => {
+    vi.stubGlobal(
+      'FileReader',
+      class {
+        onload: ((e: unknown) => void) | null = null;
+        readAsText(file: File) {
+          void file
+            .text()
+            .then((result) => this.onload?.({ target: { result } }));
+        }
+      },
+    );
+  });
+  afterAll(() => vi.unstubAllGlobals());
+
+  const upload = (
+    doc: Y.Doc,
+    handle: object,
+    importType = 'merge-current-dsheet',
+  ) =>
+    handleCSVUpload(
+      undefined,
+      doc,
+      () => {},
+      ROOT,
+      { current: null },
+      { current: handle } as never,
+      undefined,
+      new File(['name,qty\napple,3\n'], 'fruit.csv'),
+      importType,
+    );
+
+  const handleOf = (engine: BoundEngine) => ({
+    activateSheet: () => {},
+    getWorkbookContext: () => engine.ctx,
+  });
+
+  it('adds the CSV as a tab of the sheet, through the handle', async () => {
+    const [doc] = newSheetDocs();
+    const engine = await bindEngine(doc);
+    const handle = handleOf(engine);
+    registerStoreBinding(handle, () => engine.binding);
+    await upload(doc, handle);
+    await engine.binding.idle();
+    const added = engine.ctx.luckysheetfile.find((s) => s.name === 'fruit.csv');
+    expect(added?.data?.[1]?.[0]?.v).toBe('apple');
+    expect(doc.getArray(ROOT).length).toBe(0);
+  });
+
+  it.each(['merge-current-dsheet', 'new-dsheet', 'replace-current-sheet'])(
+    'rejects and leaves the doc alone when it cannot write: %s',
+    async (importType) => {
+      const [doc] = newSheetDocs();
+      const before = Y.encodeStateVector(doc);
+      await expect(upload(doc, {}, importType)).rejects.toThrow(
+        'dsheet import: the sheet cannot be written now',
+      );
+      expect(Y.encodeStateVector(doc)).toEqual(before);
+    },
+  );
 });

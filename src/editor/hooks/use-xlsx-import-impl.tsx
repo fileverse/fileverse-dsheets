@@ -4,7 +4,7 @@ import type { SheetBinding } from '../../sheet-binding/binding';
 import * as Y from 'yjs';
 import { Sheet, WorkbookInstance } from '@sheet-engine/react';
 import { migrateSheetFactoryForImport } from '../utils/migrate-new-yjs';
-import { isFormatLocked } from '../utils/format-gate';
+import { importTarget } from '../utils/import-target';
 import { ySheetArrayToPlain } from '../utils/update-ydoc';
 import {
   parseXlsxWorkbook,
@@ -206,6 +206,17 @@ export async function runXlsxFileUpload(
   }
   const file = input?.files?.[0] || fileArg;
 
+  /** Throws when the sheet cannot be written. */
+  const findTarget = (doc: Y.Doc) =>
+    importTarget({
+      handle: sheetEditorRef.current,
+      explicit: storeBinding,
+      doc,
+      dsheetId,
+    });
+  // Refuse before the seconds spent parsing; the write asks again.
+  if (ydocRef.current) findTarget(ydocRef.current);
+
   const workbookSettings = sheetEditorRef.current?.getSettings?.();
   const parseSettings: XlsxParseSettings = {
     workbookDefaultColWidth:
@@ -255,7 +266,9 @@ export async function runXlsxFileUpload(
   const sheets = parsed.sheets;
   const needsFormulaRecalc = sheetsNeedPostImportFormulaRecalc;
 
-  if (storeBinding) {
+  const target = ydocRef.current ? findTarget(ydocRef.current) : null;
+  const binding = target?.kind === 'store' ? target.binding : storeBinding;
+  if (binding) {
     const replace = importType !== 'merge-current-dsheet';
     if (!replace) {
       const usedNames = new Set<string>(
@@ -266,14 +279,14 @@ export async function runXlsxFileUpload(
         usedNames.add(sheet.name);
       });
     }
-    const [added] = storeBinding.importSheets(sheets as never, {
+    const [added] = binding.importSheets(sheets as never, {
       replace,
       names: excelEntriesToDefinedNames(
         parsed.definedNameEntries ?? [],
         sheets,
       ) as never,
     });
-    await storeBinding.idle();
+    await binding.idle();
     if (added) sheetEditorRef.current?.activateSheet({ id: added });
     setTimeout(() => {
       handleContentPortal?.();
@@ -316,7 +329,6 @@ export async function runXlsxFileUpload(
   });
 
   const ydoc = ydocRef.current;
-  if (isFormatLocked(ydoc, dsheetId)) return;
   ydoc.transact(() => {
     if (importType !== 'merge-current-dsheet') {
       sheetArray.delete(0, sheetArray.length);

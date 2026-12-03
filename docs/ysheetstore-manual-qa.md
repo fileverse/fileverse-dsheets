@@ -332,3 +332,17 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 5. Known open case: move a row before connecting. On one of the two devices the move is undone.
 
 **Status:** not run by hand. 1 to 4 are covered by `editor/utils/init-store-sheet.test.ts` (store level); 5 was seen only in a throwaway store test.
+
+## TEC-3427 slice 3, task 4: import into a mounted editor
+
+**Setup:** `cd demo && npx vite --port 5173`, open `?store=1` (a new v2 sheet).
+
+**Test:**
+
+1. Toolbar, Import .csv, "Insert new sheet(s)": a new tab holds the CSV, and it survives a reload.
+2. The same with .xlsx and .ods, and with the other import locations.
+3. As a host, call `handleCSVUpload` with the editor handle and no options: the CSV lands in the sheet.
+4. An import that cannot write (a read-only v2 sheet, or one still loading) shows an `Import failed` toast and changes nothing.
+5. On a v1 sheet, import still works as before.
+
+**Status:** 2026-12-03, in the demo: 1 run for CSV (reload checked on the tab from 3); 3 run from the console; the toast was shown by calling `catchImportFailure` directly. 2, 4 as a user flow, and 5 not run. Covered by `editor/utils/import-target.test.ts` and `editor/utils/csv-store-import.test.ts`.

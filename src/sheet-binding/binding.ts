@@ -423,6 +423,11 @@ export class SheetBinding implements StoreBinding {
     this.unsubscribe = store.onChange((batch) => this.receive(batch));
   }
 
+  /** True when nothing done through this binding is written. */
+  get readOnly(): boolean {
+    return this.store.readOnly;
+  }
+
   /** Reads every tab and builds the engine sheets, the first tab active. */
   async load(): Promise<Sheet[]> {
     const meta = await this.store.open();

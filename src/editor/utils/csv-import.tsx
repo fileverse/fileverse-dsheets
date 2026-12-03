@@ -6,7 +6,7 @@ import * as Y from 'yjs';
 import { WorkbookInstance } from '@sheet-engine/react';
 import { encode } from 'punycode';
 import { migrateSheetFactoryForImport } from '../utils/migrate-new-yjs';
-import { isFormatLocked } from './format-gate';
+import { importTarget, type ImportTarget } from './import-target';
 import { ySheetArrayToPlain } from '../utils/update-ydoc';
 import type { SheetBinding } from '../../sheet-binding/binding';
 import { writeCsvIntoSheet } from './csv-store-import';
@@ -155,8 +155,20 @@ export const handleCSVUpload = (
               return;
             }
 
-            const storeBinding = options?.storeBinding;
-            if (storeBinding) {
+            let target: ImportTarget;
+            try {
+              target = importTarget({
+                handle: sheetEditorRef.current,
+                explicit: options?.storeBinding,
+                doc: ydoc,
+                dsheetId,
+              });
+            } catch (error) {
+              reject(error);
+              return;
+            }
+            if (target.kind === 'store') {
+              const storeBinding = target.binding;
               const intoShownTab = {
                 'replace-current-sheet': 'replace',
                 'append-to-current-sheet': 'append',
@@ -203,10 +215,6 @@ export const handleCSVUpload = (
               return;
             }
 
-            if (isFormatLocked(ydoc, dsheetId)) {
-              resolve();
-              return;
-            }
             const sheetArray = ydoc.getArray(dsheetId);
 
             // Helper: run the standard post-transaction sync and re-render

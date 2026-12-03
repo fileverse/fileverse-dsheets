@@ -13,6 +13,7 @@ import {
 } from '@fileverse/ui';
 
 import { ExportMenuSection } from './export-menu-section';
+import { catchImportFailure } from '../utils/import-failure';
 import './import-button.scss';
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
 
@@ -89,7 +90,7 @@ export const CustomButton = ({
         try {
           const upload =
             extension === 'ods' ? handleODSUpload : handleXLSXUpload;
-          await Promise.resolve(upload(undefined, file, importType));
+          await catchImportFailure(() => upload(undefined, file, importType));
         } finally {
           setIsImporting(false);
           setOpenImportTypeModal(false);
@@ -108,7 +109,7 @@ export const CustomButton = ({
       } else {
         setIsImporting(true);
         try {
-          await Promise.resolve(
+          await catchImportFailure(() =>
             handleCSVUpload(undefined, file, importType, separatorType),
           );
         } finally {

@@ -65,6 +65,8 @@ import type {
 import type { Awareness } from 'y-protocols/awareness';
 import type { DSheetContentSnapshot } from '../../persistence';
 import { attachDSheetEditorHandle } from '../utils/editor-handle';
+import type { SheetBinding } from '../../sheet-binding/binding';
+import { registerStoreBinding } from '../utils/import-target';
 import { isEditorLoading } from '../utils/editor-loading';
 import {
   createContentChangeNotifier,
@@ -428,6 +430,15 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   // The Workbook's key names its binding; the active-sheet keeper mirrors it.
   const bindingKeyRef = useRef('');
   bindingKeyRef.current = bindingMountKey(sheetStoreState?.binding);
+  /** The binding an import through the editor handle writes to; none once unmounted. */
+  const liveBindingRef = useRef<SheetBinding>();
+  liveBindingRef.current = sheetStoreState?.binding;
+  useEffect(
+    () => () => {
+      liveBindingRef.current = undefined;
+    },
+    [],
+  );
 
   // Let host apps gate collab start/resume on real sync completion.
   useEffect(() => {
@@ -475,7 +486,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   const setSheetEditorRef = useCallback<React.RefCallback<WorkbookInstance>>(
     (workbook) => {
       sheetEditorRef.current = workbook;
-      attachDSheetEditorHandle(
+      const handle = attachDSheetEditorHandle(
         workbook,
         {
           refreshIndexedDB: () => refreshIndexedDBRef.current(),
@@ -495,6 +506,8 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
         },
         [externalEditorRef, legacyEditorRef],
       );
+      if (handle)
+        registerStoreBinding(handle, () => liveBindingRef.current ?? null);
       activeSheetKeeperRef.current.onAttach(
         workbook,
         `${dsheetIdRef.current}-${forceSheetRenderRef.current}${bindingKeyRef.current}`,

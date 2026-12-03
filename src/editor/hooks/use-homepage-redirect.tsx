@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { WorkbookInstance } from '@sheet-engine/react';
 import * as Y from 'yjs';
 import type { SheetBinding } from '../../sheet-binding/binding';
+import { catchImportFailure } from '../utils/import-failure';
 
 export const usehandleHomepageRedirect = ({
   setIsDataLoaded,
@@ -52,11 +53,11 @@ export const usehandleHomepageRedirect = ({
         .then((blob) => {
           const file = new File([blob], 'import.xlsx');
           if (file) {
-            Promise.resolve(now().handleXLSXUpload(undefined, file)).finally(
-              () => {
-                setIsDataLoaded(true);
-              },
-            );
+            void catchImportFailure(() =>
+              now().handleXLSXUpload(undefined, file),
+            ).finally(() => {
+              setIsDataLoaded(true);
+            });
           }
         })
         .finally(() => {
@@ -79,11 +80,11 @@ export const usehandleHomepageRedirect = ({
         .then((blob) => {
           const file = new File([blob], 'import.ods');
           if (file) {
-            Promise.resolve(now().handleODSUpload(undefined, file)).finally(
-              () => {
-                setIsDataLoaded(true);
-              },
-            );
+            void catchImportFailure(() =>
+              now().handleODSUpload(undefined, file),
+            ).finally(() => {
+              setIsDataLoaded(true);
+            });
           }
         })
         .finally(() => {
@@ -106,7 +107,7 @@ export const usehandleHomepageRedirect = ({
         .then((blob) => {
           const file = new File([blob], 'import.csv');
           if (file) {
-            Promise.resolve(
+            void catchImportFailure(() =>
               handleCSVUpload(
                 undefined,
                 ydocRef.current,

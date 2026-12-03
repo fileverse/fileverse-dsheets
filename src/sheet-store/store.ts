@@ -85,6 +85,8 @@ export type SheetStoreOptions = {
 };
 
 export type SheetStore = {
+  /** True when the store writes nothing. */
+  readonly readOnly: boolean;
   open(): Promise<WorkbookMeta>;
   readTab(
     tab: TabId,
@@ -293,6 +295,10 @@ class Store implements SheetStore {
     for (const id of this.tabOrder.ids) this.loadTab(id);
     this.placeSeedStrays();
     doc.on('afterTransaction', this.onAfterTransaction);
+  }
+
+  get readOnly(): boolean {
+    return !!this.options.readOnly;
   }
 
   async open(): Promise<WorkbookMeta> {
