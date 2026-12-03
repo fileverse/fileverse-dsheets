@@ -1,0 +1,32 @@
+import type { Page } from '@playwright/test';
+import { snapshotOf } from './normalize';
+import type { RawSheet, Snapshot } from './types';
+
+export async function readRawSheets(page: Page): Promise<RawSheet[]> {
+  return page.evaluate(() => {
+    const handle = (window as any).__dsheetRef?.current;
+    if (!handle) throw new Error('editor handle missing');
+    return handle.getAllSheets().map((s: any) => ({
+      name: s.name, order: s.order ?? 0, hide: s.hide ?? 0,
+      data: s.data ?? null, celldata: s.celldata ?? null,
+      config: s.config ?? {}, frozen: s.frozen ?? null,
+    }));
+  });
+}
+
+export const readSnapshot = async (page: Page): Promise<Snapshot> => snapshotOf(await readRawSheets(page));
+
+export function readFormat(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const y = (window as any).ydocRef?.current ?? (window as any).ydocRef;
+    const id = new URLSearchParams(location.search).get('sheet');
+    const name = `${id}/meta`;
+    if (!y || !y.share.has(name)) return 1;
+    const f = y.getMap(name).get('format');
+    return typeof f === 'number' ? f : 1;
+  });
+}
+
+export function readBuild(page: Page): Promise<{ name: string; sha: string; dirty: boolean }> {
+  return page.evaluate(() => fetch('/e2e-build.json').then((r) => r.json()));
+}
