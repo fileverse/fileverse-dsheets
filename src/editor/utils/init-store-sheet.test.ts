@@ -12,6 +12,7 @@ import {
   createSheetStore,
   readStoreFormat,
   storeHasContent,
+  type ChangeBatch,
   type Command,
 } from '../../sheet-store';
 import { view as tabView } from '../../sheet-store/testing';
@@ -297,5 +298,69 @@ describe('rows changed before two seeds met', () => {
     expect(first.rows.slice(0, 4)).toEqual(['s_0', 's_1', 'x', 's_2']);
     expect(first.rows).toHaveLength(85);
     expect(second.rows).toEqual(first.rows);
+  });
+});
+
+describe('the name of the first tab of a new sheet', () => {
+  const rename: Command = {
+    op: 'setTabProps',
+    tab: SEED_TAB_ID,
+    props: { name: 'Budget' },
+  };
+
+  const nameIn = async (doc: Y.Doc) => {
+    const store = storeOf(doc);
+    const meta = await store.open();
+    store.destroy();
+    return meta.tabs[0].props.name;
+  };
+
+  it('is Sheet1', async () => {
+    const [a] = seededTwice();
+    expect(await nameIn(a)).toBe('Sheet1');
+  });
+
+  it.each([0, 1])(
+    'keeps the name device %i gave it before the seeds met',
+    async (device) => {
+      const docs = seededTwice();
+      const store = storeOf(docs[device]);
+      store.apply([rename]);
+      store.destroy();
+      sync(...docs);
+      for (const doc of docs) expect(await nameIn(doc)).toBe('Budget');
+    },
+  );
+
+  it('is reported as Sheet1 again when a rename is undone', async () => {
+    const [a] = seededTwice();
+    const store = storeOf(a);
+    await store.open();
+    const batches: ChangeBatch[] = [];
+    store.onChange((batch) => batches.push(batch));
+    store.apply([rename]);
+    store.undo();
+    expect(batches.at(-1)!.maps).toEqual([
+      {
+        tab: null,
+        type: 'tabs',
+        set: { [`${SEED_TAB_ID}:name`]: 'Sheet1' },
+        deleted: [],
+      },
+    ]);
+    expect((await store.open()).tabs[0].props.name).toBe('Sheet1');
+    store.destroy();
+  });
+
+  it('comes back in a mounted editor when a rename is undone', async () => {
+    const [a] = seededTwice();
+    const engine = await bindEngine(a);
+    expect(engine.ctx.luckysheetfile[0].name).toBe('Sheet1');
+    engine.edit((d) => {
+      d.luckysheetfile[0].name = 'Budget';
+    });
+    expect((await engine.store.open()).tabs[0].props.name).toBe('Budget');
+    engine.binding.undo();
+    expect(engine.ctx.luckysheetfile[0].name).toBe('Sheet1');
   });
 });

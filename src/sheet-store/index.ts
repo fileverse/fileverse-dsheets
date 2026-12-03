@@ -26,7 +26,7 @@ export {
   type ImportedSheets,
 } from './v1/import';
 export { watchV1Inbox, type InboxSkip } from './v1/inbox';
-export { cellKey, formatKey } from './layout';
+export { cellKey, formatKey, SEED_TAB_ID } from './layout';
 export {
   V1_STYLE_KEYS,
   splitV1Cell,

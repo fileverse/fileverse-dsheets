@@ -1,15 +1,16 @@
 import type * as Y from 'yjs';
-import { initSheet, readStoreFormat } from '../../sheet-store';
+import { initSheet, readStoreFormat, SEED_TAB_ID } from '../../sheet-store';
+
+export { SEED_TAB_ID };
 
 export const NEW_SHEET_ROWS = 84;
 export const NEW_SHEET_COLS = 60;
 
 /**
- * The seed's IDs are fixed, so two devices that create the same new sheet
- * before they meet merge into one tab. `_` is not base62, so no random row or
- * column ID has this form.
+ * The seed's IDs are fixed (the tab's is SEED_TAB_ID), so two devices that
+ * create the same new sheet before they meet merge into one tab. `_` is not
+ * base62, so no random row or column ID has this form.
  */
-export const SEED_TAB_ID = 'tfirst';
 const seedAxisId = (_: unknown, index: number): string => `s_${index}`;
 
 /**
@@ -33,7 +34,6 @@ export function initNewStoreSheet(
     [
       {
         id: SEED_TAB_ID,
-        name: 'Sheet1',
         rows: Array.from({ length: NEW_SHEET_ROWS }, seedAxisId),
         cols: Array.from({ length: NEW_SHEET_COLS }, seedAxisId),
       },

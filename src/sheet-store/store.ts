@@ -20,6 +20,8 @@ import {
   writtenBySeed,
   seededByKey,
   isSeedKey,
+  SEED_TAB_ID,
+  SEED_TAB_NAME,
 } from './layout';
 import {
   deleteRawPositions,
@@ -158,6 +160,8 @@ export function readStoreFormat(doc: Y.Doc, root: string): number {
   return typeof format === 'number' ? format : 1;
 }
 
+const SEED_NAME_KEY = tabPropKey(SEED_TAB_ID, 'name');
+
 /** Writes a new v2 sheet: the format key and its first tabs, as one transaction. */
 const CONTENT_MAPS: readonly TabMapName[] = TAB_MAPS.filter(
   (name) =>
@@ -192,7 +196,7 @@ export function storeHasContent(doc: Y.Doc, root: string): boolean {
 export function initSheet(
   doc: Y.Doc,
   root: string,
-  tabs: Array<{ id: TabId; name: string; rows: string[]; cols: string[] }>,
+  tabs: Array<{ id: TabId; name?: string; rows: string[]; cols: string[] }>,
   options: {
     /** Other devices seeding this sheet use the same tab, row and column IDs. */
     sharedIds?: boolean;
@@ -209,7 +213,8 @@ export function initSheet(
     for (const tab of tabs) {
       if (!isValidTabId(tab.id))
         throw new Error(`sheet-store: bad tab ID ${tab.id}`);
-      wb.tabs.set(tabPropKey(tab.id, 'name'), tab.name);
+      if (tab.name !== undefined)
+        wb.tabs.set(tabPropKey(tab.id, 'name'), tab.name);
       wb.tabOrder.push([tab.id]);
       doc.getArray<string>(tabTypeName(tab.id, 'rows')).push(tab.rows);
       doc.getArray<string>(tabTypeName(tab.id, 'cols')).push(tab.cols);
@@ -1104,6 +1109,7 @@ class Store implements SheetStore {
     this.wb.tabs.forEach((value, key) => {
       if (key.startsWith(prefix)) props[key.slice(prefix.length)] = value;
     });
+    if (tab === SEED_TAB_ID) props.name ??= SEED_TAB_NAME;
     return props;
   }
 
@@ -1292,6 +1298,10 @@ class Store implements SheetStore {
       keys.forEach((key) => {
         if (key === null) return;
         if (map.has(key)) change.set[key] = map.get(key);
+        // Undoing the first rename of a new sheet's first tab removes its
+        // name; readers are told the name it has instead.
+        else if (tab === null && name === 'tabs' && key === SEED_NAME_KEY)
+          change.set[key] = SEED_TAB_NAME;
         else change.deleted.push(key);
       });
       if (tab !== null)

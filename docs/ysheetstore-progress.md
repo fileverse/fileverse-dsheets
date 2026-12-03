@@ -2,9 +2,9 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-03 (demo local database name; self-review of TEC-3427 slice 3)
+- **Last updated:** 2026-12-03 (a new sheet's first tab keeps a rename made before two seeds merge)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
-- **Branch head when written:** `0a22f76`, plus the uncommitted demo fix and review notes
+- **Branch head when written:** `43d1c56`, plus the uncommitted rename fix
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
 - **Manual QA doc (one section per ticket, update with each ticket):** [ysheetstore-manual-qa.md](ysheetstore-manual-qa.md)
 - **Spec:** Linear TEC-3278 (October design; where it disagrees with the code, trust the code)
@@ -27,7 +27,7 @@ Status key: `[x]` done, `[~]` in progress, `[ ]` not started, `[?]` done by some
 ## Branch facts
 
 - 8 commits on `main` (`957f185`): store core, store fix, binding, three demo/editor fixes by Nadeem on 2026-11-30, then Maitra's TEC-3417 (`a4551e7`) and TEC-3416 (`51317f1`), local and not pushed.
-- Tests: `npx vitest run --dir src` gave 1,880 passed, 1 skipped (203 files) with the slice 3 task 7 change (2026-12-03); typecheck clean. ESLint: the three new files are clean, and each changed file has the same number of findings before and after. `npm run build` passed with that change; `process.env.NODE_ENV` is left in `dist/index-*.js` for the host.
+- Tests: `npx vitest run --dir src` gave 1,885 passed, 1 skipped (203 files) with the first-tab rename fix (2026-12-03); typecheck clean. ESLint: the three new files are clean, and each changed file has the same number of findings before and after. `npm run build` passed with that change; `process.env.NODE_ENV` is left in `dist/index-*.js` for the host.
 - Typecheck (`npx tsc --noEmit -p tsconfig.json`): clean; ESLint clean on `src/content*` (2026-12-02). `selection.ts` and `paste-internals.ts` have lint errors that are the same in number before and after slice 2 task 5 (36 and 51).
 - Manual QA plan: run by Maitra (results not recorded here).
 
@@ -118,7 +118,7 @@ Found, investigated, not fixed. Each entry says what is known and what is missin
 
 Added by the slice 3 self-review (2026-12-03, throwaway test on two docs, removed afterwards):
 
-- **A rename of the first tab can be lost.** Each seed writes the name `Sheet1` for tab `tfirst`. With one device renaming it before the merge, the name stayed `Budget` when the renaming device had the higher client ID and went back to `Sheet1` when it had the lower one. [Inference] Client IDs are random, so about half of such cases lose the rename. Slice 3 task 3 brought this in: before it, each seed had its own tab ID.
+- **A rename of the first tab could be lost (fixed 2026-12-03, uncommitted).** Each seed wrote the name `Sheet1` for tab `tfirst`, and that write competed with the other device's rename: the name went back to `Sheet1` when the renaming device had the lower client ID. Slice 3 task 3 brought this in. Fix: the seed stores no name; the store reports `Sheet1` for tab `tfirst` while none is stored, also in the change batch when a rename is undone. Tests in `editor/utils/init-store-sheet.test.ts` (both device orders, undo in the store and in a bound engine). Checked in the demo: new sheet shows `Sheet1`; rename, undo, redo and reload keep the expected name. A sheet seeded by an earlier build of this branch still stores `Sheet1` and keeps the old behaviour; an earlier build shows a newly seeded tab as `tfirst`. Two devices that both rename still end with one of the two names.
 - **Deleting the seed tab hides the other device's cells.** One device added a tab and deleted `tfirst`, the other typed into `tfirst`; after the merge only the added tab was listed. [Inference] An import that replaces the sheet deletes `tfirst` the same way.
 
 Two devices create the same new v2 sheet and change it before they meet. Rows and columns they inserted stay in place (tested). On the device whose seed Yjs orders second (the higher client ID in the tests), seen in a throwaway store test:
@@ -141,7 +141,7 @@ An earlier note here said v1 evaluates such formulas on open and v2 does not. Th
 
 Read the production diff `9496757..0a22f76`. By the author of the slice, so weaker than a fresh review.
 
-- Found: the lost rename and the hidden cells above.
+- Found: the lost rename (fixed since) and the hidden cells above.
 - Checked on reading the code, no defect found: keys split on `_` hold row and column positions, not the `s_<n>` seed IDs; a v2 sheet's workbook mounts after its binding exists, so URL imports see it.
 - Small, from reading the code, not tested: a locked sheet's legacy `onChange` still builds its data from the v1 array, which on a migrated sheet is the old content (already so before slice 3); the skeleton's debug reason text reads as v1 in store and locked mode; `buildV2Content` drops the store's warnings.
 
@@ -217,7 +217,7 @@ The three files held the same cells. On v1 the new export is level with today's.
 
 ## Next things to do
 
-1. Decide whether the lost first-tab rename needs a fix before slice 4. Then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
+1. Commit the first-tab rename fix, then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
 4. Port the randomized two-client test into the repo and re-run it (TEC-3419).

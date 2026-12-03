@@ -330,8 +330,10 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 3. On each device, insert a row after row 2 before connecting: both rows sit after row 2 on both copies.
 4. Do 3, but close both before they sync, then reopen with the merged content: same result.
 5. Known open case: move a row before connecting. On one of the two devices the move is undone.
+6. Rename the first tab on one device before connecting: both copies show the new name. Repeat with the other device renaming.
+7. On one new sheet: rename the first tab, undo (the tab reads `Sheet1`), redo, reload.
 
-**Status:** not run by hand. 1 to 4 are covered by `editor/utils/init-store-sheet.test.ts` (store level); 5 was seen only in a throwaway store test.
+**Status:** 7 run once in the demo on 2026-12-03; the rest not run by hand. 1 to 4, 6 and 7 are covered by `editor/utils/init-store-sheet.test.ts`; 5 was seen only in a throwaway store test.
 
 ## TEC-3427 slice 3, task 4: import into a mounted editor
 

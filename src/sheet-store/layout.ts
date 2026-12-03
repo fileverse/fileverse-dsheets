@@ -38,6 +38,15 @@ export const migratedByKey = (client: number) => `v1MigratedBy:${client}`;
 export const seededByKey = (client: number) => `seededBy:${client}`;
 export const isSeedKey = (key: string) => key.startsWith('seededBy:');
 
+/** The ID of the tab a new sheet is created with, the same on every device. */
+export const SEED_TAB_ID = 'tfirst';
+
+/**
+ * That tab's name while none is stored. The seed stores no name: one device's
+ * copy of it would compete with another device's rename, and could win.
+ */
+export const SEED_TAB_NAME = 'Sheet1';
+
 function inRecordedRange(
   meta: Y.Map<unknown>,
   key: string,
