@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { snapshotOf } from './normalize';
 import type { RawCell, RawSheet, Snapshot } from './types';
 import { isQuiet, nextQuiet, type Quiet } from './settled';
+import { namesOf } from './names';
 
 type YDocLike = {
   store?: { clients: Map<number, unknown> };
@@ -14,6 +15,8 @@ export type PageGlobals = {
       getAllSheets(): Partial<RawSheet>[];
       getSheet(): Partial<RawSheet>;
       getRowHeight(rows: number[]): Record<number, number>;
+      getColumnWidth(cols: number[]): Record<number, number>;
+      getWorkbookContext(): { definedNames?: unknown[] };
     } | null;
   };
   ydocRef?: YDocLike & { current?: YDocLike };
@@ -57,8 +60,18 @@ export function readActiveCell(
   );
 }
 
-export const readSnapshot = async (page: Page): Promise<Snapshot> =>
-  snapshotOf(await readRawSheets(page));
+export function readDefinedNames(page: Page): Promise<unknown[]> {
+  return page.evaluate(() => {
+    const handle = (window as unknown as PageGlobals).__dsheetRef?.current;
+    const defs = handle?.getWorkbookContext?.().definedNames ?? [];
+    return JSON.parse(JSON.stringify(defs)) as unknown[];
+  });
+}
+
+export const readSnapshot = async (page: Page): Promise<Snapshot> => {
+  const raws = await readRawSheets(page);
+  return snapshotOf(raws, namesOf(await readDefinedNames(page), raws));
+};
 
 export function readFormat(page: Page): Promise<number> {
   return page.evaluate(() => {
@@ -123,5 +136,15 @@ export function readRowHeights(page: Page, count: number): Promise<number[]> {
     const rows = [...Array(n).keys()];
     const heights = handle.getRowHeight(rows);
     return rows.map((r) => heights[r]);
+  }, count);
+}
+
+export function readColWidths(page: Page, count: number): Promise<number[]> {
+  return page.evaluate((n) => {
+    const handle = (window as unknown as PageGlobals).__dsheetRef?.current;
+    if (!handle) throw new Error('editor handle missing');
+    const cols = [...Array(n).keys()];
+    const widths = handle.getColumnWidth(cols);
+    return cols.map((c) => widths[c]);
   }, count);
 }

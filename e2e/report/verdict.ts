@@ -1,5 +1,5 @@
 import type { DiffEntry } from '../read/diff';
-import type { Snapshot } from '../read/types';
+import type { Checkpoint, Snapshot } from '../read/types';
 
 export type LegName = 'prop-off' | 'store-on' | 'two-windows';
 export type Verdict =
@@ -20,14 +20,26 @@ export type CellExpectation = {
   field: 'text' | 'formula' | 'value' | 'style';
   left: Scalar;
   right: Scalar;
+  checkpoint?: string;
 };
 export type KnownIssue = CellExpectation & { id: string };
 
-export const read = (s: Snapshot, e: CellExpectation): Scalar =>
-  s.tabs.find((t) => t.name === e.tab)?.cells[e.cell]?.[e.field] ?? null;
+const fieldName = (e: CellExpectation) =>
+  e.checkpoint ? `${e.checkpoint}:${e.field}` : e.field;
+
+export const read = (
+  s: Snapshot,
+  e: CellExpectation,
+  cps?: Checkpoint[],
+): Scalar =>
+  (
+    (e.checkpoint ? cps?.find((c) => c.label === e.checkpoint)?.snap : s) ?? {
+      tabs: [],
+    }
+  ).tabs.find((t) => t.name === e.tab)?.cells[e.cell]?.[e.field] ?? null;
 
 const covers = (d: DiffEntry, e: CellExpectation) =>
-  d.tab === e.tab && d.cell === e.cell && d.field === e.field;
+  d.tab === e.tab && d.cell === e.cell && d.field === fieldName(e);
 
 const exactly = (d: DiffEntry, e: CellExpectation) =>
   covers(d, e) && d.left === e.left && d.right === e.right;
@@ -40,10 +52,13 @@ export function judge(input: {
   intended: CellExpectation[];
   known: KnownIssue[];
   failingEvents: string[];
+  checkpoints?: { left: Checkpoint[]; right: Checkpoint[] };
 }) {
   const mine = input.intended.filter((e) => e.leg === input.leg);
   const unmet = mine.filter(
-    (e) => read(input.left, e) !== e.left || read(input.right, e) !== e.right,
+    (e) =>
+      read(input.left, e, input.checkpoints?.left) !== e.left ||
+      read(input.right, e, input.checkpoints?.right) !== e.right,
   );
   const rest = input.diffs.filter((d) => !mine.some((e) => exactly(d, e)));
   const known = input.known.filter((k) => k.leg === input.leg);

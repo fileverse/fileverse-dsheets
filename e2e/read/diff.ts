@@ -66,6 +66,14 @@ export function diffSnapshots(a: Snapshot, b: Snapshot): DiffEntry[] {
           right: tb[field],
         });
   }
+  if (stable(a.names ?? []) !== stable(b.names ?? []))
+    out.push({
+      tab: '*',
+      cell: null,
+      field: 'names',
+      left: a.names ?? [],
+      right: b.names ?? [],
+    });
   return out;
 }
 

@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { exportProblem, readXlsx } from './export';
+import { exportProblem, parseCsv, readCsv, readJson, readXlsx } from './export';
 import type { Snapshot } from './types';
 
 test('an exported workbook reads as a snapshot: formulas with results, merges, hidden rows and tabs', async () => {
@@ -82,4 +82,50 @@ test('a sheet whose only cells are formatted but empty has nothing an export mus
     A1: { text: null, formula: null, value: null, style: '{"bg":"#ff0000"}' },
   });
   expect(exportProblem(styled, tab({}))).toBeUndefined();
+});
+
+test('a CSV export reads as one tab of text, with quoted commas, quotes and line ends', () => {
+  expect(parseCsv('a,"b,c","d ""e"""\r\n1,,2\r\n')).toEqual([
+    ['a', 'b,c', 'd "e"'],
+    ['1', '', '2'],
+  ]);
+  const file = path.join(os.tmpdir(), `e2e-csv-${process.pid}.csv`);
+  fs.writeFileSync(file, 'x,y\r\n1,2\r\n');
+  const snap = readCsv(file);
+  fs.rmSync(file);
+  expect(snap.tabs[0].cells).toEqual({
+    A1: { text: 'x', formula: null, value: 'x' },
+    B1: { text: 'y', formula: null, value: 'y' },
+    A2: { text: '1', formula: null, value: '1' },
+    B2: { text: '2', formula: null, value: '2' },
+  });
+});
+
+test('a JSON export reads every tab from its cell list', () => {
+  const file = path.join(os.tmpdir(), `e2e-json-${process.pid}.json`);
+  fs.writeFileSync(
+    file,
+    JSON.stringify([
+      {
+        name: 'Sheet1',
+        order: 0,
+        celldata: [{ r: 0, c: 0, v: { v: 5, m: '5' } }],
+        config: {},
+      },
+      {
+        name: 'Sheet2',
+        order: 1,
+        celldata: [{ r: 1, c: 1, v: { v: 10, m: '10', f: '=Sheet1!A1*2' } }],
+        config: {},
+      },
+    ]),
+  );
+  const snap = readJson(file);
+  fs.rmSync(file);
+  expect(snap.tabs.map((t) => t.name)).toEqual(['Sheet1', 'Sheet2']);
+  expect(snap.tabs[1].cells.B2).toEqual({
+    text: '10',
+    formula: '=Sheet1!A1*2',
+    value: 10,
+  });
 });

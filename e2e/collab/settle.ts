@@ -5,7 +5,7 @@ import type { Snapshot } from '../read/types';
 
 type Marker = { tab: string; cell: string; text: string };
 const shows = (s: Snapshot, m: Marker) =>
-  s.tabs.find((t) => t.name === m.tab)?.cells[m.cell]?.text === m.text;
+  s.tabs.some((t) => t.cells[m.cell]?.text === m.text);
 
 export const isSettled = (a: Snapshot, b: Snapshot, markers: Marker[]) =>
   markers.length > 0 &&

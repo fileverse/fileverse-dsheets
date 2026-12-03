@@ -26,9 +26,7 @@ export function singleLegTests(scenarios: Scenario[]) {
 }
 
 export function twoWindowTests(scenarios: Scenario[]) {
-  for (const s of scenarios.filter(
-    (x) => x.twoWindows && x.legs.includes('two-windows'),
-  ))
+  for (const s of scenarios.filter((x) => x.legs.includes('two-windows')))
     test.describe(s.id, () => {
       test('two-windows', async ({ browser }) => {
         test.skip(!collabEnvLinked(), 'BLOCKED: demo/.env missing');

@@ -16,6 +16,7 @@ export type RawCellObject = {
   un?: unknown;
   tr?: unknown;
   hl?: unknown;
+  ps?: unknown;
 };
 
 export type RawCell = null | string | number | boolean | RawCellObject;
@@ -72,4 +73,6 @@ export type TabSnap = {
   hyperlinks?: Record<string, string>;
 };
 
-export type Snapshot = { tabs: TabSnap[] };
+export type Snapshot = { tabs: TabSnap[]; names?: string[] };
+
+export type Checkpoint = { label: string; snap: Snapshot };

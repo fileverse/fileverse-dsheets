@@ -90,3 +90,17 @@ test('a rule whose format differs is reported as a tab difference', () => {
   b.tabs[0].rules = ['{"format":{"textColor":"#00f"}}'];
   expect(diffSnapshots(a, b).map((d) => d.field)).toEqual(['rules']);
 });
+
+test('named ranges that differ are reported once, for the workbook', () => {
+  const a = { ...snap({}), names: ['Pair=Sheet1!A1:A2'] };
+  const b = { ...snap({}), names: ['Pair=Sheet1!A1:A3'] };
+  expect(diffSnapshots(a, b)).toEqual([
+    {
+      tab: '*',
+      cell: null,
+      field: 'names',
+      left: ['Pair=Sheet1!A1:A2'],
+      right: ['Pair=Sheet1!A1:A3'],
+    },
+  ]);
+});

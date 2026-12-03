@@ -1,4 +1,5 @@
 import type { Browser, Page } from '@playwright/test';
+import { CONTEXT } from '../fixtures/context';
 import { openNewSheet } from '../ui/sheet';
 import { EventLog } from '../fixtures/events';
 import { inviteSheet } from './invite';
@@ -18,9 +19,7 @@ export async function openPair(
   beforeJoin?: Steps,
 ) {
   const log = new EventLog();
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-  });
+  const context = await browser.newContext(CONTEXT);
   const closers: (() => Promise<void>)[] = [() => context.close()];
   const close = async () => {
     for (const c of closers.reverse()) await c();
@@ -37,6 +36,7 @@ export async function openPair(
       b: pageA,
       log,
       sheetId,
+      invite,
       close,
       blocked: `collaboration status ${status}`,
     };
@@ -46,6 +46,7 @@ export async function openPair(
       b: pageA,
       log,
       sheetId,
+      invite,
       close,
       blocked: 'the invite is not for the sheet window A opened',
     };
@@ -55,5 +56,5 @@ export async function openPair(
     selfCheckMs: 2000,
   });
   closers.push(joined.close);
-  return { a: pageA, b: joined.page, log, sheetId, close };
+  return { a: pageA, b: joined.page, log, sheetId, invite, close };
 }

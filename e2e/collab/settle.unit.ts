@@ -48,3 +48,24 @@ test('an edit from one side that never arrived anywhere keeps them unsettled', (
   const s = snap({ H1: cell('sync-a') });
   expect(isSettled(s, structuredClone(s), both)).toBe(false);
 });
+
+test('a marker counts on whichever tab holds it, so renamed or replaced tabs still settle', () => {
+  const tab = (name: string, z1: string | null): Snapshot['tabs'][number] => ({
+    name,
+    hidden: false,
+    cells: z1 ? { Z1: { text: z1, formula: null, value: z1 } } : {},
+    merges: [],
+    hiddenRows: [],
+    hiddenCols: [],
+    rowHeights: {},
+    colWidths: {},
+    frozen: null,
+  });
+  const s: Snapshot = { tabs: [tab('Data', null), tab('Alpha', 'sync-a')] };
+  expect(isSettled(s, s, [{ tab: 'Sheet1', cell: 'Z1', text: 'sync-a' }])).toBe(
+    true,
+  );
+  expect(isSettled(s, s, [{ tab: 'Sheet1', cell: 'Z1', text: 'sync-b' }])).toBe(
+    false,
+  );
+});

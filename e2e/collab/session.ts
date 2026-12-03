@@ -6,7 +6,7 @@ import { gotoCell, waitReady } from '../ui/sheet';
 import { readRowHeights, readSnapshot } from '../read/page';
 import { joinUrl } from './invite';
 import { rowHeaderY } from './rows';
-import { fixPrices } from '../fixtures/prices';
+import { CONTEXT, preparePage } from '../fixtures/context';
 import { baseUrl, loadManifest, type TargetName } from '../targets';
 import type { EventLog } from '../fixtures/events';
 
@@ -41,13 +41,11 @@ export async function joinFromInvite(
   label: string,
   opts: { store?: boolean; selfCheckMs?: number } = {},
 ) {
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-  });
+  const context = await browser.newContext(CONTEXT);
   const page = await context.newPage();
   log.attach(page, label);
   page.on('dialog', (d) => d.accept(`e2e-${label}`));
-  await fixPrices(page);
+  await preparePage(page);
   await page.goto(joinUrl(invite, baseUrl(target), opts), {
     waitUntil: 'load',
   });
@@ -72,8 +70,8 @@ type Marker = { tab: string; cell: string; text: string };
 export async function waitForMarker(page: Page, m: Marker, timeoutMs: number) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
-    const tab = (await readSnapshot(page)).tabs.find((t) => t.name === m.tab);
-    if (tab?.cells[m.cell]?.text === m.text) return true;
+    const tabs = (await readSnapshot(page)).tabs;
+    if (tabs.some((t) => t.cells[m.cell]?.text === m.text)) return true;
     await page.waitForTimeout(300);
   }
   return false;

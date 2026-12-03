@@ -17,7 +17,9 @@ import { judge, read, type Verdict } from '../report/verdict';
 import { recordLeg, type LegRecord, type SideSummary } from '../report/record';
 import { attemptTag, evidencePaths, fileEvidence } from '../report/evidence';
 import { proveSide } from './proof';
-import type { Scenario } from './model';
+import { splitOf, type Scenario } from './model';
+import { checkEveryTab } from './self-check';
+import { CONTEXT } from '../fixtures/context';
 import type { Snapshot } from '../read/types';
 
 export const MARKER_A = { tab: 'Sheet1', cell: 'Z1', text: 'sync-a' };
@@ -94,15 +96,13 @@ async function session(
   scenario: Scenario,
   store: boolean,
 ): Promise<Session> {
-  const split = scenario.twoWindows!;
+  const split = splitOf(scenario);
   const log = new EventLog();
   const tag = attemptTag(
     `${scenario.id}.two-windows.${store ? 'store' : 'v1'}`,
     test.info().retry,
   );
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-  });
+  const context = await browser.newContext(CONTEXT);
   const closers: (() => Promise<void>)[] = [() => context.close()];
   const pages: [string, Page][] = [];
   const stop = async (
@@ -170,10 +170,19 @@ async function session(
     const typed = Date.now();
     const result = await settle(a, b.page, [MARKER_A, MARKER_B]);
     let selfCheck: boolean | null = null;
-    if (store)
-      selfCheck =
-        (await log.waitForSelfCheck('a', typed, 12_000)) &&
-        (await log.waitForSelfCheck('b', typed, 12_000));
+    let missing: string | undefined;
+    if (store) {
+      const inA = await checkEveryTab(a, log, 'a', typed);
+      const inB = inA
+        ? undefined
+        : await checkEveryTab(b.page, log, 'b', typed);
+      missing = inA
+        ? `tab ${inA} in window A`
+        : inB
+          ? `tab ${inB} in window B`
+          : undefined;
+      selfCheck = !missing;
+    }
     if (result.settled && split.check)
       problems.push(
         ...split.check(result.a).map((p) => `A: ${p}`),
@@ -191,7 +200,9 @@ async function session(
       problems,
       shots: await shoot(pages, tag),
       blocked:
-        selfCheck === false ? 'no self-check event within 12 s' : undefined,
+        selfCheck === false
+          ? `no self-check event for ${missing} within 12 s`
+          : undefined,
     };
   } finally {
     for (const close of closers.reverse()) await close();
@@ -244,7 +255,7 @@ export async function runTwoWindowLeg(
       ...on.problems,
       ...on.failing.map((t) => `event ${t}`),
     ]);
-  if (!scenario.twoWindows!.convergesInV1) return done('PASS', []);
+  if (!splitOf(scenario).convergesInV1) return done('PASS', []);
   const off = await session(browser, scenario, false);
   shots.push(...off.shots);
   const offBlocked = offSplitBlocked(off);

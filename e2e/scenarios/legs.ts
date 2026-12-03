@@ -1,8 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, type Browser } from '@playwright/test';
-import { exportXlsx, openNewSheet, openTab, reloadReady } from '../ui/sheet';
-import { exportProblem, readXlsx } from '../read/export';
+import { exportFile, openNewSheet, reloadReady } from '../ui/sheet';
+import { exportProblem, readExport, type ExportKind } from '../read/export';
+import { checkpointDiffs, checkpointsOf } from './checkpoint';
+import { checkEveryTab } from './self-check';
+import { compareExports, type ExportResult } from './exports';
+import { CONTEXT } from '../fixtures/context';
 import {
   attemptTag,
   evidencePaths,
@@ -10,7 +14,7 @@ import {
   keepEvidence,
 } from '../report/evidence';
 import { SELECTORS } from '../ui/selectors';
-import { readSettled, readTabs } from '../read/page';
+import { readSettled } from '../read/page';
 import { proveSide } from './proof';
 import { diffSnapshots, formatDiff } from '../read/diff';
 import { EventLog } from '../fixtures/events';
@@ -18,13 +22,13 @@ import { judge, read, type LegName } from '../report/verdict';
 import { recordLeg, type LegRecord, type SideSummary } from '../report/record';
 import type { TargetName } from '../targets';
 import type { Scenario } from './model';
-import type { Snapshot } from '../read/types';
+import type { Checkpoint, Snapshot } from '../read/types';
 
 export type SideResult = SideSummary & {
   after: Snapshot;
   reloaded: Snapshot;
-  exported: Snapshot | null;
-  exportIssue?: string;
+  exports: ExportResult[];
+  checkpoints: Checkpoint[];
   files: { shot: string; trace: string };
   blocked?: string;
 };
@@ -34,11 +38,9 @@ export async function runSide(
   scenario: Scenario,
   target: TargetName,
   store: boolean,
-  opts: { tag: string; exportTo?: string },
+  opts: { tag: string; exports: ExportKind[] },
 ): Promise<SideResult> {
-  const context = await browser.newContext({
-    viewport: { width: 1440, height: 900 },
-  });
+  const context = await browser.newContext(CONTEXT);
   const page = await context.newPage();
   const files = evidencePaths(process.env.E2E_RUN_DIR!, opts.tag);
   fs.mkdirSync(path.dirname(files.shot), { recursive: true });
@@ -51,32 +53,31 @@ export async function runSide(
     const done = Date.now();
     const after = await readSettled(page);
     await page.locator(SELECTORS.grid).screenshot({ path: files.shot });
-    let exported: Snapshot | null = null;
-    let exportIssue: string | undefined;
-    if (opts.exportTo) {
-      fs.mkdirSync(path.dirname(opts.exportTo), { recursive: true });
+    const exports: ExportResult[] = [];
+    for (const kind of opts.exports) {
+      const file = path.join(
+        process.env.E2E_RUN_DIR!,
+        'exports',
+        `${opts.tag}.${kind}`,
+      );
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      let snap: Snapshot | null = null;
       try {
-        await exportXlsx(page, opts.exportTo);
-        exported = await readXlsx(opts.exportTo);
+        await exportFile(page, kind, file);
+        snap = await readExport(kind, file);
       } catch {
-        exported = null;
+        snap = null;
       }
-      exportIssue = exportProblem(after, exported);
+      exports.push({ kind, snap, issue: exportProblem(after, snap) });
     }
+    const checkpoints = checkpointsOf(page);
     const proof = await proveSide(page, target, store);
     const { build, format } = proof;
     let selfCheckSeen: boolean | null = null;
     let missing: string | undefined;
     if (store && target !== 'known-bad') {
-      selfCheckSeen = true;
-      for (const tab of (await readTabs(page)).filter((t) => !t.hidden)) {
-        await openTab(page, tab.id);
-        if (!(await log.waitForSelfCheck('a', done, 12_000, tab.id))) {
-          selfCheckSeen = false;
-          missing = tab.name;
-          break;
-        }
-      }
+      missing = await checkEveryTab(page, log, 'a', done);
+      selfCheckSeen = !missing;
     }
     await reloadReady(page);
     const reloaded = await readSettled(page);
@@ -98,8 +99,8 @@ export async function runSide(
       url: page.url(),
       after,
       reloaded,
-      exported,
-      exportIssue,
+      exports,
+      checkpoints,
       files,
       blocked,
     };
@@ -129,14 +130,18 @@ export async function runLeg(
   right: TargetName = 'branch',
 ): Promise<LegRecord> {
   const run = process.env.E2E_RUN_DIR!;
+  const kinds = [
+    ...new Set<ExportKind>([
+      ...(leg === 'store-on' ? (['xlsx'] as ExportKind[]) : []),
+      ...(scenario.exports ?? []),
+    ]),
+  ];
   const side = (target: TargetName, store: boolean) => {
     const tag = attemptTag(
       `${scenario.id}.${leg}.${right}.${target}-${store ? 'store' : 'v1'}`,
       test.info().retry,
     );
-    const exportTo =
-      leg === 'store-on' ? path.join(run, 'exports', `${tag}.xlsx`) : undefined;
-    return runSide(browser, scenario, target, store, { tag, exportTo });
+    return runSide(browser, scenario, target, store, { tag, exports: kinds });
   };
   const [l, r] =
     leg === 'prop-off'
@@ -171,31 +176,9 @@ export async function runLeg(
     };
     return finish(record);
   }
-  const exportsFailed =
-    l.exportIssue && r.exportIssue
-      ? `export failed on both sides: ${l.exportIssue} / ${r.exportIssue}`
-      : undefined;
-  const exportDiffs = exportsFailed
-    ? []
-    : [
-        ...(l.exportIssue !== r.exportIssue
-          ? [
-              {
-                tab: '*',
-                cell: null,
-                field: 'export',
-                left: l.exportIssue ?? 'ok',
-                right: r.exportIssue ?? 'ok',
-              },
-            ]
-          : []),
-        ...(l.exported && r.exported
-          ? diffSnapshots(l.exported, r.exported).map((d) => ({
-              ...d,
-              field: `export:${d.field}`,
-            }))
-          : []),
-      ];
+  const compared = compareExports(kinds, l.exports, r.exports);
+  const exportDiffs = compared.diffs;
+  const exportsFailed = compared.failedBoth;
   const reloadLoss = diffSnapshots(r.after, r.reloaded).map((d) => ({
     ...d,
     field: `reload:${d.field}`,
@@ -205,6 +188,7 @@ export async function runLeg(
     ...diffSnapshots(l.reloaded, r.reloaded),
     ...reloadLoss,
     ...exportDiffs,
+    ...checkpointDiffs(l.checkpoints, r.checkpoints),
   ];
   const unique = diffs.filter(
     (d, i) => diffs.findIndex((x) => formatDiff(x) === formatDiff(d)) === i,
@@ -217,6 +201,7 @@ export async function runLeg(
     intended: scenario.intended,
     known: scenario.known,
     failingEvents: [...l.failing, ...r.failing],
+    checkpoints: { left: l.checkpoints, right: r.checkpoints },
   });
   const record: LegRecord = {
     ...base,
@@ -224,7 +209,7 @@ export async function runLeg(
     diffs: judged.unexplained.map(formatDiff),
     unmet: judged.unmet.map(
       (e) =>
-        `${e.tab}!${e.cell} ${e.field}: want ${JSON.stringify(e.left)} / ${JSON.stringify(e.right)}, got ${JSON.stringify(read(l.after, e))} / ${JSON.stringify(read(r.after, e))}`,
+        `${e.tab}!${e.cell} ${e.field}: want ${JSON.stringify(e.left)} / ${JSON.stringify(e.right)}, got ${JSON.stringify(read(l.after, e, l.checkpoints))} / ${JSON.stringify(read(r.after, e, r.checkpoints))}`,
     ),
     knownHits: judged.knownHits,
   };

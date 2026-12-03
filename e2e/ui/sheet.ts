@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { SELECTORS } from './selectors';
 import { baseUrl, type TargetName } from '../targets';
-import { fixPrices } from '../fixtures/prices';
+import { preparePage } from '../fixtures/context';
 import {
   readActiveCell,
   readRawSheets,
@@ -34,7 +34,7 @@ export async function openNewSheet(
   opts: { store: boolean },
 ) {
   const query = opts.store ? '?store=1&selfCheckMs=2000' : '';
-  await fixPrices(page);
+  await preparePage(page);
   await page.goto(`${baseUrl(target)}/${query}`, { waitUntil: 'load' });
   await page.waitForURL(/[?&]sheet=/, { timeout: 30_000 });
   await waitReady(page);
@@ -46,7 +46,7 @@ export async function reloadReady(page: Page) {
   await waitReady(page);
 }
 
-const parseRef = (ref: string) => {
+export const parseRef = (ref: string) => {
   const m = /^([A-Z]+)(\d+)$/.exec(ref)!;
   const c = [...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
   return { r: Number(m[2]) - 1, c };
@@ -141,10 +141,14 @@ export async function openTab(page: Page, id: string) {
   await readSettled(page, 400);
 }
 
-export async function exportXlsx(page: Page, file: string) {
+export async function exportFile(
+  page: Page,
+  kind: 'xlsx' | 'csv' | 'json',
+  file: string,
+) {
   await page.locator(SELECTORS.importMenu).first().click();
   const download = page.waitForEvent('download', { timeout: 30_000 });
-  await page.locator(SELECTORS.exportXlsx).click();
+  await page.locator(`[data-testid="export-${kind}-button"]`).click();
   await (await download).saveAs(file);
   await page.keyboard.press('Escape');
 }

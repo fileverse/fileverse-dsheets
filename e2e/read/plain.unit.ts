@@ -226,3 +226,18 @@ test('borders and format ranges compare as sets, with a border over several sele
   expect(store.tabs[0].formatRanges).toEqual(v1.tabs[0].formatRanges);
   expect(v1.tabs[0].borders).toHaveLength(2);
 });
+
+test('a cell with a comment marker reads it in its style, in both modes alike', () => {
+  const snap = snapshotOf([
+    sheet({
+      data: [[{ v: 1, m: '1', ps: { value: '' } }, { ps: { isShow: false } }]],
+    }),
+  ]);
+  expect(snap.tabs[0].cells.A1.style).toBe('{"ps":"comment"}');
+  expect(snap.tabs[0].cells.B1).toEqual({
+    text: null,
+    formula: null,
+    value: null,
+    style: '{"ps":"comment"}',
+  });
+});

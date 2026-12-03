@@ -1,5 +1,4 @@
 export const SELECTORS = {
-  exportXlsx: '[data-testid="export-xlsx-button"]',
   tabItem: (id: string) => `[data-testid="sheettab-item-${id}"]`,
   grid: '#luckysheet-sheettable_0',
   cellEditor: '#luckysheet-rich-text-editor',

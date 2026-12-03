@@ -152,3 +152,41 @@ test('a reload difference on an intended cell is reported unless it matches the 
     'E3 text',
   ]);
 });
+
+test("an intended entry can name a checkpoint, and matches only that checkpoint's difference", () => {
+  const left = snap({ A1: cell('5', 5) });
+  const right = snap({ A1: cell('5', 5) });
+  const deleted = (text: string) =>
+    snap({ A1: { text, formula: '=Sheet2!A1', value: text } });
+  const entry: CellExpectation = {
+    leg: 'store-on',
+    tab: 'Sheet1',
+    cell: 'A1',
+    field: 'text',
+    left: '5',
+    right: '#REF!',
+    checkpoint: 'deleted',
+  };
+  const result = judge({
+    leg: 'store-on',
+    diffs: [
+      {
+        tab: 'Sheet1',
+        cell: 'A1',
+        field: 'deleted:text',
+        left: '5',
+        right: '#REF!',
+      },
+    ],
+    left,
+    right,
+    intended: [entry],
+    known: [],
+    failingEvents: [],
+    checkpoints: {
+      left: [{ label: 'deleted', snap: deleted('5') }],
+      right: [{ label: 'deleted', snap: deleted('#REF!') }],
+    },
+  });
+  expect(result.verdict).toBe('EXPECTED');
+});
