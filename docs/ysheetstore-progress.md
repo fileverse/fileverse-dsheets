@@ -2,9 +2,9 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-03 (TEC-3427 slice 3, task 7: v2 CSV and JSON export; slice 3 closed)
+- **Last updated:** 2026-12-03 (demo local database name; self-review of TEC-3427 slice 3)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
-- **Branch head when written:** `57fc26a`, plus the uncommitted slice 3 task 7 change
+- **Branch head when written:** `0a22f76`, plus the uncommitted demo fix and review notes
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
 - **Manual QA doc (one section per ticket, update with each ticket):** [ysheetstore-manual-qa.md](ysheetstore-manual-qa.md)
 - **Spec:** Linear TEC-3278 (October design; where it disagrees with the code, trust the code)
@@ -116,6 +116,11 @@ Found, investigated, not fixed. Each entry says what is known and what is missin
 
 ### Two seeds of a new sheet: what is still lost from changes made before the merge (slice 3 task 3; found 2026-12-03, not decided)
 
+Added by the slice 3 self-review (2026-12-03, throwaway test on two docs, removed afterwards):
+
+- **A rename of the first tab can be lost.** Each seed writes the name `Sheet1` for tab `tfirst`. With one device renaming it before the merge, the name stayed `Budget` when the renaming device had the higher client ID and went back to `Sheet1` when it had the lower one. [Inference] Client IDs are random, so about half of such cases lose the rename. Slice 3 task 3 brought this in: before it, each seed had its own tab ID.
+- **Deleting the seed tab hides the other device's cells.** One device added a tab and deleted `tfirst`, the other typed into `tfirst`; after the merge only the added tab was listed. [Inference] An import that replaces the sheet deletes `tfirst` the same way.
+
 Two devices create the same new v2 sheet and change it before they meet. Rows and columns they inserted stay in place (tested). On the device whose seed Yjs orders second (the higher client ID in the tests), seen in a throwaway store test:
 
 - a move or sort of seeded rows is undone;
@@ -128,9 +133,17 @@ Until a writable store has seen the merged doc, readers of it (a read-only viewe
 
 An earlier note here said v1 evaluates such formulas on open and v2 does not. That was wrong: the rich fixture's `=A1*10` refers to A1, the cell selected on open. Neither mode has a step that evaluates formulas with no stored result when a sheet opens. The only pass seen in the demo is the font-ready redraw in `Workbook/index.tsx`, which calls `jfrefreshgrid` on the current selection (A1), so it runs formulas that refer to that cell. Seen with a probe sheet (`=A1*10`, `=5*2`, `=A3+1`, `=D2+1`, no results): both a v1 and a v2 import showed only `=A1*10` computed; with that redraw switched off (temporary edit, reverted) all four were blank in both. [Inference] The v2 blank seen on some first loads is that redraw running before the store's data is drawn. [Unverified] Files saved by Excel normally carry a result for each formula; files written by other tools may not.
 
-### Demo: new sheets in store mode show the previous sheet's cells (seen in slice 3 task 7, 2026-12-03; not fixed)
+### Demo: new sheets in store mode show the previous sheet's cells (seen in slice 3 task 7; fixed 2026-12-03, uncommitted)
 
-`demo/src/App.tsx` names the local database per browser tab (`localStoreId` = `tab-<id>`), so every sheet opened in that tab lands in one Yjs doc. Per-tab v2 types are `t/<tab>/<name>` with no sheet ID, and the new-sheet seed always uses tab `tfirst` (task 3), so those sheets share their cells. Read from the demo's database: three sheet roots and one set of `t/tfirst/*` types. The layout needs one sheet per doc, so this is the demo breaking that rule. [Inference] A host that keeps one local store per sheet is not affected. Likely fix: put the sheet ID in the demo's `localStoreId`.
+`demo/src/App.tsx` names the local database per browser tab (`localStoreId` = `tab-<id>`), so every sheet opened in that tab lands in one Yjs doc. Per-tab v2 types are `t/<tab>/<name>` with no sheet ID, and the new-sheet seed always uses tab `tfirst` (task 3), so those sheets share their cells. Read from the demo's database: three sheet roots and one set of `t/tfirst/*` types. The layout needs one sheet per doc, so this is the demo breaking that rule. [Inference] A host that keeps one local store per sheet is not affected. Fix: the demo's `localStoreId` is now `tab-<id>-<dsheetId>`. Checked in the demo: a second new sheet opened empty in the same browser tab and the first kept its cell. No unit test: the demo has none and Vitest runs `src` only. Before slice 4, confirm that dsheets.new and ddocs.new keep one local store per sheet. [Unverified]
+
+## Slice 3 self-review (2026-12-03)
+
+Read the production diff `9496757..0a22f76`. By the author of the slice, so weaker than a fresh review.
+
+- Found: the lost rename and the hidden cells above.
+- Checked on reading the code, no defect found: keys split on `_` hold row and column positions, not the `s_<n>` seed IDs; a v2 sheet's workbook mounts after its binding exists, so URL imports see it.
+- Small, from reading the code, not tested: a locked sheet's legacy `onChange` still builds its data from the v1 array, which on a migrated sheet is the old content (already so before slice 3); the skeleton's debug reason text reads as v1 in store and locked mode; `buildV2Content` drops the store's warnings.
 
 ## Known limits (accepted, from the handoff)
 
@@ -147,7 +160,7 @@ Going ahead with the current specs (decided by Maitra, 2026-12-02), taking the r
 | 1. task 3: `moveDsheetToRoot` | `[x]` committed `b841f0a`. A v2 move first runs the order clean-up on its private copy (`settleOrders` in `store.ts`), so a sheet migrated on two devices keeps inserted rows and columns in place (decided by Maitra 2026-12-02) |
 | 1. task 4: package export, build boundary, sizes, timing | `[x]` committed `14b5e3d`. Numbers below. Self-review of slice 1 found `moveDsheetToRoot` throwing on damaged merge entries; it now returns `invalid` |
 | 2. `./content-read` and headless export | `[~]` plan: `superpowers/plans/2026-12-02-ysheetstore-m4-content-read.md` (5 tasks). Task 1 (v1 read) committed `cfb6367`, task 2 (v2 read) `fef31ba`, task 3 (builder split) `a508b87`, task 4 (`exportContentToXLSXBytes`, `exportContentToXLSX` from the main entry) `dd53466`. Task 5 (package export, plain-Node import, sizes, bench) built, uncommitted. On the rich fixture a migrated sheet exports the same as its v1 source, and v1 bytes the same as the ddocs.new adapter. Seen while testing: a border on an empty cell is not in the exported XLSX. Slice review was a self-review only; it found that `exportContentToXLSX` gives no "Filters are not supported in Export" warning, which ddocs.new shows today through its adapter and `handleExportToXLSX` (from reading both; settle in the host work) |
-| 3. Mode follows format, seed IDs, import paths, snapshot flush | `[~]` (built; review and hand QA open) plan approved 2026-12-03: `superpowers/plans/2026-12-03-ysheetstore-m4-mode-follows-format.md` (7 tasks). Task 1 (mode helpers) committed `ce07903`. Task 2 (the editor runs the mode the stored format needs; the `sheetStore` prop only picks the format of new sheets) committed `73a8589`. Task 3 (fixed seed IDs, so two seeds of a new sheet merge into one tab) committed `eabe6f6`. Added beyond the plan (decided by Maitra 2026-12-03): the seed records its own writes in meta (`seededBy:<client>`), clean-up places rows and columns inserted next to the losing copy, and a writable store runs that on a twice-seeded sheet when it is created. See "Known bugs yet to fix" for what is left. Task 4 (CSV, XLSX and ODS import into a mounted v2 editor through its handle; an import that cannot write rejects, and the editor shows `Import failed`) committed `59ced47`. Task 5 (`importSpreadsheetFile` takes `format: 2` and returns a new v2 sheet; the adding of imported sheets moved from the binding into `planImport`) committed `24f4e2d`. Task 6 committed `57fc26a`: `getContentSnapshot()` flushes the binding first; a throwing `onSheetStoreEvent` is caught in the binding; the legacy `onChange` of a v2 sheet passes empty data and warns once outside production; doc comments in `types.ts`. Beyond the plan: removed a mistyped `define` in `vite.config.ts` (`process:env.NODE_ENV`, there since the first commit), which made any file reading `process.env.NODE_ENV` fail to transform. Task 7 (tests for CSV and JSON export of a v2 sheet; both passed with no exporter change) built, uncommitted. All 7 tasks built; the slice has had no independent review. One difference from the v1 import on the rich fixture: an empty merged cell keeps no default font in the v2 export. See "Known bugs yet to fix" for formulas with no stored result (v1 and v2) |
+| 3. Mode follows format, seed IDs, import paths, snapshot flush | `[~]` (built; review and hand QA open) plan approved 2026-12-03: `superpowers/plans/2026-12-03-ysheetstore-m4-mode-follows-format.md` (7 tasks). Task 1 (mode helpers) committed `ce07903`. Task 2 (the editor runs the mode the stored format needs; the `sheetStore` prop only picks the format of new sheets) committed `73a8589`. Task 3 (fixed seed IDs, so two seeds of a new sheet merge into one tab) committed `eabe6f6`. Added beyond the plan (decided by Maitra 2026-12-03): the seed records its own writes in meta (`seededBy:<client>`), clean-up places rows and columns inserted next to the losing copy, and a writable store runs that on a twice-seeded sheet when it is created. See "Known bugs yet to fix" for what is left. Task 4 (CSV, XLSX and ODS import into a mounted v2 editor through its handle; an import that cannot write rejects, and the editor shows `Import failed`) committed `59ced47`. Task 5 (`importSpreadsheetFile` takes `format: 2` and returns a new v2 sheet; the adding of imported sheets moved from the binding into `planImport`) committed `24f4e2d`. Task 6 committed `57fc26a`: `getContentSnapshot()` flushes the binding first; a throwing `onSheetStoreEvent` is caught in the binding; the legacy `onChange` of a v2 sheet passes empty data and warns once outside production; doc comments in `types.ts`. Beyond the plan: removed a mistyped `define` in `vite.config.ts` (`process:env.NODE_ENV`, there since the first commit), which made any file reading `process.env.NODE_ENV` fail to transform. Task 7 (tests for CSV and JSON export of a v2 sheet; both passed with no exporter change) committed `0a22f76`. All 7 tasks built; the slice has had a self-review (below) and no independent review. One difference from the v1 import on the rich fixture: an empty merged cell keeps no default font in the v2 export. See "Known bugs yet to fix" for formulas with no stored result (v1 and v2) |
 | 4 to 6 (spec A section 15) | `[ ]` |
 
 ### Slice 1 numbers (2026-12-02)
@@ -204,7 +217,7 @@ The three files held the same cells. On v1 the new export is level with today's.
 
 ## Next things to do
 
-1. Commit slice 3 task 7, then review slice 3, then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
+1. Decide whether the lost first-tab rename needs a fix before slice 4. Then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
 4. Port the randomized two-client test into the repo and re-run it (TEC-3419).

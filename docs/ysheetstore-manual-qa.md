@@ -377,7 +377,7 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 
 ## TEC-3427 slice 3: whole slice
 
-**Setup:** `cd demo && npx vite --port 5173`. Use a fresh browser tab for each new v2 sheet (see the demo entry under "Known bugs yet to fix" in the progress file).
+**Setup:** `cd demo && npx vite --port 5173`. New v2 sheets opened one after another in the same browser tab each start empty.
 
 **Test:**
 
