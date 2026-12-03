@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, type Browser } from '@playwright/test';
-import { openNewSheet, openTab, reloadReady } from '../ui/sheet';
+import { exportXlsx, openNewSheet, openTab, reloadReady } from '../ui/sheet';
+import { exportProblem, readXlsx } from '../read/export';
 import { readSettled, readTabs } from '../read/page';
 import { proveSide } from './proof';
 import { diffSnapshots, formatDiff } from '../read/diff';
@@ -13,6 +16,8 @@ import type { Snapshot } from '../read/types';
 export type SideResult = SideSummary & {
   after: Snapshot;
   reloaded: Snapshot;
+  exported: Snapshot | null;
+  exportIssue?: string;
   blocked?: string;
 };
 
@@ -21,6 +26,7 @@ export async function runSide(
   scenario: Scenario,
   target: TargetName,
   store: boolean,
+  opts: { tag: string; exportTo?: string },
 ): Promise<SideResult> {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 900 },
@@ -33,6 +39,18 @@ export async function runSide(
     await scenario.steps(page);
     const done = Date.now();
     const after = await readSettled(page);
+    let exported: Snapshot | null = null;
+    let exportIssue: string | undefined;
+    if (opts.exportTo) {
+      fs.mkdirSync(path.dirname(opts.exportTo), { recursive: true });
+      try {
+        await exportXlsx(page, opts.exportTo);
+        exported = await readXlsx(opts.exportTo);
+      } catch {
+        exported = null;
+      }
+      exportIssue = exportProblem(after, exported);
+    }
     const proof = await proveSide(page, target, store);
     const { build, format } = proof;
     let selfCheckSeen: boolean | null = null;
@@ -68,6 +86,8 @@ export async function runSide(
       url: page.url(),
       after,
       reloaded,
+      exported,
+      exportIssue,
       blocked,
     };
   } finally {
@@ -94,16 +114,17 @@ export async function runLeg(
   leg: Exclude<LegName, 'two-windows'>,
   right: TargetName = 'branch',
 ): Promise<LegRecord> {
+  const run = process.env.E2E_RUN_DIR!;
+  const side = (target: TargetName, store: boolean) => {
+    const tag = `${scenario.id}.${leg}.${target}-${store ? 'store' : 'v1'}`;
+    const exportTo =
+      leg === 'store-on' ? path.join(run, 'exports', `${tag}.xlsx`) : undefined;
+    return runSide(browser, scenario, target, store, { tag, exportTo });
+  };
   const [l, r] =
     leg === 'prop-off'
-      ? [
-          await runSide(browser, scenario, 'main', false),
-          await runSide(browser, scenario, right, false),
-        ]
-      : [
-          await runSide(browser, scenario, 'branch', false),
-          await runSide(browser, scenario, 'branch', true),
-        ];
+      ? [await side('main', false), await side(right, false)]
+      : [await side('branch', false), await side('branch', true)];
   const base = {
     scenario: scenario.id,
     test: test.info().titlePath.slice(1).join(' '),
@@ -125,6 +146,37 @@ export async function runLeg(
     recordLeg(record);
     return record;
   }
+  if (l.exportIssue && r.exportIssue) {
+    const record: LegRecord = {
+      ...base,
+      verdict: 'BLOCKED',
+      diffs: [],
+      unmet: [],
+      knownHits: [],
+      blocked: `export failed on both sides: ${l.exportIssue}`,
+    };
+    recordLeg(record);
+    return record;
+  }
+  const exportDiffs = [
+    ...(l.exportIssue !== r.exportIssue
+      ? [
+          {
+            tab: '*',
+            cell: null,
+            field: 'export',
+            left: l.exportIssue ?? 'ok',
+            right: r.exportIssue ?? 'ok',
+          },
+        ]
+      : []),
+    ...(l.exported && r.exported
+      ? diffSnapshots(l.exported, r.exported).map((d) => ({
+          ...d,
+          field: `export:${d.field}`,
+        }))
+      : []),
+  ];
   const reloadLoss = diffSnapshots(r.after, r.reloaded).map((d) => ({
     ...d,
     field: `reload:${d.field}`,
@@ -133,6 +185,7 @@ export async function runLeg(
     ...diffSnapshots(l.after, r.after),
     ...diffSnapshots(l.reloaded, r.reloaded),
     ...reloadLoss,
+    ...exportDiffs,
   ];
   const unique = diffs.filter(
     (d, i) => diffs.findIndex((x) => formatDiff(x) === formatDiff(d)) === i,

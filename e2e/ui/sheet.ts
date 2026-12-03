@@ -140,3 +140,11 @@ export async function openTab(page: Page, id: string) {
   await page.locator(SELECTORS.tabItem(id)).click();
   await readSettled(page, 400);
 }
+
+export async function exportXlsx(page: Page, file: string) {
+  await page.locator(SELECTORS.importMenu).first().click();
+  const download = page.waitForEvent('download', { timeout: 30_000 });
+  await page.locator(SELECTORS.exportXlsx).click();
+  await (await download).saveAs(file);
+  await page.keyboard.press('Escape');
+}
