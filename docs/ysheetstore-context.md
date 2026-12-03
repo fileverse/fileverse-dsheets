@@ -73,11 +73,11 @@ Suggested reading order: `sheet-store/types.ts`, `store.ts`, then `sheet-binding
 
 Build order (spec section 10): 1 format gate (shipped), 2 store core (done), 3 binding behind the flag (built, PR #476 is a draft, QA not done), 4 apps adopt (spec A slices 1 to 3 built, see the progress file), 5 migrate on open and delete old seams, 6 worker, 7 clear v1 data.
 
-Branch `nk/ysheetstore`: 8 commits on `main` (`957f185`). The first three are the store core, a store fix and the binding. The next three (2026-11-30, Nadeem) are demo and editor fixes so a second window or incognito window can join through collaboration: demo keeps collaboration on in store mode, the editor renders a store-mode sheet when collaboration is on, the demo connects on open. Then Maitra's TEC-3417 and TEC-3416 (local, not pushed).
+Branch `nk/ysheetstore`: rebased onto `main` `12e66d6` (2026-12-02), which has the TEC-3426 High and Medium fixes; pushed to origin. It starts with the store core, a store fix and the binding, then three demo and editor fixes by Nadeem (2026-11-30), then Maitra's ticket work. The progress file has the current head and per-ticket commits.
 
-Verified on 2026-12-01: `npx vitest run --dir src` gave 1,618 passed and 1 skipped (169 files) and `npx tsc --noEmit -p tsconfig.json` is clean, on `51317f1` plus the uncommitted TEC-3418 change. TEC-3417 (`a4551e7`) and TEC-3416 (`51317f1`) are committed locally and not pushed; TEC-3418 is done but uncommitted; see the progress file.
+Verified on 2026-12-03 on `ecd7195`: `npx vitest run --dir src` gave 1,885 passed and 1 skipped (203 files), `npx tsc --noEmit -p tsconfig.json` is clean and `npm run build` passes.
 
-Old seams are intact: `main` and the branch both have 135 `hooks.updateCellYdoc` matches. They go in milestone 5.
+Old seams are intact (143 non-test `hooks.updateCellYdoc` matches under `src` on `ecd7195`, counted by text search; not comparable with the earlier count of 135, whose method is not recorded). They go in milestone 5.
 
 ## 7. Pending work (all assigned to Maitra; ticket detail lives in Linear)
 
@@ -85,15 +85,15 @@ Order from the handoff. Agent notes are the file pointers the tickets give.
 
 **Before PR #476 leaves draft**
 - **TEC-3415 QA pass:** run the QA plan (12 sections, in the handoff doc's "QA plan" tab) in two windows and report differences. Time a 104,000-cell sheet: open, edit to paint, a collaborator's change, a sort. Test files exist in `~/Downloads/dsheet-qa/` (`small.csv`, `two-tabs.xlsx`, `large-3000.csv`).
-- **TEC-3416 crypto unit (done, committed `51317f1`):** a single-cell reference to a crypto cell sets the unit, so `=C1*2` shows "18.00 ETH". Extend the range scan in `src/sheet-engine/core/modules/formula-common.ts` (already sets `cryptoDenomination` for ranges); worker path in `formula-snapshot-eval.ts`; agreement tests in `formula-worker-agreement.test.ts`.
-- **TEC-3417 load error (done, committed `a4551e7`):** catch the `binding.load()` rejection in `src/editor/hooks/use-sheet-store.ts`, report via `onSheetStoreEvent`, with a test.
-- **TEC-3418 background job (done, uncommitted):** when a collaborator's change arrives mid-job, rebuild the job from the cells it still had to compute (by row and column ID) instead of finishing it on the main thread. `takePendingJob` in `src/sheet-binding/recalculate.ts`, called from `apply-orders.ts`. Harness drains jobs one chunk at a time; existing job tests in `regression-pass.test.ts`.
+- **TEC-3416 crypto unit (done, committed `712602c`):** a single-cell reference to a crypto cell sets the unit, so `=C1*2` shows "18.00 ETH". Extend the range scan in `src/sheet-engine/core/modules/formula-common.ts` (already sets `cryptoDenomination` for ranges); worker path in `formula-snapshot-eval.ts`; agreement tests in `formula-worker-agreement.test.ts`.
+- **TEC-3417 load error (done, committed `5792f06`):** catch the `binding.load()` rejection in `src/editor/hooks/use-sheet-store.ts`, report via `onSheetStoreEvent`, with a test.
+- **TEC-3418 background job (done, committed `f720418`):** when a collaborator's change arrives mid-job, rebuild the job from the cells it still had to compute (by row and column ID) instead of finishing it on the main thread. `takePendingJob` in `src/sheet-binding/recalculate.ts`, called from `apply-orders.ts`. Harness drains jobs one chunk at a time; existing job tests in `regression-pass.test.ts`.
 
 **Before milestone 4 (changes the stored format)**
 - **TEC-3419:** revert the range-end repair so ranges whose end row was deleted are hidden and undo restores them. `repairDeletedEnds` in `store.ts`, `deletedGap` in `order.ts`, `ranges.ts`, the optional `next` on deleted marks in `types.ts`, `range-end-repair.test.ts`. Binding side: `translate.ts`, `range-sync.ts`, a clean-up name recalculation in `binding.ts` (check which depend on the repair). Re-check the randomized two-client behaviour for rows inserted by a row-shifting recipe afterwards. The older behaviour is in `135b3ce`.
 - **TEC-3420:** short tab IDs and a short root key in store mode (about 53 bytes per cell against about 132). Root key is `dsheetId` in `use-sheet-store.ts`; new tab IDs come from the engine's uuids, mapped in `tab-sync.ts`; imported v1 tabs already get short IDs (`v1/import.ts`). First check no host keeps two sheets in one Yjs doc.
 
-**Engine bugs, TEC-3426** (they also happen with the flag off; each fix is its own PR to `main`; Linear has the full table of 17). High priority: false `#CIRC!` after a sort or drag-move (fix known: `resetDependencyIndexes()` instead of `markDepGraphIncomplete()` in `sort.ts` and `moveCells.ts`); undo crash on a null cell (`applyHistoryPatches` in `Workbook/index.tsx`); cross-sheet range skips a cell; own row insert during a background recalculation; fast typing loses edits; edit lands on the wrong tab (`formulaCache.rangetosheet`).
+**Engine bugs, TEC-3426** (they also happen with the flag off): the High fixes (PRs #477 to #481) and six Medium fixes (#483 to #488) are merged to `main`. Open: fast typing loses edits (parked), long formula chains (TEC-3425), the Low bugs, and two follow-up branches not in `main` (see the progress file).
 
 **Later:** TEC-3425 long formula chains (`keysOnCycles` in `core/modules/formula.ts`); TEC-3427 milestone 4 (apps adopt the store; six host notes); before release TEC-3421 network formulas, TEC-3422 IndexedDB failure opens a default sheet, TEC-3423 widen the self-check, TEC-3424 viewers skip live-query refresh.
 
