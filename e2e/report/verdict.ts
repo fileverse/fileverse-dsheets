@@ -15,7 +15,7 @@ export type CellExpectation = {
 };
 export type KnownIssue = CellExpectation & { id: string };
 
-const read = (s: Snapshot, e: CellExpectation): Scalar =>
+export const read = (s: Snapshot, e: CellExpectation): Scalar =>
   s.tabs.find((t) => t.name === e.tab)?.cells[e.cell]?.[e.field] ?? null;
 
 const covers = (d: DiffEntry, e: CellExpectation) =>

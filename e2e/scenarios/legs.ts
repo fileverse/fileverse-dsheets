@@ -3,7 +3,7 @@ import { openNewSheet, reloadReady } from '../ui/sheet';
 import { readBuild, readFormat, readSnapshot } from '../read/page';
 import { diffSnapshots, formatDiff } from '../read/diff';
 import { EventLog } from '../fixtures/events';
-import { judge, type LegName } from '../report/verdict';
+import { judge, read, type LegName } from '../report/verdict';
 import { recordLeg, type LegRecord, type SideSummary } from '../report/record';
 import { loadManifest, type TargetName } from '../targets';
 import type { Scenario } from './model';
@@ -56,7 +56,7 @@ export async function runLeg(browser: Browser, scenario: Scenario, leg: Exclude<
   const diffs = [...diffSnapshots(l.after, r.after), ...diffSnapshots(l.reloaded, r.reloaded), ...reloadLoss];
   const unique = diffs.filter((d, i) => diffs.findIndex((x) => formatDiff(x) === formatDiff(d)) === i);
   const judged = judge({ leg, diffs: unique, left: l.after, right: r.after, intended: scenario.intended, known: scenario.known, failingEvents: [...l.failing, ...r.failing] });
-  const record: LegRecord = { ...base, verdict: judged.verdict, diffs: judged.unexplained.map(formatDiff), unmet: judged.unmet.map((e) => `${e.tab}!${e.cell} ${e.field}: want ${JSON.stringify(e.left)} / ${JSON.stringify(e.right)}`), knownHits: judged.knownHits };
+  const record: LegRecord = { ...base, verdict: judged.verdict, diffs: judged.unexplained.map(formatDiff), unmet: judged.unmet.map((e) => `${e.tab}!${e.cell} ${e.field}: want ${JSON.stringify(e.left)} / ${JSON.stringify(e.right)}, got ${JSON.stringify(read(l.after, e))} / ${JSON.stringify(read(r.after, e))}`), knownHits: judged.knownHits };
   recordLeg(record);
   return record;
 }
