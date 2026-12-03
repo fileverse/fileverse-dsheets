@@ -1,12 +1,13 @@
-import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { loadManifest } from './targets';
+import { branchBuildIsCurrent } from './scripts/resolve';
 
 export default function globalSetup() {
-  if (process.env.E2E_RUN_DIR) return;
-  const sha = execSync('git rev-parse --short HEAD').toString().trim();
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-  const dir = path.resolve(__dirname, 'results', `${stamp}-${sha}`);
-  fs.mkdirSync(path.join(dir, 'verdicts'), { recursive: true });
-  process.env.E2E_RUN_DIR = dir;
+  if (process.env.E2E_NO_SERVERS) return;
+  const branch = loadManifest().find((t) => t.name === 'branch');
+  const repo = path.resolve(__dirname, '..');
+  if (!branch?.ref || !branchBuildIsCurrent(repo, branch.ref))
+    throw new Error(
+      'The branch build does not match this checkout outside e2e/. Run npm run build-targets.',
+    );
 }

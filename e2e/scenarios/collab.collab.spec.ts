@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { openNewSheet, typeAt, waitReady } from '../ui/sheet';
-import { readFormat, readSnapshot } from '../read/page';
+import { readSnapshot, readWriters } from '../read/page';
 import { diffSnapshots, formatDiff } from '../read/diff';
 import { EventLog } from '../fixtures/events';
 import {
@@ -10,12 +10,11 @@ import {
   waitCollabStatus,
 } from '../collab/session';
 import { settle } from '../collab/settle';
+import { proveBuild, proveSide } from './proof';
 import { SELECTORS } from '../ui/selectors';
 import { loadManifest } from '../targets';
 import fs from 'node:fs';
 import path from 'node:path';
-
-test.describe.configure({ mode: 'serial' });
 
 const envLinked = () =>
   fs.existsSync(
@@ -45,14 +44,20 @@ test('C-01 two store windows converge after a concurrent insert and edit', async
   test.skip(status !== 'ready', `BLOCKED: collaboration status ${status}`);
   const b = await joinFromInvite(browser, invite, 'branch', log, 'b');
   await waitReady(b.page);
-  expect(await readFormat(b.page)).toBe(2);
+  for (const [page, label] of [
+    [a, 'A'],
+    [b.page, 'B'],
+  ] as const) {
+    const proof = await proveSide(page, 'branch', true);
+    test.skip(!!proof.blocked, `BLOCKED: window ${label}: ${proof.blocked}`);
+  }
   await Promise.all([insertRowAbove(a, 2), typeAt(b.page, 'A5', 'from b')]);
-  await typeAt(a, 'H1', 'sync-1');
-  const result = await settle(a, b.page, {
-    tab: 'Sheet1',
-    cell: 'H1',
-    text: 'sync-1',
-  });
+  await typeAt(a, 'H1', 'sync-a');
+  await typeAt(b.page, 'H2', 'sync-b');
+  const result = await settle(a, b.page, [
+    { tab: 'Sheet1', cell: 'H1', text: 'sync-a' },
+    { tab: 'Sheet1', cell: 'H2', text: 'sync-b' },
+  ]);
   expect(
     result.settled,
     diffSnapshots(result.a, result.b).map(formatDiff).join('\n'),
@@ -75,10 +80,13 @@ test('C-02 a main-build window that joins a v2 sheet locks and writes nothing', 
   log.attach(a, 'a');
   await openNewSheet(a, 'branch', { store: true });
   await typeAt(a, 'A1', 'kept');
+  const owner = await proveSide(a, 'branch', true);
+  test.skip(!!owner.blocked, `BLOCKED: window A: ${owner.blocked}`);
   const invite = await startCollaboration(a);
   const status = await waitCollabStatus(a);
   test.skip(status !== 'ready', `BLOCKED: collaboration status ${status}`);
   const before = await readSnapshot(a);
+  const writers = await readWriters(a);
   const old = await joinFromInvite(browser, invite, 'main', log, 'old');
   const shown = await old.page
     .locator(SELECTORS.lockedMessage)
@@ -87,6 +95,8 @@ test('C-02 a main-build window that joins a v2 sheet locks and writes nothing', 
       () => true,
       () => false,
     );
+  const oldBuild = await proveBuild(old.page, 'main');
+  test.skip(!!oldBuild.blocked, `BLOCKED: old window: ${oldBuild.blocked}`);
   if (!shown) {
     const joined = await waitCollabStatus(old.page, 1000);
     test.skip(
@@ -99,7 +109,11 @@ test('C-02 a main-build window that joins a v2 sheet locks and writes nothing', 
   expect(diffSnapshots(before, await readSnapshot(a)).map(formatDiff)).toEqual(
     [],
   );
-  expect(await readFormat(a)).toBe(2);
+  const newWriters = (await readWriters(a)).filter(
+    (id) => !writers.includes(id),
+  );
+  expect(newWriters, 'the main-build window wrote to the sheet').toEqual([]);
+  expect((await proveSide(a, 'branch', true)).format).toBe(2);
   expect(log.failing('a')).toEqual([]);
   await old.close();
   await context.close();

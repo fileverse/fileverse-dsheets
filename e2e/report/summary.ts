@@ -1,14 +1,40 @@
-import type { LegRecord } from './record';
+import { redact, type LegRecord } from './record';
+import type { Outcome } from './outcomes';
 
-const key = (r: LegRecord) => `${r.scenario} ${r.leg}`;
+const key = (r: LegRecord) => `${r.scenario} ${r.leg} ${r.right}`;
+const isOracle = (r: LegRecord) => r.right === 'known-bad';
 const evidence = (r: LegRecord) =>
   (r.blocked
     ? [r.blocked]
     : [...r.unmet, ...r.diffs, ...r.knownHits.map((k) => `known ${k}`)]
-  ).join('<br>') || '';
+  ).join('<br>');
 
-export function summarize(records: LegRecord[], flaky: Set<string>): string {
-  const rows = [...records].sort((a, b) => key(a).localeCompare(key(b)));
+function shown(r: LegRecord, flaky: Set<string>) {
+  if (isOracle(r))
+    return r.verdict === 'REGRESSION'
+      ? 'ORACLE OK'
+      : r.verdict === 'BLOCKED'
+        ? 'BLOCKED'
+        : 'ORACLE BROKEN';
+  return r.test && flaky.has(r.test) ? 'FLAKY' : r.verdict;
+}
+
+export function summarize(records: LegRecord[], outcomes: Outcome[]): string {
+  const flaky = new Set(
+    outcomes.filter((o) => o.result === 'FLAKY').map((o) => o.title),
+  );
+  const all = [...records].sort((a, b) => key(a).localeCompare(key(b)));
+  const oracle = all.filter(isOracle);
+  const broken = oracle.some(
+    (r) => r.verdict !== 'REGRESSION' && r.verdict !== 'BLOCKED',
+  );
+  const proven =
+    oracle.length > 0 && oracle.every((r) => r.verdict === 'REGRESSION');
+  const rows = broken ? oracle : all;
+  const withVerdict = new Set(records.map((r) => r.test));
+  const others = broken
+    ? []
+    : outcomes.filter((o) => !withVerdict.has(o.title));
   const proofs = new Map<string, string>();
   for (const r of rows)
     for (const s of [r.left, r.rightSide])
@@ -16,9 +42,21 @@ export function summarize(records: LegRecord[], flaky: Set<string>): string {
         `${s.target} ${s.store ? 'store' : 'v1'}`,
         `${s.sha}${s.dirty ? ' (dirty)' : ''}, format ${s.format}`,
       );
+  const banner = broken
+    ? [
+        '> **Oracle broken:** the known-bad commit did not regress, so no other verdict in this run means anything.',
+        '',
+      ]
+    : proven
+      ? []
+      : [
+          '> The known-bad check did not pass in this run (not run or blocked), so its verdicts are unproven.',
+          '',
+        ];
   return [
     '# End-to-end run',
     '',
+    ...banner,
     '## Builds and modes',
     '',
     '| Side | Commit and format |',
@@ -31,8 +69,20 @@ export function summarize(records: LegRecord[], flaky: Set<string>): string {
     '| -- | -- | -- | -- | -- |',
     ...rows.map(
       (r) =>
-        `| ${r.scenario} | ${r.leg} | ${r.right} | ${flaky.has(key(r)) ? 'FLAKY' : r.verdict} | ${evidence(r)} |`,
+        `| ${r.scenario} | ${r.leg} | ${r.right} | ${shown(r, flaky)} | ${evidence(r)} |`,
     ),
     '',
+    ...(others.length
+      ? [
+          '## Tests without a leg verdict',
+          '',
+          '| Test | Result | Reason |',
+          '| -- | -- | -- |',
+          ...others.map(
+            (o) => `| ${o.title} | ${o.result} | ${redact(o.reason)} |`,
+          ),
+          '',
+        ]
+      : []),
   ].join('\n');
 }

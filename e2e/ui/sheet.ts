@@ -2,7 +2,8 @@ import type { Page } from '@playwright/test';
 import { SELECTORS } from './selectors';
 import { baseUrl, type TargetName } from '../targets';
 import { fixPrices } from '../fixtures/prices';
-import { readRawSheets, type PageGlobals } from '../read/page';
+import { readActiveCell, readRawSheets, type PageGlobals } from '../read/page';
+import type { RawCell } from '../read/types';
 
 export async function waitReady(page: Page, timeout = 60_000) {
   await page.locator(SELECTORS.grid).waitFor({ state: 'visible', timeout });
@@ -62,17 +63,29 @@ export async function gotoCell(page: Page, ref: string) {
   for (let i = 0; i < r; i += 1) await page.keyboard.press('ArrowDown');
 }
 
-export async function typeAt(page: Page, ref: string, text: string) {
+export function holdsTyped(cell: RawCell, text: string, exact = true) {
+  if (cell == null) return false;
+  const obj = typeof cell === 'object' ? cell : { v: cell };
+  if (text.startsWith('=')) return obj.f === text;
+  const shown = obj.m == null ? '' : String(obj.m);
+  const stored = obj.v == null ? '' : String(obj.v);
+  return exact
+    ? shown === text || stored === text
+    : shown !== '' || stored !== '';
+}
+
+export async function typeAt(
+  page: Page,
+  ref: string,
+  text: string,
+  opts: { exact?: boolean } = {},
+) {
   await gotoCell(page, ref);
   await page.keyboard.type(text, { delay: 30 });
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
-  if (!text.startsWith('=')) return;
   const { r, c } = parseRef(ref);
-  const stored = (await readRawSheets(page)).map((s) => s.data?.[r]?.[c]);
-  if (
-    !stored.some((cell) => cell && typeof cell === 'object' && cell.f === text)
-  )
+  if (!holdsTyped(await readActiveCell(page, r, c), text, opts.exact ?? true))
     throw new Error(`typed ${text} into ${ref}, but the cell does not hold it`);
 }
 

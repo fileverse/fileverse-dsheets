@@ -5,6 +5,9 @@ import type { LegName, Verdict } from './verdict';
 export const redactUrl = (url: string) =>
   url.replace(/#.*$/, '').replace(/([?&])key=[^&]*/g, '$1key=REDACTED');
 
+export const redact = (text: string) =>
+  text.replace(/([#?&])key=[^&\s"'#]*/g, '$1key=REDACTED');
+
 export type SideSummary = {
   target: string;
   store: boolean;
@@ -18,6 +21,7 @@ export type SideSummary = {
 };
 export type LegRecord = {
   scenario: string;
+  test?: string;
   leg: LegName;
   right: string;
   verdict: Verdict;

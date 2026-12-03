@@ -14,11 +14,14 @@ const built: BuiltTarget[] = [];
 for (const t of resolveTargets(repo)) {
   const dir = path.join(TARGETS_DIR, targetDirName(t.name, t.sha, t.dirty));
   const stamp = path.join(dir, 'demo', 'dist', 'e2e-build.json');
+  const stampRef = fs.existsSync(stamp)
+    ? JSON.parse(fs.readFileSync(stamp, 'utf8')).ref
+    : undefined;
   const envChanged =
     fs.existsSync(stamp) &&
     fs.existsSync(env) &&
     fs.statSync(env).mtimeMs > fs.statSync(stamp).mtimeMs;
-  if (t.dirty || !fs.existsSync(stamp) || envChanged) {
+  if (t.dirty || stampRef !== t.ref || envChanged) {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
     run(`git archive ${t.ref} | tar -x -C "${dir}"`, repo);
@@ -33,6 +36,7 @@ for (const t of resolveTargets(repo)) {
         name: t.name,
         sha: t.sha,
         dirty: t.dirty,
+        ref: t.ref,
         builtAt: new Date().toISOString(),
       }),
     );
@@ -41,6 +45,7 @@ for (const t of resolveTargets(repo)) {
     name: t.name,
     sha: t.sha,
     dirty: t.dirty,
+    ref: t.ref,
     dir,
     port: PORTS[t.name],
   });

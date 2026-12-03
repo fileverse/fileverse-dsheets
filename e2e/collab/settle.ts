@@ -7,13 +7,15 @@ type Marker = { tab: string; cell: string; text: string };
 const shows = (s: Snapshot, m: Marker) =>
   s.tabs.find((t) => t.name === m.tab)?.cells[m.cell]?.text === m.text;
 
-export const isSettled = (a: Snapshot, b: Snapshot, m: Marker) =>
-  shows(a, m) && shows(b, m) && diffSnapshots(a, b).length === 0;
+export const isSettled = (a: Snapshot, b: Snapshot, markers: Marker[]) =>
+  markers.length > 0 &&
+  markers.every((m) => shows(a, m) && shows(b, m)) &&
+  diffSnapshots(a, b).length === 0;
 
 export async function settle(
   pa: Page,
   pb: Page,
-  m: Marker,
+  markers: Marker[],
   timeoutMs = 60_000,
 ) {
   const until = Date.now() + timeoutMs;
@@ -21,7 +23,7 @@ export async function settle(
   let b = await readSnapshot(pb);
   let stableSince = 0;
   while (Date.now() < until) {
-    if (isSettled(a, b, m)) {
+    if (isSettled(a, b, markers)) {
       stableSince ||= Date.now();
       if (Date.now() - stableSince >= 3000) return { a, b, settled: true };
     } else stableSince = 0;

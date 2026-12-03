@@ -1,11 +1,12 @@
-import type { Browser } from '@playwright/test';
+import { test, type Browser } from '@playwright/test';
 import { openNewSheet, reloadReady } from '../ui/sheet';
-import { readBuild, readFormat, readSnapshot } from '../read/page';
+import { readSnapshot } from '../read/page';
+import { proveSide } from './proof';
 import { diffSnapshots, formatDiff } from '../read/diff';
 import { EventLog } from '../fixtures/events';
 import { judge, read, type LegName } from '../report/verdict';
 import { recordLeg, type LegRecord, type SideSummary } from '../report/record';
-import { loadManifest, type TargetName } from '../targets';
+import type { TargetName } from '../targets';
 import type { Scenario } from './model';
 import type { Snapshot } from '../read/types';
 
@@ -29,12 +30,11 @@ export async function runSide(
   log.attach(page, 'a');
   try {
     await openNewSheet(page, target, { store });
-    const build = await readBuild(page);
-    const expected = loadManifest().find((t) => t.name === target)!;
     await scenario.steps(page);
     const done = Date.now();
     await page.waitForTimeout(1000);
-    const format = await readFormat(page);
+    const proof = await proveSide(page, target, store);
+    const { build, format } = proof;
     const after = await readSnapshot(page);
     const checksSelf = store && target !== 'known-bad';
     const selfCheckSeen = checksSelf
@@ -42,13 +42,9 @@ export async function runSide(
       : null;
     await reloadReady(page);
     const reloaded = await readSnapshot(page);
-    let blocked: string | undefined;
-    if (build.sha !== expected.sha)
-      blocked = `build ${build.sha} is not ${target} ${expected.sha}`;
-    else if (format !== (store ? 2 : 1))
-      blocked = `format ${format} on a ${store ? 'store' : 'v1'} side`;
-    else if (selfCheckSeen === false)
-      blocked = 'no self-check event within 12 s';
+    const blocked =
+      proof.blocked ??
+      (selfCheckSeen === false ? 'no self-check event within 12 s' : undefined);
     return {
       target,
       store,
@@ -98,6 +94,7 @@ export async function runLeg(
         ];
   const base = {
     scenario: scenario.id,
+    test: test.info().titlePath.slice(1).join(' '),
     leg,
     right,
     left: summary(l),

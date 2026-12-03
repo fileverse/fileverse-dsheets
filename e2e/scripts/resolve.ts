@@ -6,10 +6,24 @@ const git = (args: string, cwd: string) =>
 export const targetDirName = (name: string, sha: string, dirty: boolean) =>
   `${name}-${sha}${dirty ? '-dirty' : ''}`;
 
+export function branchBuildIsCurrent(repo: string, ref: string) {
+  try {
+    execSync(`git diff --quiet ${ref} -- . ":(exclude)e2e"`, {
+      cwd: repo,
+      stdio: 'pipe',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function resolveTargets(repo: string) {
-  const mainRef =
-    process.env.E2E_MAIN_REF ?? git('merge-base origin/main HEAD', repo);
-  const head = git('rev-parse HEAD', repo);
+  const full = (ref: string) => git(`rev-parse ${ref}`, repo);
+  const mainRef = full(
+    process.env.E2E_MAIN_REF ?? git('merge-base origin/main HEAD', repo),
+  );
+  const head = full('HEAD');
   const stashed = git('stash create', repo);
   const short = (ref: string) => git(`rev-parse --short ${ref}`, repo);
   return [
@@ -22,7 +36,7 @@ export function resolveTargets(repo: string) {
     },
     {
       name: 'known-bad' as const,
-      ref: '9496757',
+      ref: full('9496757'),
       sha: short('9496757'),
       dirty: false,
     },

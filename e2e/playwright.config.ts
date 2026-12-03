@@ -1,5 +1,9 @@
+import path from 'node:path';
 import { defineConfig } from '@playwright/test';
 import { webServers } from './targets';
+import { runDir } from './run-dir';
+
+const dir = runDir();
 
 export default defineConfig({
   testDir: '.',
@@ -9,7 +13,14 @@ export default defineConfig({
   retries: 1,
   reporter: [
     ['list'],
-    ['json', { outputFile: 'results/.last-run.json' }],
+    [
+      'json',
+      {
+        outputFile: dir
+          ? path.join(dir, `playwright-${Date.now()}.json`)
+          : 'results/.unit-run.json',
+      },
+    ],
     ['html', { outputFolder: 'results/.html', open: 'never' }],
   ],
   use: {

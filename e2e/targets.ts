@@ -11,9 +11,23 @@ export type BuiltTarget = {
   name: TargetName;
   sha: string;
   dirty: boolean;
+  ref: string;
   dir: string;
   port: number;
 };
+
+type BuildId = { sha: string; dirty: boolean; ref?: string };
+
+export function buildMismatch(served: BuildId, expected: BuildId) {
+  const id = (b: BuildId) =>
+    `${b.sha}${b.dirty ? ' (dirty)' : ''} tree ${b.ref ?? 'unknown'}`;
+  return served.sha === expected.sha &&
+    served.dirty === expected.dirty &&
+    !!served.ref &&
+    served.ref === expected.ref
+    ? null
+    : `served build ${id(served)} is not the built ${id(expected)}`;
+}
 
 export const TARGETS_DIR = path.resolve(__dirname, '.targets');
 const MANIFEST = path.join(TARGETS_DIR, 'manifest.json');

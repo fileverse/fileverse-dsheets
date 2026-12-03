@@ -17,7 +17,7 @@ const snap = (cells: Snapshot['tabs'][number]['cells']): Snapshot => ({
     },
   ],
 });
-const marker = { tab: 'Sheet1', cell: 'H1', text: 'sync-1' };
+const marker = [{ tab: 'Sheet1', cell: 'H1', text: 'sync-1' }];
 
 test('two empty windows are not settled before the marker arrives', () => {
   expect(isSettled(snap({}), snap({}), marker)).toBe(false);
@@ -31,4 +31,20 @@ test('equal windows that both show the marker are settled', () => {
 test('the marker on one side only is not settled', () => {
   const s = snap({ H1: { text: 'sync-1', formula: null, value: 'sync-1' } });
   expect(isSettled(s, snap({}), marker)).toBe(false);
+});
+
+const both = [
+  { tab: 'Sheet1', cell: 'H1', text: 'sync-a' },
+  { tab: 'Sheet1', cell: 'H2', text: 'sync-b' },
+];
+const cell = (text: string) => ({ text, formula: null, value: text });
+
+test('windows showing a marker from each side are settled', () => {
+  const s = snap({ H1: cell('sync-a'), H2: cell('sync-b') });
+  expect(isSettled(s, structuredClone(s), both)).toBe(true);
+});
+
+test('an edit from one side that never arrived anywhere keeps them unsettled', () => {
+  const s = snap({ H1: cell('sync-a') });
+  expect(isSettled(s, structuredClone(s), both)).toBe(false);
 });
