@@ -92,7 +92,9 @@ describe("a collaborator's rows that reach this client in one update", () => {
     expect(byId(a, 2)).toEqual(byId(store, 2));
     expect(byId(b, 3)).toEqual(byId(store, 3));
     expect(await a.binding.selfCheck()).toBe(0);
-    expect([...a.events, ...b.events]).toEqual([]);
+    expect(
+      [...a.events, ...b.events].filter((e) => e.type !== 'self-check'),
+    ).toEqual([]);
   });
 
   it('a whole-row sort and a row delete do not write a wrong total to the store', async () => {
@@ -143,7 +145,9 @@ describe("a collaborator's rows that reach this client in one update", () => {
     expect(byId(a, 3)).toEqual(byId(store, 3));
     expect(byId(a, 2)).toEqual(byId(store, 2));
     expect(await a.binding.selfCheck()).toBe(0);
-    expect([...a.events, ...b.events]).toEqual([]);
+    expect(
+      [...a.events, ...b.events].filter((e) => e.type !== 'self-check'),
+    ).toEqual([]);
   });
 
   it('two row deletes that are not next to each other keep each formula on its own row', async () => {
@@ -167,6 +171,8 @@ describe("a collaborator's rows that reach this client in one update", () => {
     expect(byId(a, 3)).toEqual(byId(store, 3));
     expect(byId(a, 2)).toEqual(byId(store, 2));
     expect(await a.binding.selfCheck()).toBe(0);
-    expect([...a.events, ...b.events]).toEqual([]);
+    expect(
+      [...a.events, ...b.events].filter((e) => e.type !== 'self-check'),
+    ).toEqual([]);
   });
 });

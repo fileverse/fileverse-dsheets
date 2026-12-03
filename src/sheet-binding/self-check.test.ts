@@ -264,3 +264,46 @@ describe('self-check', () => {
     expect(shown(a, 0, 0)).toBe('kept');
   });
 });
+
+const completed = (engine: BoundEngine) =>
+  engine.events.filter((event) => event.type === 'self-check');
+
+describe('self-check completion event', () => {
+  it('a clean check reports a self-check event with no cells', async () => {
+    const { a } = await makeBoundPair();
+    a.edit(set(0, 0, 'kept'));
+    await a.binding.idle();
+    expect(await a.binding.selfCheck()).toBe(0);
+    expect(completed(a)).toEqual([
+      { type: 'self-check', tab: a.ctx.currentSheetId, cells: 0 },
+    ]);
+  });
+
+  it('a check that redraws cells reports the mismatch, then the self-check with the same count', async () => {
+    const { a } = await makeBoundPair();
+    a.edit(set(0, 0, 'kept'));
+    await a.binding.idle();
+    drift(a, (d) => {
+      d.luckysheetfile[0].data![0][0] = { v: 'wrong', m: 'wrong' } as never;
+    });
+    expect(await a.binding.selfCheck()).toBe(1);
+    expect(
+      a.events.filter(
+        (e) => e.type === 'self-check' || e.type === 'self-check-mismatch',
+      ),
+    ).toEqual([
+      { type: 'self-check-mismatch', tab: a.ctx.currentSheetId, cells: 1 },
+      { type: 'self-check', tab: a.ctx.currentSheetId, cells: 1 },
+    ]);
+  });
+
+  it('a skipped check reports nothing', async () => {
+    const { a } = await makeBoundPair();
+    a.edit(set(0, 0, 'kept'));
+    await a.binding.idle();
+    const fill = a.binding.reserve();
+    expect(await a.binding.selfCheck()).toBeNull();
+    expect(completed(a)).toEqual([]);
+    void fill;
+  });
+});

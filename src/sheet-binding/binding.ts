@@ -98,7 +98,11 @@ export type SheetStoreEvent =
   | { type: 'self-check-mismatch'; tab: TabId; cells: number }
   | { type: 'apply-failed'; tabs: TabId[]; error: string }
   | { type: 'formula-roundtrip'; tab: TabId; cells: number }
-  | { type: 'load-failed'; error: string };
+  | { type: 'load-failed'; error: string }
+  | { type: 'self-check'; tab: TabId; cells: number };
+
+/** How long the binding waits with nothing pending before its self-check, unless the host sets it. */
+export const DEFAULT_SELF_CHECK_DELAY_MS = 30_000;
 
 type Apply = (recipe: (draft: Context) => void, record?: boolean) => void;
 
@@ -1196,7 +1200,9 @@ export class SheetBinding implements StoreBinding {
   private armSelfCheck(hold = false): void {
     if (this.selfCheckTimer) clearTimeout(this.selfCheckTimer);
     this.selfCheckTimer = null;
-    const idle = (this.options.selfCheckDelay ?? (() => 30_000))();
+    const idle = (
+      this.options.selfCheckDelay ?? (() => DEFAULT_SELF_CHECK_DELAY_MS)
+    )();
     if (idle === null || !this.apply) return;
     const now = Date.now();
     if (hold) this.heldUntil = now + idle;
@@ -1230,8 +1236,9 @@ export class SheetBinding implements StoreBinding {
    * network cells keep their own. Cells that differ are drawn again from the
    * store, their dependents recalculated, and counted in a
    * `self-check-mismatch` event; rows or columns that differ are reported as
-   * `axis-mismatch` instead. Events are sent after the recipe that found
-   * them. An open cell editor holds the check back. Returns the number of
+   * `axis-mismatch` instead. Every comparison that ran, clean or not, is
+   * followed by a `self-check` event with the number of cells redrawn. Events
+   * are sent after the recipe that found them. An open cell editor holds the check back. Returns the number of
    * cells redrawn, or null when the check was skipped (busy, a store change
    * or edit during the read, another tab on screen, an open cell editor, or
    * an axis mismatch) or when the Workbook runs the comparison later.
@@ -1259,6 +1266,12 @@ export class SheetBinding implements StoreBinding {
         this.armRepairs();
         this.onEvent(event);
       });
+    };
+    let completed = false;
+    const complete = (cells: number) => {
+      if (completed) return;
+      completed = true;
+      queueMicrotask(() => this.onEvent({ type: 'self-check', tab, cells }));
     };
     const skip = this.skipReporter();
     this.apply?.((draft) => {
@@ -1302,7 +1315,10 @@ export class SheetBinding implements StoreBinding {
         }),
       );
       count = writes.length;
-      if (writes.length === 0) return;
+      if (writes.length === 0) {
+        complete(0);
+        return;
+      }
       applyRemoteCells(draft, writes, { id: tab }, (_cell, error) =>
         skip(tab, error),
       );
@@ -1320,6 +1336,7 @@ export class SheetBinding implements StoreBinding {
       );
       this.evaluateTaken(draft);
       report({ type: 'self-check-mismatch', tab, cells: writes.length });
+      complete(writes.length);
     });
     return count;
   }
