@@ -51,7 +51,10 @@ test('C-01 two store windows converge after a concurrent insert and edit', async
     const proof = await proveSide(page, 'branch', true);
     test.skip(!!proof.blocked, `BLOCKED: window ${label}: ${proof.blocked}`);
   }
-  await Promise.all([insertRowAbove(a, 2), typeAt(b.page, 'A5', 'from b')]);
+  await Promise.all([
+    insertRowAbove(a, 2),
+    typeAt(b.page, 'A5', 'from b', { concurrent: true }),
+  ]);
   await typeAt(a, 'H1', 'sync-a');
   await typeAt(b.page, 'H2', 'sync-b');
   const result = await settle(a, b.page, [
@@ -62,6 +65,18 @@ test('C-01 two store windows converge after a concurrent insert and edit', async
     result.settled,
     diffSnapshots(result.a, result.b).map(formatDiff).join('\n'),
   ).toBe(true);
+  for (const side of [result.a, result.b]) {
+    const cells = side.tabs[0].cells;
+    const column = Object.entries(cells)
+      .filter(([ref]) => /^A\d+$/.test(ref))
+      .map(([ref, cell]) => `${ref}=${cell.text}`);
+    expect(cells.A1?.text, column.join(' ')).toBe('one');
+    expect(cells.A3?.text, column.join(' ')).toBe('two');
+    expect(
+      ['A5', 'A6'].filter((ref) => cells[ref]?.text === 'from b'),
+      column.join(' '),
+    ).toHaveLength(1);
+  }
   expect(log.failing()).toEqual([]);
   await b.close();
   await context.close();

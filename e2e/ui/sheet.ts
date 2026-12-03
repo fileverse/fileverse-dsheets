@@ -78,12 +78,13 @@ export async function typeAt(
   page: Page,
   ref: string,
   text: string,
-  opts: { exact?: boolean } = {},
+  opts: { exact?: boolean; concurrent?: boolean } = {},
 ) {
   await gotoCell(page, ref);
   await page.keyboard.type(text, { delay: 30 });
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
+  if (opts.concurrent) return;
   const { r, c } = parseRef(ref);
   if (!holdsTyped(await readActiveCell(page, r, c), text, opts.exact ?? true))
     throw new Error(`typed ${text} into ${ref}, but the cell does not hold it`);
