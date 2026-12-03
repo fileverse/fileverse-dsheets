@@ -12,6 +12,7 @@ export type BuiltTarget = {
   sha: string;
   dirty: boolean;
   ref: string;
+  patches: string[];
   dir: string;
   port: number;
 };

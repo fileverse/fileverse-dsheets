@@ -63,9 +63,13 @@ export function readFormat(page: Page): Promise<number> {
   });
 }
 
-export function readBuild(
-  page: Page,
-): Promise<{ name: string; sha: string; dirty: boolean; ref?: string }> {
+export function readBuild(page: Page): Promise<{
+  name: string;
+  sha: string;
+  dirty: boolean;
+  ref?: string;
+  patches?: string[];
+}> {
   return page.evaluate(() => fetch('/e2e-build.json').then((r) => r.json()));
 }
 

@@ -13,6 +13,7 @@ export type SideSummary = {
   store: boolean;
   sha: string;
   dirty: boolean;
+  patches?: string[];
   format: number;
   events: Record<string, number>;
   failing: string[];
