@@ -1,4 +1,34 @@
 import type { CellSnap, RawCell, RawSheet, Snapshot, TabSnap } from './types';
+import { keyed, plain } from './plain';
+import { stable } from './stable';
+import type { RawCellObject } from './types';
+
+const STYLE_KEYS = [
+  'bl',
+  'it',
+  'ff',
+  'fs',
+  'fc',
+  'bg',
+  'ht',
+  'vt',
+  'tb',
+  'cl',
+  'un',
+  'tr',
+] as const;
+
+export function styleOf(obj: RawCellObject): string | undefined {
+  const s: Record<string, string> = {};
+  for (const k of STYLE_KEYS) {
+    const v = obj[k];
+    if (v != null && v !== '') s[k] = String(v);
+  }
+  const fa = obj.ct?.fa;
+  if (fa != null && fa !== '' && fa !== 'General') s.fa = String(fa);
+  if (obj.hl != null) s.hl = 'link';
+  return Object.keys(s).length ? JSON.stringify(s) : undefined;
+}
 
 const VOLATILE = /\b(NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY)\s*\(/i;
 
@@ -23,17 +53,20 @@ const scalar = (v: unknown): CellSnap['value'] => {
 
 export function cellSnap(raw: RawCell): CellSnap | null {
   if (raw == null) return null;
-  const obj = typeof raw === 'object' ? raw : { v: raw };
+  const obj: RawCellObject = typeof raw === 'object' ? raw : { v: raw };
+  const style = styleOf(obj);
+  const withStyle = (snap: CellSnap): CellSnap =>
+    style ? { ...snap, style } : snap;
   const formula = typeof obj.f === 'string' && obj.f !== '' ? obj.f : null;
   if (formula && VOLATILE.test(formula))
-    return { text: null, formula, value: null };
+    return withStyle({ text: null, formula, value: null });
   const value = scalar(obj.v);
   const rich = obj.ct?.s?.map((part) => String(part.v ?? '')).join('');
   const useRich = rich != null && (obj.ct?.t === 'inlineStr' || obj.m == null);
   const shown = useRich ? rich : obj.m != null ? String(obj.m) : null;
   const text = shown ?? (value == null ? null : String(value));
-  if (!text && formula == null && value == null) return null;
-  return { text, formula, value };
+  if (!text && formula == null && value == null && !style) return null;
+  return withStyle({ text, formula, value });
 }
 
 const rowsOf = (o?: Record<string, unknown>) =>
@@ -73,6 +106,18 @@ export function tabSnap(raw: RawSheet): TabSnap {
       ]),
     ),
     frozen: raw.frozen ? JSON.stringify(raw.frozen) : null,
+    borders: (cfg.borderInfo ?? []).map((b) => stable(plain(b))),
+    formatRanges: (cfg.cellFormatRanges ?? []).map((f) => stable(plain(f))),
+    rules: (raw.luckysheet_conditionformat_save ?? []).map((r) =>
+      stable(plain(r)),
+    ),
+    validations: keyed(raw.dataVerification, raw.dataVerificationDefs ?? []),
+    filter: raw.filter_select
+      ? stable(
+          plain({ range: plain(raw.filter_select), columns: raw.filter ?? {} }),
+        )
+      : null,
+    hyperlinks: keyed(raw.hyperlink),
   };
 }
 

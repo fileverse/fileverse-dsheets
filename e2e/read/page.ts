@@ -23,12 +23,19 @@ export async function readRawSheets(page: Page): Promise<RawSheet[]> {
     if (!handle) throw new Error('editor handle missing');
     return handle.getAllSheets().map((s) => ({
       name: s.name ?? '',
+      id: s.id ?? null,
       order: s.order ?? 0,
       hide: s.hide ?? 0,
       data: s.data ?? null,
       celldata: s.celldata ?? null,
       config: s.config ?? {},
       frozen: s.frozen ?? null,
+      filter: s.filter ?? null,
+      filter_select: s.filter_select ?? null,
+      luckysheet_conditionformat_save: s.luckysheet_conditionformat_save ?? [],
+      dataVerification: s.dataVerification ?? null,
+      dataVerificationDefs: s.dataVerificationDefs ?? [],
+      hyperlink: s.hyperlink ?? null,
     }));
   });
 }

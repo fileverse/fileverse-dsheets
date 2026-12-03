@@ -17,7 +17,7 @@ export type CellExpectation = {
   leg: LegName;
   tab: string;
   cell: string;
-  field: 'text' | 'formula' | 'value';
+  field: 'text' | 'formula' | 'value' | 'style';
   left: Scalar;
   right: Scalar;
 };

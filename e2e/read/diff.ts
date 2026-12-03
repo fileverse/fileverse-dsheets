@@ -1,3 +1,4 @@
+import { stable } from './stable';
 import type { Snapshot, TabSnap } from './types';
 
 export type DiffEntry = {
@@ -7,15 +8,6 @@ export type DiffEntry = {
   left: unknown;
   right: unknown;
 };
-
-const stable = (v: unknown): string =>
-  JSON.stringify(v, (_k, x) =>
-    x && typeof x === 'object' && !Array.isArray(x)
-      ? Object.fromEntries(
-          Object.entries(x).sort(([a], [b]) => a.localeCompare(b)),
-        )
-      : x,
-  );
 
 const refKey = (ref: string) => {
   const m = /^([A-Z]+)(\d+)$/.exec(ref)!;
@@ -37,6 +29,12 @@ const LAYOUT: (keyof TabSnap)[] = [
   'rowHeights',
   'colWidths',
   'frozen',
+  'borders',
+  'formatRanges',
+  'rules',
+  'validations',
+  'filter',
+  'hyperlinks',
 ];
 
 export function diffSnapshots(a: Snapshot, b: Snapshot): DiffEntry[] {
@@ -52,7 +50,7 @@ export function diffSnapshots(a: Snapshot, b: Snapshot): DiffEntry[] {
       ...new Set([...Object.keys(ta.cells), ...Object.keys(tb.cells)]),
     ].sort(byRef);
     for (const ref of refs)
-      for (const field of ['text', 'formula', 'value'] as const) {
+      for (const field of ['text', 'formula', 'value', 'style'] as const) {
         const l = ta.cells[ref]?.[field] ?? null;
         const r = tb.cells[ref]?.[field] ?? null;
         if (l !== r)

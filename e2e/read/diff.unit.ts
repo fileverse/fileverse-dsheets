@@ -66,3 +66,27 @@ test('cells are listed by row, then column', () => {
       .map((d) => d.cell),
   ).toEqual(['A2', 'C2', 'B10']);
 });
+
+test('a cell that differs only in style is reported', () => {
+  const a = snap({
+    A1: { text: 'x', formula: null, value: 'x', style: '{"bl":"1"}' },
+  });
+  const b = snap({ A1: { text: 'x', formula: null, value: 'x' } });
+  expect(diffSnapshots(a, b)).toEqual([
+    {
+      tab: 'Sheet1',
+      cell: 'A1',
+      field: 'style',
+      left: '{"bl":"1"}',
+      right: null,
+    },
+  ]);
+});
+
+test('a rule whose format differs is reported as a tab difference', () => {
+  const a = snap({});
+  const b = snap({});
+  a.tabs[0].rules = ['{"format":{"textColor":"#f00"}}'];
+  b.tabs[0].rules = ['{"format":{"textColor":"#00f"}}'];
+  expect(diffSnapshots(a, b).map((d) => d.field)).toEqual(['rules']);
+});
