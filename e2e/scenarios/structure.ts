@@ -285,6 +285,29 @@ export const STR_11 = scenario(
     await selectRange(page, 'B1');
     await cellMenu(page, 'B1', 'Delete cells', 'Delete cells and shift up');
   },
+  {
+    // A cell shift moves D1's =B3 without recalculating it, so it keeps "b3"
+    // over an empty B3. In store mode window B recalculates what it receives
+    // and writes 0 back.
+    intended: [
+      {
+        leg: 'two-windows',
+        tab: 'Sheet1',
+        cell: 'D1',
+        field: 'text',
+        left: 'b3',
+        right: '0',
+      },
+      {
+        leg: 'two-windows',
+        tab: 'Sheet1',
+        cell: 'D1',
+        field: 'value',
+        left: 'b3',
+        right: 0,
+      },
+    ],
+  },
 );
 
 export const STR_12 = scenario(

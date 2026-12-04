@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test';
 import type { CellSnap, Snapshot } from '../read/types';
-import { sortCheck } from './structure';
+import { diffSnapshots } from '../read/diff';
+import { judge, type LegName } from '../report/verdict';
+import { STR_11, sortCheck } from './structure';
 
 const cell = (text: string, formula: string | null = null): CellSnap => ({
   text,
@@ -53,4 +55,35 @@ test('sort check names a row left unsorted', () => {
   const cells = sorted();
   cells.A1 = cell('5');
   expect(sortCheck(snap(cells))).toContain('A1 is "5", want "1"');
+});
+
+const judgeShifted = (leg: LegName, left: Snapshot, right: Snapshot) =>
+  judge({
+    leg,
+    diffs: diffSnapshots(left, right),
+    left,
+    right,
+    intended: STR_11.intended,
+    known: STR_11.known,
+    failingEvents: [],
+  });
+
+const shifted = (text: string, value: string | number) =>
+  snap({ D1: { text, formula: '=B3', value } });
+
+test('a shifted formula a collaborator recalculates is expected in two windows', () => {
+  const judged = judgeShifted(
+    'two-windows',
+    shifted('b3', 'b3'),
+    shifted('0', 0),
+  );
+  expect(judged.unexplained).toEqual([]);
+  expect(judged.unmet).toEqual([]);
+  expect(judged.verdict).toBe('EXPECTED');
+});
+
+test('one window keeps the old result in both modes', () => {
+  const same = shifted('b3', 'b3');
+  expect(judgeShifted('store-on', same, same).verdict).toBe('PASS');
+  expect(judgeShifted('store-on', same, shifted('0', 0)).verdict).toBe('FAIL');
 });
