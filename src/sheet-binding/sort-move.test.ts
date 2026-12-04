@@ -77,6 +77,43 @@ describe('sorting and moving rows on this engine', () => {
     expect(gridOf(b)).toEqual(gridOf(a));
   });
 
+  it("a collaborator's edits in and beside a sorted column follow their row", async () => {
+    const { a, b, sync } = await makeBoundPair(8, 5);
+    [5, 3, 1, 4, 2].forEach((v, r) =>
+      a.edit((d) => updateCell(d, r, 0, null, `${v}`)),
+    );
+    sync();
+    await b.binding.idle();
+    // Both edit before either sees the other. Nothing sits beside A1:A5 on A,
+    // so its sort moves whole rows.
+    a.edit((d) => {
+      select([0, 4], [0, 0])(d);
+      sortSelection(d, true, 0);
+    });
+    b.edit((d) => updateCell(d, 1, 0, null, '99'));
+    b.edit((d) => updateCell(d, 1, 2, null, 'note'));
+    sync();
+    await a.binding.idle();
+    await b.binding.idle();
+    const reopened = await bindEngine(a.doc);
+    for (const engine of [a, b, reopened]) {
+      expect([0, 1, 2, 3, 4].map((r) => shown(engine, r, 0))).toEqual([
+        '1',
+        '2',
+        '99',
+        '4',
+        '5',
+      ]);
+      expect([0, 1, 2, 3, 4].map((r) => shown(engine, r, 2))).toEqual([
+        undefined,
+        undefined,
+        'note',
+        undefined,
+        undefined,
+      ]);
+    }
+  });
+
   it('a sort of some columns of wider rows stays an edit of those cells', async () => {
     const { a, b, sync } = await makeBoundPair(12, 5);
     fillTable(a);

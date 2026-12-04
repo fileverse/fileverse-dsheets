@@ -412,3 +412,15 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:** C1 = 9 with currency ETH. `=IF(C1>5,"big","small")` and `="Total: "&C1` show text with no `NaN ETH`; `=C1*2` still shows an ETH amount.
 
 **Status:** not run by hand.
+
+## CON-03: edits beside a sorted range follow their row
+
+**Setup:** `cd demo && npx vite --port 5173`, open `?store=1`, start collaboration and open the invite link in a second window.
+
+**Test:**
+
+1. A1:A5 = 5, 3, 1, 4, 2, nothing else in rows 1-5. Wait until both windows show it.
+2. Take both windows offline. In A, select A1:A5 and sort ascending. In B, type `99` into A2 and `note` into C2.
+3. Reconnect both. Both windows show A1:A5 = 1, 2, 99, 4, 5, `note` in C3 and nothing in C2, also after a reload.
+
+**Status:** not run by hand. The same steps pass between two bound engines in `sort-move.test.ts`.
