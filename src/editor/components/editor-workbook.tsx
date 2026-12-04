@@ -75,7 +75,7 @@ import {
   syncEditorDataBlocks,
 } from '../hooks/use-sheet-store';
 import { workbookWaitsForStore } from '../utils/sheet-mode';
-import { hooksForMode } from './store-mode-hooks';
+import { activateAddedTab, hooksForMode } from './store-mode-hooks';
 import { storeSheetIdSettings } from '../utils/store-tab-ids';
 // import { useEditorData } from '../hooks/use-editor-data';
 // Use the types defined in types.ts
@@ -587,6 +587,9 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
         }
         hooks={hooksForMode(!!sheetStoreState, {
           afterActivateSheet: () => notifyActiveSheetChange(),
+          afterAddSheet: sheetStoreState
+            ? activateAddedTab(sheetEditorRef)
+            : undefined,
           onLocalCellEdit: () => {
             localUserEditRef.current = true;
           },

@@ -1,11 +1,6 @@
 import type { Axis, AxisPoint, RefToken, StoredFormula, TabId } from '../types';
-import {
-  SIMPLE_NAME,
-  isGridPart,
-  scanReferences,
-  type RefPart,
-  type RefSpan,
-} from './scan';
+import { isGridPart, scanReferences, type RefPart, type RefSpan } from './scan';
+import { sheetNameNeedsQuotes } from './tab-name';
 
 /** Positions and names the converter needs, as the caller sees them now. */
 export type FormulaResolver = {
@@ -39,7 +34,7 @@ export const columnLetters = (index: number): string => {
 };
 
 export const quoteTabName = (name: string) =>
-  SIMPLE_NAME.test(name) ? name : `'${name.replace(/'/g, "''")}'`;
+  sheetNameNeedsQuotes(name) ? `'${name.replace(/'/g, "''")}'` : name;
 
 const dollar = (flag: boolean | 1 | undefined) => (flag ? '$' : '');
 
