@@ -2,7 +2,7 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-04 (PR 491 two-window finding CON-03 decided as intended)
+- **Last updated:** 2026-12-04 (PR 491 two-window findings CON-03 and STR-11 decided as intended)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
 - **Branch head when written:** `2106729`
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
@@ -118,6 +118,15 @@ Single-window reruns (2026-12-04): STR-05, TAB-01 and TAB-02 store-on pass. Thei
 - **Change:** no product code. `sort-move.test.ts` pins the behaviour (it fails with the row reorder switched off), and the e2e CON-03 check now wants it. The two-window leg, run once on 2026-12-04 at `5d1029d` (branch build, store on, no retry), passes: self-check events in both windows, no failing events. It was FAIL before, with the earlier check. Its row is removed from `e2e/EXPECTED.md`.
 - **Tests (2026-12-04, `nk/ysheetstore-e2e`, committed there as `bb6d302` and `5d1029d`):** `npx vitest run --dir src` 1,900 passed, 1 skipped; typecheck clean; e2e unit 109 passed, typecheck and ESLint clean.
 
+## STR-11, a formula moved by a cell shift (decided 2026-12-04)
+
+- **Seen:** two windows, store on: after inserting and deleting cells with shifts, D1 (`=B3`, shifted there from E1) shows `0`; with the store off it shows `b3`.
+- **Cause:** a cell shift moves cells without rewriting formula references or recalculating (`cell-shift.ts`), so D1 keeps `b3` while B3 is empty. In store mode a collaborator recalculates what it receives, gets `0`, and its result write replaces the old one. `0` is the value of the formula shown. One window shows `b3` in both modes, also after a reload in store mode (local two-engine test).
+- **Intended (decided by Maitra 2026-12-04).** Not taken: recalculating after a shift in store mode, or rewriting references on a shift in both modes.
+- **Change:** no product code. `move-cells.test.ts` pins the behaviour, and STR-11 has an `intended` entry for D1 on the two-window leg. The two-window leg has not been rerun with it, so its row stays in `e2e/EXPECTED.md`.
+- **Still wrong, in both modes:** shifting cells leaves formula references pointing at the old positions and their results stale until something recalculates them.
+- **Tests (2026-12-04, `nk/ysheetstore-e2e` with this change uncommitted):** `npx vitest run --dir src` 1,901 passed, 1 skipped; typecheck clean; e2e unit 111 passed, typecheck and ESLint clean. STR-11 one-window legs (`e2e/results/2026-12-04-str11-single`, build `15891bb` dirty): prop-off PASS, store-on PASS, known-bad ORACLE OK.
+
 ## Known bugs yet to fix
 
 Found, investigated, not fixed. Each entry says what is known and what is missing.
@@ -164,7 +173,7 @@ Read the production diff `9496757..0a22f76`. By the author of the slice, so weak
 
 ## Known limits (accepted, from the handoff)
 
-A concurrent edit beside a sorted range moves with its row when the sorter's side held nothing beside the range (CON-03); rule order drag races; piled-up format entries; overlapping merges; inline picture data URLs; range stretching over a moved row; hiding the last two tabs at once; stale dependent result after a double-run edit; worker-path `#CIRC!` on first pass; host events (`onChange` not fired for results-only writes, a throwing `onSheetStoreEvent` can stop the queue); 10,000-row engine limit.
+A formula moved by a cell shift keeps its old result until a collaborator recalculates it (STR-11); a concurrent edit beside a sorted range moves with its row when the sorter's side held nothing beside the range (CON-03); rule order drag races; piled-up format entries; overlapping merges; inline picture data URLs; range stretching over a moved row; hiding the last two tabs at once; stale dependent result after a double-run edit; worker-path `#CIRC!` on first pass; host events (`onChange` not fired for results-only writes, a throwing `onSheetStoreEvent` can stop the queue); 10,000-row engine limit.
 
 ## TEC-3427 milestone 4 (spec A)
 
@@ -234,7 +243,7 @@ The three files held the same cells. On v1 the new export is level with today's.
 
 ## Next things to do
 
-0. Remaining PR 491 store findings: STR-11, FILE-01 number formats, FILE-01/FILE-02 self-check mismatches. Rerun the two-window legs of STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
+0. Remaining PR 491 store findings: FILE-01 number formats, FILE-01/FILE-02 self-check mismatches. Rerun the two-window legs of STR-11, STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
 1. Commit the first-tab rename fix, then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.

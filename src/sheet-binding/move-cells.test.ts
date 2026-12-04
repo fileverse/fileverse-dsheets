@@ -1,6 +1,10 @@
 import * as Y from 'yjs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { updateCell } from '../sheet-engine/core/modules/cell';
+import {
+  deleteCellsShift,
+  insertCellsShift,
+} from '../sheet-engine/core/modules/cell-shift';
 import { handleBold } from '../sheet-engine/core/modules/toolbar';
 import type { Context } from '../sheet-engine/core/context';
 import { initSheet } from '../sheet-store';
@@ -10,6 +14,7 @@ import {
   ROOT,
   bindEngine,
   gridOf,
+  makeBoundPair,
   sync,
   type BoundEngine,
 } from './testing/bound-engines';
@@ -164,5 +169,39 @@ describe('moving cells on this engine', () => {
       '{"row":[5,6],"column":[3,4],"bl":1}',
     ]);
     expect(formatRanges(b)).toEqual(formatRanges(a));
+  });
+});
+
+describe('a formula moved by a cell shift', () => {
+  it('keeps its old result until a collaborator recalculates it, then both show the new one', async () => {
+    const { a, b, sync } = await makeBoundPair(10, 6);
+    for (const r of [0, 1, 2])
+      ['a', 'b', 'c'].forEach((l, c) =>
+        a.edit((d) => updateCell(d, r, c, null, `${l}${r + 1}`)),
+      );
+    a.edit((d) => updateCell(d, 0, 4, null, '=B3'));
+    sync();
+    await b.binding.idle();
+    // STR-11: insert right at B2, insert down at A2, delete left at C1,
+    // delete up at B1. D1 ends with =B3 over an empty B3.
+    a.edit((d) =>
+      insertCellsShift(d, 'right', { row: [1, 1], column: [1, 1] }),
+    );
+    a.edit((d) => insertCellsShift(d, 'down', { row: [1, 1], column: [0, 0] }));
+    a.edit((d) => deleteCellsShift(d, 'left', { row: [0, 0], column: [2, 2] }));
+    a.edit((d) => deleteCellsShift(d, 'up', { row: [0, 0], column: [1, 1] }));
+    await a.binding.idle();
+    expect(shown(a, 0, 2, 1)).toBeNull();
+    expect(shown(a, 0, 0, 3)).toBe('=B3 -> b3');
+
+    sync();
+    await b.binding.idle();
+    b.binding.flushRepairs();
+    sync();
+    await a.binding.idle();
+    const reopened = await bindEngine(a.doc);
+    for (const engine of [a, b, reopened])
+      expect(shown(engine, 0, 0, 3)).toBe('=B3 -> 0');
+    expect(gridOf(b)).toEqual(gridOf(a));
   });
 });
