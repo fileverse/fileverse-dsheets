@@ -391,3 +391,15 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 6. Export a v2 sheet to JSON: every tab, with `celldata` and no `data`.
 
 **Status:** 2026-12-03, in the demo: 5 and 6 run by calling the export functions on the editor handle with the download captured (one tab); 1 and 3 (CSV only) run earlier in the slice; 2 and 4 not run by hand. 5 and 6 are covered by `editor/utils/store-export.test.ts`.
+
+## PR 491 store bugs: STR-05, TAB-01, TAB-02
+
+**Setup:** `cd demo && npx vite --port 5173`, open `?store=1`.
+
+**Test:**
+
+1. A1:A5 = 5, 3, 1, 4, 2; B1:B5 = `=A1*10` to `=A5*10`; A6 `=SUM(A1:A5)`; C1 `=A3`. Sort A1:B5 ascending: C1 stays `=A3` (3), A6 stays `=SUM(A1:A5)` (15), before and after a reload.
+2. Add a tab and type at once: the new tab is shown and holds the text. The same for a copied tab.
+3. Rename a tab to `2026`, refer to it as `='2026'!A1`: the quotes stay, also after a reload.
+
+**Status:** not run by hand.

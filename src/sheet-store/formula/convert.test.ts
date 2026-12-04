@@ -25,13 +25,28 @@ describe('formula converter', () => {
     ['="A1 stays"&A1', '="A1 stays"&A1'],
     ['=LOG10(A1)', '=LOG10(A1)'],
     ["='My Tab'!A1+'My Tab'!B2:C3", "='My Tab'!A1+'My Tab'!B2:C3"],
-    ['=2026!A1', '=2026!A1'],
+    ["='2026'!A1", "='2026'!A1"],
     ['=TaxRate*A1', '=TaxRate*A1'],
     ['=A20000', '=A20000'],
     ['=#REF!+A1', '=#REF!+A1'],
     ['=INDIRECT("B2")+OFFSET(A1,1,1)', '=INDIRECT("B2")+OFFSET(A1,1,1)'],
   ])('keeps %s', (text, expected) => {
     expect(roundTrip(text)).toBe(expected);
+  });
+
+  it('quotes a tab name the engine cannot read bare', () => {
+    const odd = resolverFromOrders(
+      ['2026', '1st', 'A1', 'R1C1', 'TRUE'].map((name, i) => ({
+        id: `t${i}`,
+        name,
+        rows: ids(`r${i}_`, 3),
+        cols: ids(`c${i}_`, 3),
+      })),
+    );
+    for (const name of ['2026', '1st', 'A1', 'R1C1', 'TRUE']) {
+      const text = `='${name}'!A1`;
+      expect(toA1(toStoredFormula(text, 't0', odd)!, 't0', odd)).toBe(text);
+    }
   });
 
   it('writes the canonical spelling of references', () => {

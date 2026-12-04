@@ -96,6 +96,14 @@ Why: opening the sheet in a second (incognito) window stayed on a grey loading p
 - v2 sheets written with the old names (demo, development) open with empty tabs.
 - Waiting for Nadeem: the departure from the TEC-3278 naming, and whether the deferred-items list names `layout.ts` or `v1/`.
 
+## Store bugs from the end-to-end run (PR 491; fixed 2026-12-04, uncommitted)
+
+- **STR-05, a sort of some columns kept rewritten formulas.** The engine remapped every formula on the sorted tab. v1 saves only the sorted cells, so the rewrite was gone after a reload; the store saved it. With row IDs kept, only formulas inside the sorted cells are remapped (`sort.ts`). One existing expectation in `sort-move.test.ts` pinned the old result (`=SUM(A1:A4)` read as `=SUM(A3:A2)`) and was changed.
+- **TAB-01, a new tab was not shown.** v1 switches to an added tab where it saves it; store mode skips that. `activateAddedTab` runs on `afterAddSheet` in store mode (covers copying a tab too).
+- **TAB-02, `'2026'!A1` lost its quotes.** The store had its own quoting rule. It now uses the engine's, moved to `sheet-store/formula/tab-name.ts` so the content entry does not import the engine.
+
+`e2e/EXPECTED.md` rows for these three are to be removed once the two-window legs are rerun.
+
 ## Known bugs yet to fix
 
 Found, investigated, not fixed. Each entry says what is known and what is missing.

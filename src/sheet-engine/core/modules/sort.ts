@@ -164,6 +164,11 @@ export function sortDataRange(
       for (let c = 0; c < row.length; c += 1) {
         const cell = row[c];
         if (!cell?.f) continue;
+        // With row IDs kept (a store attached) the whole sheet is saved, so a
+        // formula outside the sorted cells keeps the positions it names. v1
+        // saves only the sorted cells.
+        const sorted = r >= str && r <= edr && c >= stc && c <= edc;
+        if (sheet?.rowIds && !sorted) continue;
         cell.f = remapFormulaReferencesByMap(cell.f, sheetName, sheetName, {
           rowMap: absoluteRowMap,
         });

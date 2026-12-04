@@ -30,7 +30,11 @@ import {
   storeAfterUpdateCell,
   watchV1Writes,
 } from '../testing/store-editor';
-import { STORE_MODE_HOOKS, hooksForMode } from './store-mode-hooks';
+import {
+  STORE_MODE_HOOKS,
+  activateAddedTab,
+  hooksForMode,
+} from './store-mode-hooks';
 
 // shared-constants pulls in @fileverse/ui, which vitest cannot transform.
 vi.mock('@fileverse/ui', () => ({ toast: vi.fn() }));
@@ -52,6 +56,7 @@ const quiet = new Set<string>([
   'onLocalCellEdit',
   'onCopySheetLink',
   'afterSelectionChange',
+  'afterAddSheet',
 ]);
 
 /**
@@ -138,6 +143,33 @@ const greaterThan = (value: string) => (d: Context) => {
 };
 
 const timers = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('a tab added with the store on', () => {
+  it.each([
+    [
+      'a new tab',
+      (d: Context) => addSheet(d, { generateSheetId: () => 't2' } as never),
+    ],
+    ['a copied tab', (d: Context) => copySheet(d, TAB, 't2')],
+  ])('%s is shown, so typing lands on it', async (_label, add) => {
+    const { a } = await makeBoundPair(6, 3);
+    const activateSheet = vi.fn(({ id }: { id: string }) =>
+      a.edit((d) => changeSheet(d, id)),
+    );
+    installHooks(
+      a,
+      hooksForMode(true, {
+        afterAddSheet: activateAddedTab({ current: { activateSheet } }),
+      }),
+    );
+
+    a.edit(add);
+    await timers();
+
+    expect(activateSheet).toHaveBeenCalledWith({ id: 't2' });
+    expect(a.ctx.currentSheetId).toBe('t2');
+  });
+});
 
 describe('the v1 sheet with the store on', () => {
   it('a session of edits on two editors never writes the v1 sheet array or its sibling maps', async () => {

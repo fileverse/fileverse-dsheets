@@ -93,9 +93,41 @@ describe('sorting and moving rows on this engine', () => {
     expect(localOrders(a)).toEqual([]);
     expect(shown(a, 0, 0)).toBe('1');
     expect(shown(a, 0, 4)).toBe('stays');
-    for (const engine of [a, b])
-      expect(shown(engine, 9, 0)).toBe('=SUM(A3:A2) -> 5');
+    for (const engine of [a, b]) {
+      expect(shown(engine, 8, 0)).toBe('=A1 -> 1');
+      expect(shown(engine, 9, 0)).toBe('=SUM(A1:A4) -> 10');
+      expect(shown(engine, 10, 0)).toBe('=SUM(A2:A3) -> 5');
+    }
     expect(gridOf(b)).toEqual(gridOf(a));
+  });
+
+  it('a sort of some columns leaves formulas outside the sorted cells as written', async () => {
+    const { a, b, sync } = await makeBoundPair(8, 4);
+    [5, 3, 1, 4, 2].forEach((v, r) => {
+      a.edit((d) => updateCell(d, r, 0, null, `${v}`));
+      a.edit((d) => updateCell(d, r, 1, null, `=A${r + 1}*10`));
+    });
+    a.edit((d) => updateCell(d, 5, 0, null, '=SUM(A1:A5)'));
+    a.edit((d) => updateCell(d, 0, 2, null, '=A3'));
+    a.edit((d) => {
+      select([0, 4], [0, 1])(d);
+      sortSelection(d, true, 0);
+    });
+    sync();
+    await a.binding.idle();
+    await b.binding.idle();
+    b.binding.flushRepairs();
+    sync();
+    await a.binding.idle();
+    const reopened = new Y.Doc();
+    Y.applyUpdate(reopened, Y.encodeStateAsUpdate(a.doc));
+    const later = await bindEngine(reopened);
+    for (const engine of [a, b, later]) {
+      expect(shown(engine, 0, 2)).toBe('=A3 -> 3');
+      expect(shown(engine, 5, 0)).toBe('=SUM(A1:A5) -> 15');
+      expect(shown(engine, 0, 1)).toBe('=A1*10 -> 10');
+      expect(shown(engine, 4, 1)).toBe('=A5*10 -> 50');
+    }
   });
 
   it('sorting by a column sorts the used rows whole on a wider sheet', async () => {
