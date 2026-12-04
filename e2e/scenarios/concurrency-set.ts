@@ -56,19 +56,19 @@ const concurrent = (
   },
 });
 
+/**
+ * A's sort moves whole rows (nothing beside A1:A5 on its side), so B's edits
+ * follow the row they were typed on: the row holding 3, sorted to row 3.
+ */
 export const con03Check = (snap: Snapshot): string[] => {
-  if (textAt(snap, 'C2') !== 'note')
-    return [
-      `C2 is ${JSON.stringify(textAt(snap, 'C2'))}, want "note" (outside the sorted range)`,
-    ];
-  const got = ['A1', 'A2', 'A3', 'A4', 'A5'].map((r) => textAt(snap, r));
-  const want = ['1', '2', '4', '5', '99'];
-  if (JSON.stringify([...got].sort()) !== JSON.stringify(want))
-    return [`A1:A5 holds ${[...got].sort().join(',')}, want ${want.join(',')}`];
-  const rest = got.filter((t) => t !== '99').map(Number);
-  return rest.every((n, i) => i === 0 || rest[i - 1] < n)
-    ? []
-    : [`A1:A5 is ${got.join(',')}: the values other than 99 are not ascending`];
+  const problems = expectColumn(snap, ['1', '2', '99', '4', '5']);
+  if (textAt(snap, 'C3') !== 'note')
+    problems.push(
+      `C3 is ${JSON.stringify(textAt(snap, 'C3'))}, want "note" (on the row B typed it beside)`,
+    );
+  if (textAt(snap, 'C2') !== null)
+    problems.push(`C2 is ${JSON.stringify(textAt(snap, 'C2'))}, want null`);
+  return problems;
 };
 
 export const con04Hidden = (snap: Snapshot): string[] =>

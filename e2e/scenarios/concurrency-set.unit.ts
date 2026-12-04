@@ -33,25 +33,28 @@ const snap = (
   };
 };
 
-const withNote = (s: Snapshot, ref = 'C2'): Snapshot => {
+const withNote = (s: Snapshot, ref = 'C3'): Snapshot => {
   s.tabs[0].cells[ref] = { text: 'note', formula: null, value: 'note' };
   return s;
 };
 
-test('an edit outside the sorted columns stays in its row', () => {
+test('an edit beside the sorted range follows the row it was typed on', () => {
   expect(con03Check(withNote(snap(['1', '2', '99', '4', '5'])))).toEqual([]);
-  expect(con03Check(withNote(snap(['1', '2', '99', '4', '5']), 'C3'))).toEqual([
-    'C2 is null, want "note" (outside the sorted range)',
+  expect(con03Check(withNote(snap(['1', '2', '99', '4', '5']), 'C2'))).toEqual([
+    'C3 is null, want "note" (on the row B typed it beside)',
+    'C2 is "note", want null',
   ]);
 });
 
 test('a sort lost under a concurrent edit fails, even with the same values', () => {
-  expect(con03Check(withNote(snap(['1', '2', '99', '4', '5'])))).toEqual([]);
   expect(con03Check(withNote(snap(['5', '99', '1', '4', '2'])))).toEqual([
-    'A1:A5 is 5,99,1,4,2: the values other than 99 are not ascending',
+    'A1 is "5", want "1"',
+    'A2 is "99", want "2"',
+    'A3 is "1", want "99"',
+    'A5 is "2", want "5"',
   ]);
   expect(con03Check(withNote(snap(['1', '2', '3', '4', '5'])))).toEqual([
-    'A1:A5 holds 1,2,3,4,5, want 1,2,4,5,99',
+    'A3 is "3", want "99"',
   ]);
 });
 
