@@ -399,6 +399,7 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 **Test:**
 
 1. A1:A5 = 5, 3, 1, 4, 2; B1:B5 = `=A1*10` to `=A5*10`; A6 `=SUM(A1:A5)`; C1 `=A3`. Sort A1:B5 ascending: C1 stays `=A3` (3), A6 stays `=SUM(A1:A5)` (15), before and after a reload.
+1b. Step 1 again without `?store=1` (v1): the same formulas and results, before and after a reload.
 2. Add a tab and type at once: the new tab is shown and holds the text. The same for a copied tab.
 3. Rename a tab to `2026`, refer to it as `='2026'!A1`: the quotes stay, also after a reload.
 
