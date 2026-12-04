@@ -764,6 +764,7 @@ const SpreadsheetEditor = React.forwardRef<DSheetEditorHandle, DsheetProps>(
       onIndexedDbError,
       sheetStore,
       onSheetStoreEvent,
+      sheetStoreSelfCheckDelayMs,
     }: DsheetProps,
     forwardedEditorRef,
   ): JSX.Element => {
@@ -805,6 +806,7 @@ const SpreadsheetEditor = React.forwardRef<DSheetEditorHandle, DsheetProps>(
         onIndexedDbError={onIndexedDbError}
         sheetStore={sheetStore}
         onSheetStoreEvent={onSheetStoreEvent}
+        sheetStoreSelfCheckDelayMs={sheetStoreSelfCheckDelayMs}
       >
         <EditorContent
           commentsConfig={commentsConfig}

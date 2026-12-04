@@ -174,6 +174,8 @@ export interface DsheetProps {
   sheetStore?: boolean;
   /** Counted events from the sheet store binding, for the host's logs. */
   onSheetStoreEvent?: (event: SheetStoreEvent) => void;
+  /** Idle time in ms before the sheet store's self-check runs; 30000 when not set. */
+  sheetStoreSelfCheckDelayMs?: number;
   username?: string;
   portalContent?: string;
   isReadOnly?: boolean;

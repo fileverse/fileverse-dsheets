@@ -24,3 +24,6 @@ dist-ssr
 *.sw?
 .env
 /graphify-out
+e2e/node_modules/
+e2e/.targets/
+e2e/results/

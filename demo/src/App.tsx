@@ -94,6 +94,10 @@ function App() {
   const [storeMode] = useState(
     () => new URLSearchParams(window.location.search).get('store') === '1',
   );
+  const [selfCheckMs] = useState(() => {
+    const raw = new URLSearchParams(window.location.search).get('selfCheckMs');
+    return raw && /^\d+$/.test(raw) ? Number(raw) : undefined;
+  });
   const [createdHere] = useState(() => !getSheetIdFromURL());
   // Each tab keeps its own local copy of each sheet in store mode, so tabs only share
   // edits through sync. One database must hold one sheet: v2 tab types carry no sheet ID.
@@ -548,6 +552,7 @@ function App() {
                 isNewSheet={isNewSheet}
                 sheetStore={storeMode}
                 onSheetStoreEvent={(event) => console.info('[sheet-store]', JSON.stringify(event))}
+                sheetStoreSelfCheckDelayMs={selfCheckMs}
                 collaboration={collaboration}
                 commentsConfig={{
                   commentsData,
