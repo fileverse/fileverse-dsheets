@@ -164,11 +164,8 @@ export function sortDataRange(
       for (let c = 0; c < row.length; c += 1) {
         const cell = row[c];
         if (!cell?.f) continue;
-        // With row IDs kept (a store attached) the whole sheet is saved, so a
-        // formula outside the sorted cells keeps the positions it names. v1
-        // saves only the sorted cells.
-        const sorted = r >= str && r <= edr && c >= stc && c <= edc;
-        if (sheet?.rowIds && !sorted) continue;
+        // A formula outside the sorted cells keeps the positions it names.
+        if (r < str || r > edr || c < stc || c > edc) continue;
         cell.f = remapFormulaReferencesByMap(cell.f, sheetName, sheetName, {
           rowMap: absoluteRowMap,
         });
@@ -196,6 +193,8 @@ export function sortDataRange(
   // Keep formula dependency locations aligned with row permutation.
   if (!wholeRows) {
     sheet?.calcChain?.forEach((item: any) => {
+      // Only the sorted cells moved: a formula beside them keeps its entry.
+      if (item.c < stc || item.c > edc) return;
       const mapped = absoluteRowMap[item.r];
       if (!_.isNil(mapped)) {
         item.r = mapped;
