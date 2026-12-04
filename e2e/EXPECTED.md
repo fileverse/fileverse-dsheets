@@ -28,8 +28,10 @@ Last run: 104 single-window legs (89 PASS, 1 EXPECTED, 2 REGRESSION, 11 FAIL)
 and 13 two-window FAILs plus 1 EXPECTED. "v1" is the branch with the store off.
 
 Those counts are from before the STR-05, TAB-01, TAB-02 and EDIT-05 fixes. Since
-then only the STR, TAB and EDIT single-window legs were rerun, and no two-window
-leg. The STR-05, TAB-01, TAB-02 and EDIT-05 rows below show the reruns.
+then the STR, TAB and EDIT single-window legs were rerun, and one two-window
+leg: CON-03, which passes at `5d1029d` now that edits following their row after a
+sort is intended, so it has no row. The STR-05, TAB-01, TAB-02 and EDIT-05 rows
+below show the reruns.
 
 | Scenario | Leg | Verdict | What it shows | Where the bug is |
 | -- | -- | -- | -- | -- |
@@ -52,7 +54,6 @@ leg. The STR-05, TAB-01, TAB-02 and EDIT-05 rows below show the reruns.
 | FILE-01 | store-on | FAIL | In tabs added by importing an xlsx, the store's XLSX export drops number formats (Data!B4 `#,##0.00`, Calc!A2 `0.00%`), and v1's export writes formula results as text (Data!B4 "14.5", Calc!A1 "29"). | store export, and v1 export |
 | FILE-01, FILE-02 | two-windows | FAIL | After an xlsx import in two store windows, both windows' self-checks find cells that differ from the store and redraw them (`self-check-mismatch` events). The settled sheets agree. | store collaboration |
 | FILE-03 | store-on | FAIL | v1's CSV export writes the empty cell C3 as the number 0. | v1 export, same on main |
-| CON-03 | two-windows | FAIL | Window B types beside the range window A sorts; after both reconnect, C2 is empty and B's edits sit a row lower. | store collaboration |
 
 ## Seen unstable
 
