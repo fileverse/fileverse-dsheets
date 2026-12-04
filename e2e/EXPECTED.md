@@ -33,6 +33,12 @@ legs: CON-03, which passes at `5d1029d` now that edits following their row after
 sort is intended, so it has no row, and STR-11, EXPECTED at `1e989c7`. The
 STR-05, STR-11, TAB-01, TAB-02 and EDIT-05 rows below show the reruns.
 
+After the XLSX number format change (2026-12-04, `66449f1` with that change),
+every store-on leg was run again, and the prop-off legs of HIST, FILE and most
+of EDIT and FMT. The other prop-off legs export no XLSX and were not all rerun.
+EDIT-07 store-on did not finish (see "Seen unstable"); the other verdicts match
+this file.
+
 | Scenario | Leg | Verdict | What it shows | Where the bug is |
 | -- | -- | -- | -- | -- |
 | EDIT-05 | prop-off | EXPECTED | E1 and E2, results over a crypto cell, are stored as text ("9.00 ETH", "4.50 ETH", format `@`) where main holds numbers, as a crypto SUM is. | intended |
@@ -51,8 +57,9 @@ STR-05, STR-11, TAB-01, TAB-02 and EDIT-05 rows below show the reruns.
 | FMT-07 | two-windows | FAIL | With the store off, the first link added (B2) is lost, even in the window that added it. With the store on, B2 and B3 stay. | v1 collaboration |
 | RULE-01 | store-on, two-windows | FAIL | After a row insert inside a conditional-format range, v1 holds two rules (one duplicated for the new row), the store one rule over A1:A7. The sheet looks the same. | not decided which is right |
 | RULE-04 | store-on | FAIL | Checkbox values "no" in B2:B3 are lost on reload in v1 and kept by the store (lines marked `reloaded:`). | v1 engine, same on main |
-| FILE-01 | store-on | FAIL | In tabs added by importing an xlsx, the store's XLSX export drops number formats (Data!B4 `#,##0.00`, Calc!A2 `0.00%`), and v1's export writes formula results as text (Data!B4 "14.5", Calc!A1 "29"). | store export, and v1 export |
+| FILE-01 | store-on | FAIL | In tabs added by importing an xlsx, v1's XLSX export writes formula results as text (Data!B4 "14.5", Calc!A1 "29"); the store's holds numbers. Number formats agree. | v1 export |
 | FILE-01, FILE-02 | two-windows | FAIL | After an xlsx import in two store windows, both windows' self-checks find cells that differ from the store and redraw them (`self-check-mismatch` events). The settled sheets agree. | store collaboration |
+| FILE-04 | prop-off | EXPECTED | The branch's XLSX export keeps the Percent format typed on Sheet1!C2 (`#0.00%`), where main writes none. | intended |
 | FILE-03 | store-on | FAIL | v1's CSV export writes the empty cell C3 as the number 0. | v1 export, same on main |
 
 ## Seen unstable
@@ -62,6 +69,10 @@ too, unless said.
 
 - EDIT-07 prop-off: "paste at A66 changed nothing", then "paste at A34 changed
   nothing". Both attempts stopped on the `main` build.
+- EDIT-07 store-on, 2026-12-04: "paste at A18 changed nothing", then "paste at
+  A6 changed nothing" (three workers), then "Sheet1!A500 never showed 500" with
+  one worker, the column holding gaps between pasted blocks. It was not rerun on
+  a build without the XLSX change.
 - STR-09 prop-off: REGRESSION twice. The formulas in D6 and D7 were missing on
   the branch in the first attempt and on `main` in the second.
 - STR-09 store-on: FAIL once, then passed.

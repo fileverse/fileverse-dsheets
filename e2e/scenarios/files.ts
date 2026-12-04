@@ -64,7 +64,22 @@ export const FILE_04 = scenario(
   'FILE-04',
   'Export XLSX of a sheet with formulas, formats and two tabs',
   richSheet,
-  { exports: ['xlsx'] },
+  {
+    exports: ['xlsx'],
+    // The branch writes the number format of a typed cell; main writes
+    // formats only for cells a tab still holds as `celldata`.
+    intended: [
+      {
+        leg: 'prop-off',
+        tab: 'Sheet1',
+        cell: 'C2',
+        field: 'style',
+        left: null,
+        right: '{"fa":"#0.00%"}',
+        checkpoint: 'export',
+      },
+    ],
+  },
 );
 
 export const FILE_05 = scenario(
