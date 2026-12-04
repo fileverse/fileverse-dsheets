@@ -115,8 +115,8 @@ Single-window reruns (2026-12-04): STR-05, TAB-01 and TAB-02 store-on pass. Thei
 - **Seen:** two windows offline; A sorts A1:A5 while B types `99` into A2 and `note` into C2. After both reconnect, `99` is in A3, `note` in C3 and C2 is empty.
 - **Cause:** nothing sat beside A1:A5 on A's side, so the engine sorted whole rows (`sortsWholeRows` in `sort.ts`) and the store got one reorder of row IDs. B's edits are stored on the row ID, so they moved with the row.
 - **Intended (decided by Maitra 2026-12-04).** The alternative, reordering row IDs only when the selection covers every column, would keep `note` in C2 but make the edit inside the range last-writer-wins per cell: in a local two-engine test one sorted value was lost.
-- **Change:** no product code. `sort-move.test.ts` pins the behaviour (it fails with the row reorder switched off), and the e2e CON-03 check now wants it. The two-window leg has not been rerun, so its row stays in `e2e/EXPECTED.md`.
-- **Tests (2026-12-04, `nk/ysheetstore-e2e` with this change uncommitted):** `npx vitest run --dir src` 1,900 passed, 1 skipped; typecheck clean; e2e unit 109 passed, typecheck and ESLint clean.
+- **Change:** no product code. `sort-move.test.ts` pins the behaviour (it fails with the row reorder switched off), and the e2e CON-03 check now wants it. The two-window leg, run once on 2026-12-04 at `5d1029d` (branch build, store on, no retry), passes: self-check events in both windows, no failing events. It was FAIL before, with the earlier check. Its row is removed from `e2e/EXPECTED.md`.
+- **Tests (2026-12-04, `nk/ysheetstore-e2e`, committed there as `bb6d302` and `5d1029d`):** `npx vitest run --dir src` 1,900 passed, 1 skipped; typecheck clean; e2e unit 109 passed, typecheck and ESLint clean.
 
 ## Known bugs yet to fix
 
@@ -234,7 +234,7 @@ The three files held the same cells. On v1 the new export is level with today's.
 
 ## Next things to do
 
-0. Remaining PR 491 store findings: STR-11, FILE-01 number formats, FILE-01/FILE-02 self-check mismatches. Rerun the two-window legs of CON-03, STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
+0. Remaining PR 491 store findings: STR-11, FILE-01 number formats, FILE-01/FILE-02 self-check mismatches. Rerun the two-window legs of STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
 1. Commit the first-tab rename fix, then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
