@@ -97,6 +97,8 @@ command timeout stops the run partway.
 
 - Read `SUMMARY.md` first. If the known-bad row does not read ORACLE OK, stop:
   the comparison itself is broken, and no other verdict in that run counts.
+- Then compare it with `EXPECTED.md`, which lists every leg that does not pass
+  on this branch today and why. Only differences from that list are news.
 - BLOCKED means the leg could not prove its build, its mode or, for an offline
   row, that a window went offline. The reason says which. It is almost always
   setup: a stale build, a missing `demo/.env`, or the server out of reach.
@@ -106,7 +108,8 @@ command timeout stops the run partway.
 
 ### When a leg does not pass
 
-Go down this list and stop at the first one that fits.
+If the leg is listed in `EXPECTED.md` with the same symptom, there is nothing to
+do. Otherwise go down this list and stop at the first one that fits.
 
 1. **Test fault.** The steps did not do what the scenario says: a wrong cell, a
    menu that did not open, lost typing. Fix the step or the helper in `ui/` and
@@ -119,8 +122,9 @@ Go down this list and stop at the first one that fits.
    entry to the scenario with the leg, cell, field and both values.
 4. **Known.** A documented known issue (see `docs/ysheetstore-progress.md`) with
    exactly this symptom. Add a `known` entry with its ID.
-5. **Finding.** Anything else. Leave the verdict as it is and report the
-   scenario, the leg and its lines in `SUMMARY.md`.
+5. **Finding.** Anything else. Leave the verdict as it is, report the scenario,
+   the leg and its lines in `SUMMARY.md`, and once it is confirmed add a row to
+   `EXPECTED.md`.
 
 Never add an intended or known entry, loosen a check, or widen a normaliser only
 to turn a run green. A FAIL that is a real finding is the suite doing its job.
