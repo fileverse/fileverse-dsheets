@@ -148,6 +148,42 @@ export const STR_05 = scenario(
     await sortIt(page);
   },
   {
+    // A sort of some columns leaves formulas beside it as written, with their
+    // new results. main rewrites them to follow the moved rows.
+    intended: [
+      {
+        leg: 'prop-off',
+        tab: 'Sheet1',
+        cell: 'C1',
+        field: 'text',
+        left: '1',
+        right: '3',
+      },
+      {
+        leg: 'prop-off',
+        tab: 'Sheet1',
+        cell: 'C1',
+        field: 'formula',
+        left: '=A1',
+        right: '=A3',
+      },
+      {
+        leg: 'prop-off',
+        tab: 'Sheet1',
+        cell: 'C1',
+        field: 'value',
+        left: 1,
+        right: 3,
+      },
+      {
+        leg: 'prop-off',
+        tab: 'Sheet1',
+        cell: 'A6',
+        field: 'formula',
+        left: '=SUM(A5:A2)',
+        right: '=SUM(A1:A5)',
+      },
+    ],
     twoWindows: {
       setup: sortSetup,
       a: sortIt,

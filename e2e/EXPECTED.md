@@ -27,20 +27,24 @@ the row in the same change. When a difference is decided to be intended, add an
 Last run: 104 single-window legs (89 PASS, 1 EXPECTED, 2 REGRESSION, 11 FAIL)
 and 13 two-window FAILs plus 1 EXPECTED. "v1" is the branch with the store off.
 
+Those counts are from before the STR-05, TAB-01, TAB-02 and EDIT-05 fixes. Since
+then only the STR, TAB and EDIT single-window legs were rerun, and no two-window
+leg. The STR-05, TAB-01, TAB-02 and EDIT-05 rows below show the reruns.
+
 | Scenario | Leg | Verdict | What it shows | Where the bug is |
 | -- | -- | -- | -- | -- |
-| EDIT-05 | prop-off | REGRESSION | Formulas over a crypto cell: E3 and E4 show "NaN ETH" on the branch; E1 and E2 hold their results as text ("9.00 ETH", "4.50 ETH") where main holds numbers. | branch with the store off |
+| EDIT-05 | prop-off | EXPECTED | E1 and E2, results over a crypto cell, are stored as text ("9.00 ETH", "4.50 ETH", format `@`) where main holds numbers, as a crypto SUM is. | intended |
 | EDIT-06 | prop-off | REGRESSION | F1 `=C1+D1` over an ETH cell and a BTC cell: main "6.5", branch "6.50 BTC". | not decided: no rule yet for mixed units |
 | STR-03 | store-on, two-windows | FAIL | C2, a SUM over a range a row was deleted from: v1 15, store 10 (10 is right). v1 is right again after reload. The export shows the same. | v1 engine, same on main |
 | STR-04 | store-on, two-windows | FAIL | The same on a tab not opened since load: Sheet2!A2 v1 15, store 10. | v1 engine, same on main |
-| STR-05 | store-on | FAIL | After a sort and a reload, formulas outside the sorted rows keep the sort's rewrite in the store: C1 `=A1` (v1 `=A3`) and A6 `=SUM(A5:A2)` (v1 `=SUM(A1:A5)`). | store |
-| STR-05 | two-windows | FAIL | Both store windows hold C1 `=A1` showing 1 (want `=A3`, 3) and A6 `=SUM(A5:A2)` showing 14 (want `=SUM(A1:A5)`, 15). | store |
+| STR-05 | prop-off | EXPECTED | After a sort, formulas outside the sorted cells keep the positions they name: C1 `=A3` showing 3 and A6 `=SUM(A1:A5)`, where main holds `=A1` and `=SUM(A5:A2)`. | intended |
+| STR-05 | two-windows | FAIL | Measured before the fix, not rerun. Both store windows hold C1 `=A1` showing 1 (want `=A3`, 3) and A6 `=SUM(A5:A2)` showing 14 (want `=SUM(A1:A5)`, 15). | store |
 | STR-09 | two-windows | FAIL | Pasted results in D6 and D7 arrive as the text "0" with the store off; with the store on they are the number 0. | v1 collaboration |
 | STR-11 | two-windows | FAIL | D1, a `=B3` formula shifted there from E1, shows 0 with the store on; with the store off it shows "b3". | store collaboration |
 | HIST-03 | store-on, two-windows | FAIL | C1 after a column delete: v1 6, store 4 (4 is right), after the delete, at the end and in the export. | v1 engine, same on main |
 | HIST-06 | store-on, two-windows | EXPECTED | A reference to a deleted tab: the store shows `#REF!` (formula `=#REF!`) in Sheet1!A1 where v1 shows 5; undo brings `=Sheet2!A1` back. | intended |
-| TAB-01 | store-on, two-windows | FAIL | "Add tab" stays on Sheet1 with the store on, so the typing meant for the new tab lands in Sheet1!B1. | store |
-| TAB-02 | store-on, two-windows | FAIL | `='2026'!A1` is stored as `=2026!A1`. The value is still 40, also after reload and in the export. | store |
+| TAB-01 | two-windows | FAIL | Measured before the fix, not rerun. "Add tab" stays on Sheet1 with the store on, so the typing meant for the new tab lands in Sheet1!B1. | store |
+| TAB-02 | two-windows | FAIL | Measured before the fix, not rerun. `='2026'!A1` is stored as `=2026!A1`. The value is still 40, also after reload and in the export. | store |
 | TAB-04 | store-on | FAIL | After a reorder, v1's XLSX export keeps the old tab order and writes Sheet2!A1 as the text "20". The store's export is right. | v1 export, same on main |
 | FMT-07 | two-windows | FAIL | With the store off, the first link added (B2) is lost, even in the window that added it. With the store on, B2 and B3 stay. | v1 collaboration |
 | RULE-01 | store-on, two-windows | FAIL | After a row insert inside a conditional-format range, v1 holds two rules (one duplicated for the new row), the store one rule over A1:A7. The sheet looks the same. | not decided which is right |
@@ -49,6 +53,17 @@ and 13 two-window FAILs plus 1 EXPECTED. "v1" is the branch with the store off.
 | FILE-01, FILE-02 | two-windows | FAIL | After an xlsx import in two store windows, both windows' self-checks find cells that differ from the store and redraw them (`self-check-mismatch` events). The settled sheets agree. | store collaboration |
 | FILE-03 | store-on | FAIL | v1's CSV export writes the empty cell C3 as the number 0. | v1 export, same on main |
 | CON-03 | two-windows | FAIL | Window B types beside the range window A sorts; after both reconnect, C2 is empty and B's edits sit a row lower. | store collaboration |
+
+## Seen unstable
+
+From a rerun of these legs with one worker on 2026-12-04. Each failed its retry
+too, unless said.
+
+- EDIT-07 prop-off: "paste at A66 changed nothing", then "paste at A34 changed
+  nothing". Both attempts stopped on the `main` build.
+- STR-09 prop-off: REGRESSION twice. The formulas in D6 and D7 were missing on
+  the branch in the first attempt and on `main` in the second.
+- STR-09 store-on: FAIL once, then passed.
 
 ## Scenarios with no leg verdict
 
