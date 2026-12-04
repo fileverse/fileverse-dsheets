@@ -1,3 +1,4 @@
+import { produce } from 'immer';
 import * as Y from 'yjs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { updateCell } from '../sheet-engine/core/modules/cell';
@@ -6,7 +7,12 @@ import {
   type CsvCell,
 } from '../editor/utils/csv-store-import';
 import { loadEngineLocale } from './testing/engine-harness';
-import { bindEngine, makeBoundPair } from './testing/bound-engines';
+import {
+  bindEngine,
+  makeBoundPair,
+  newSheetDocs,
+  sync,
+} from './testing/bound-engines';
 
 beforeAll(loadEngineLocale);
 
@@ -100,5 +106,39 @@ describe('large imports', () => {
       expect(engine.ctx.luckysheetfile.map((s) => s.name)).toEqual(['New']);
       expect(engine.ctx.luckysheetfile[0].id).toBe(added);
     }
+  });
+});
+
+describe('imported formulas without a number format', () => {
+  it('stay clean in the self-check after a collaborator evaluates them', async () => {
+    const [docA, docB] = newSheetDocs();
+    const a = await bindEngine(docA);
+    const b = await bindEngine(docB, { repairDelay: () => 0 });
+    // As the XLSX import parses a formula cell that has no number format.
+    const formula = { r: 0, c: 1, v: { f: '=A1*2', v: '4', ct: { t: 'str' } } };
+    const [added] = a.binding.importSheets(
+      [
+        {
+          ...plain('x1', 'Calc'),
+          celldata: [{ r: 0, c: 0, v: { v: 2 } }, formula],
+        },
+      ],
+      { replace: false },
+    );
+    await a.binding.idle();
+    sync(docA, docB);
+    // The repair timer writes B's evaluated result.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await b.binding.idle();
+    b.ctx = produce(b.ctx, (d) => {
+      d.currentSheetId = added;
+    });
+    const shown = () =>
+      b.ctx.luckysheetfile.find((s) => s.id === added)!.data![0][1];
+    expect(shown()).toMatchObject({ v: 4, ct: { fa: 'General' } });
+    // The first check only moves to the shown tab.
+    await b.binding.selfCheck();
+    expect(await b.binding.selfCheck()).toBe(0);
+    expect(b.events.map((event) => event.type)).toEqual(['self-check']);
   });
 });

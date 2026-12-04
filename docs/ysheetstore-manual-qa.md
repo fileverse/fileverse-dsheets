@@ -449,3 +449,16 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 
 **Status:** not run by hand. XLSX is covered by `xlsx-build.test.ts` and `store-export.test.ts`; ODS has no test.
 
+## FILE-01 and FILE-02: self-check after an xlsx import in two windows
+
+**Setup:** `cd demo && npx vite --port 5173`; open `?store=1&selfCheckMs=2000` and open the resulting URL in a second tab.
+
+**Test:**
+
+1. Make an xlsx with a number in A1 and, on a second sheet with no number format on the cell, a formula reading it.
+2. In window A, import it with "Insert new sheet(s)". In both windows open each tab and wait five seconds on it.
+3. Repeat on a new sheet with "Replace dSheet".
+
+**Expected:** no `self-check-mismatch` line from `[sheet-store]` in either console.
+
+**Status:** not run by hand. A script ran these modes between two demo pages on 2026-12-04 (see the progress file). Covered by `import-edges.test.ts`.

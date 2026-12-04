@@ -41,23 +41,27 @@ const typeOf = (content: Plain | null) => (content?.ct as Plain | undefined)?.t;
 const anyFormula = (content: Plain | null): boolean =>
   isFormula(content) || content?.fx != null;
 
-/** The content without the type letter of its number format (`ct.t`). */
-const withoutType = (content: Plain | null): Plain | null => {
-  const ct = content?.ct as Plain | undefined;
-  if (!content || !ct || !('t' in ct)) return content;
-  const rest = { ...ct };
-  delete rest.t;
-  return { ...content, ct: rest };
+/**
+ * The content without what an evaluation fills in its number format: the type
+ * letter (`ct.t`), and the General format it gives a cell that has none.
+ */
+const withoutEvaluated = (content: Plain | null): Plain | null => {
+  if (!content?.ct) return content;
+  const { ct, ...rest } = content;
+  const format = { ...(ct as Plain) };
+  delete format.t;
+  if (format.fa === 'General' || format.fa === '') delete format.fa;
+  return Object.keys(format).length > 0 ? { ...rest, ct: format } : rest;
 };
 
 /**
  * Two contents are the same edit. A formula's type letter (`ct.t`) is set by
- * each evaluation, like its result, so it does not count when both are
- * formulas.
+ * each evaluation, like its result, and an evaluation gives a formula without
+ * a number format the General one, so neither counts when both are formulas.
  */
 export const sameContent = (a: Plain | null, b: Plain | null): boolean =>
   anyFormula(a) && anyFormula(b)
-    ? isEqual(withoutType(a), withoutType(b))
+    ? isEqual(withoutEvaluated(a), withoutEvaluated(b))
     : isEqual(a, b);
 
 /** `incoming` formula content with the type letter the engine's own evaluation gave the cell. */
@@ -118,7 +122,7 @@ export function engineParts(cell: unknown): EngineParts {
   return { content: meaningful ? content : null, result: null, format };
 }
 
-/** Two engine cells hold the same content and format; a formula's result and type letter do not count. */
+/** Two engine cells hold the same content and format; a formula's result and what its evaluation fills do not count. */
 export function sameStoredParts(a: unknown, b: unknown): boolean {
   const left = engineParts(a);
   const right = engineParts(b);
