@@ -254,6 +254,12 @@ export function prepareFormulaText(txt: string): {
   return { early: null, text };
 }
 
+/** A number, or text that reads as one: what a crypto unit can follow. */
+const isAmount = (result: unknown): boolean =>
+  (typeof result === 'number' ||
+    (typeof result === 'string' && result.trim() !== '')) &&
+  Number.isFinite(Number(result));
+
 /**
  * The value a formula shows from the parser's error and result: a date as
  * text, a crypto denomination appended, and any error but a circular
@@ -271,10 +277,7 @@ export function formulaOutput<T>(
     result = String(result);
   }
   let shown: T | string = result;
-  if (
-    crypto.denomination &&
-    (typeof result === 'number' || typeof result === 'string')
-  ) {
+  if (crypto.denomination && isAmount(result)) {
     shown = `${Number(result).toFixed(crypto.decimals)} ${crypto.denomination}`;
   }
   const isError = !_.isNil(formulaError);

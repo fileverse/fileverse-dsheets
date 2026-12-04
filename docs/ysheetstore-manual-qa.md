@@ -404,3 +404,11 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 3. Rename a tab to `2026`, refer to it as `='2026'!A1`: the quotes stay, also after a reload.
 
 **Status:** not run by hand.
+
+## EDIT-05: text results over a crypto cell
+
+**Setup:** `cd demo && npx vite --port 5173`.
+
+**Test:** C1 = 9 with currency ETH. `=IF(C1>5,"big","small")` and `="Total: "&C1` show text with no `NaN ETH`; `=C1*2` still shows an ETH amount.
+
+**Status:** not run by hand.
