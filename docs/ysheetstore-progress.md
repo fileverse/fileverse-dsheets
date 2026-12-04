@@ -123,9 +123,9 @@ Single-window reruns (2026-12-04): STR-05, TAB-01 and TAB-02 store-on pass. Thei
 - **Seen:** two windows, store on: after inserting and deleting cells with shifts, D1 (`=B3`, shifted there from E1) shows `0`; with the store off it shows `b3`.
 - **Cause:** a cell shift moves cells without rewriting formula references or recalculating (`cell-shift.ts`), so D1 keeps `b3` while B3 is empty. In store mode a collaborator recalculates what it receives, gets `0`, and its result write replaces the old one. `0` is the value of the formula shown. One window shows `b3` in both modes, also after a reload in store mode (local two-engine test).
 - **Intended (decided by Maitra 2026-12-04).** Not taken: recalculating after a shift in store mode, or rewriting references on a shift in both modes.
-- **Change:** no product code. `move-cells.test.ts` pins the behaviour, and STR-11 has an `intended` entry for D1 on the two-window leg. The two-window leg has not been rerun with it, so its row stays in `e2e/EXPECTED.md`.
+- **Change:** no product code. `move-cells.test.ts` pins the behaviour, and STR-11 has an `intended` entry for D1 on the two-window leg. The two-window leg, run once on 2026-12-04 at `1e989c7` (no retry), is EXPECTED: only D1 differs from the store-off split, self-check events in both store windows, no failing events. `e2e/EXPECTED.md` row updated.
 - **Still wrong, in both modes:** shifting cells leaves formula references pointing at the old positions and their results stale until something recalculates them.
-- **Tests (2026-12-04, `nk/ysheetstore-e2e` with this change uncommitted):** `npx vitest run --dir src` 1,901 passed, 1 skipped; typecheck clean; e2e unit 111 passed, typecheck and ESLint clean. STR-11 one-window legs (`e2e/results/2026-12-04-str11-single`, build `15891bb` dirty): prop-off PASS, store-on PASS, known-bad ORACLE OK.
+- **Tests (2026-12-04, `nk/ysheetstore-e2e`, committed there as `824678e` and `1e989c7`):** `npx vitest run --dir src` 1,901 passed, 1 skipped; typecheck clean; e2e unit 111 passed, typecheck and ESLint clean. STR-11 one-window legs (`e2e/results/2026-12-04-str11-single`, build `15891bb` dirty): prop-off PASS, store-on PASS, known-bad ORACLE OK.
 
 ## Known bugs yet to fix
 
@@ -243,7 +243,7 @@ The three files held the same cells. On v1 the new export is level with today's.
 
 ## Next things to do
 
-0. Remaining PR 491 store findings: FILE-01 number formats, FILE-01/FILE-02 self-check mismatches. Rerun the two-window legs of STR-11, STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
+0. Remaining PR 491 store findings: FILE-01 number formats, FILE-01/FILE-02 self-check mismatches. Rerun the two-window legs of STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
 1. Commit the first-tab rename fix, then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
