@@ -2,9 +2,9 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-03 (TEC-3426 High and Medium fixes recorded as merged; branch is on `main` `12e66d6`)
+- **Last updated:** 2026-12-04 (PR 491 two-window finding CON-03 decided as intended)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
-- **Branch head when written:** `ecd7195`
+- **Branch head when written:** `2106729`
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
 - **Manual QA doc (one section per ticket, update with each ticket):** [ysheetstore-manual-qa.md](ysheetstore-manual-qa.md)
 - **Spec:** Linear TEC-3278 (October design; where it disagrees with the code, trust the code)
@@ -110,6 +110,14 @@ Single-window reruns (2026-12-04): STR-05, TAB-01 and TAB-02 store-on pass. Thei
 - **End to end (2026-12-04):** before, EDIT-05 prop-off was REGRESSION with `NaN ETH` in E3 and E4; after, EXPECTED (only E1 and E2 differ from `main`), and store-on passes.
 - **Kept as text (decided by Maitra 2026-12-04):** `=C1*2` and `=C1` are stored as text (`"9.00 ETH"`, format `@`), as a crypto `SUM` already is; `main` stores numbers. Later formulas read the amount; the cell and exports hold text.
 
+## CON-03, edits beside a sorted range follow their row (decided 2026-12-04)
+
+- **Seen:** two windows offline; A sorts A1:A5 while B types `99` into A2 and `note` into C2. After both reconnect, `99` is in A3, `note` in C3 and C2 is empty.
+- **Cause:** nothing sat beside A1:A5 on A's side, so the engine sorted whole rows (`sortsWholeRows` in `sort.ts`) and the store got one reorder of row IDs. B's edits are stored on the row ID, so they moved with the row.
+- **Intended (decided by Maitra 2026-12-04).** The alternative, reordering row IDs only when the selection covers every column, would keep `note` in C2 but make the edit inside the range last-writer-wins per cell: in a local two-engine test one sorted value was lost.
+- **Change:** no product code. `sort-move.test.ts` pins the behaviour (it fails with the row reorder switched off), and the e2e CON-03 check now wants it. The two-window leg has not been rerun, so its row stays in `e2e/EXPECTED.md`.
+- **Tests (2026-12-04, `nk/ysheetstore-e2e` with this change uncommitted):** `npx vitest run --dir src` 1,900 passed, 1 skipped; typecheck clean; e2e unit 109 passed, typecheck and ESLint clean.
+
 ## Known bugs yet to fix
 
 Found, investigated, not fixed. Each entry says what is known and what is missing.
@@ -156,7 +164,7 @@ Read the production diff `9496757..0a22f76`. By the author of the slice, so weak
 
 ## Known limits (accepted, from the handoff)
 
-Rule order drag races; piled-up format entries; overlapping merges; inline picture data URLs; range stretching over a moved row; hiding the last two tabs at once; stale dependent result after a double-run edit; worker-path `#CIRC!` on first pass; host events (`onChange` not fired for results-only writes, a throwing `onSheetStoreEvent` can stop the queue); 10,000-row engine limit.
+A concurrent edit beside a sorted range moves with its row when the sorter's side held nothing beside the range (CON-03); rule order drag races; piled-up format entries; overlapping merges; inline picture data URLs; range stretching over a moved row; hiding the last two tabs at once; stale dependent result after a double-run edit; worker-path `#CIRC!` on first pass; host events (`onChange` not fired for results-only writes, a throwing `onSheetStoreEvent` can stop the queue); 10,000-row engine limit.
 
 ## TEC-3427 milestone 4 (spec A)
 
@@ -226,6 +234,7 @@ The three files held the same cells. On v1 the new export is level with today's.
 
 ## Next things to do
 
+0. Remaining PR 491 store findings: STR-11, FILE-01 number formats, FILE-01/FILE-02 self-check mismatches. Rerun the two-window legs of CON-03, STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
 1. Commit the first-tab rename fix, then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
