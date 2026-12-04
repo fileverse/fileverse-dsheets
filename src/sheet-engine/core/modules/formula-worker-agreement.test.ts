@@ -145,6 +145,18 @@ describe('a single-cell reference to a crypto cell carries its unit', () => {
       expect(workerResults([formula])).toEqual([expected]);
     });
 
+  // A1 shows "6.00 ETH": a result that is not a number takes no unit.
+  for (const [what, formula, expected] of [
+    ['a text from a test on it', '=IF(A1>5,"big","small")', 'big'],
+    ['a text joined to it', '="Total: "&A1', 'Total: 6'],
+    ['an empty text', '=IF(A1>5,"","x")', ''],
+    ['a text beside a crypto sum', '=IF(SUM(A1:A2)>5,"big","small")', 'big'],
+  ] as const)
+    it(`${what}: both evaluators show ${JSON.stringify(expected)}`, () => {
+      expect(mainResults([formula])).toEqual([expected]);
+      expect(workerResults([formula])).toEqual([expected]);
+    });
+
   it('the unit does not leak into the next formula, on either evaluator', () => {
     const formulas = ['=A1*2', '=A4*2+1', '=A1+A4', '=C1+C2'];
     const expected = ['12.00 ETH', 9, '10.00 ETH', 11];

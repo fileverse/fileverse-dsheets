@@ -96,13 +96,19 @@ Why: opening the sheet in a second (incognito) window stayed on a grey loading p
 - v2 sheets written with the old names (demo, development) open with empty tabs.
 - Waiting for Nadeem: the departure from the TEC-3278 naming, and whether the deferred-items list names `layout.ts` or `v1/`.
 
-## Store bugs from the end-to-end run (PR 491; fixed 2026-12-04, uncommitted)
+## Store bugs from the end-to-end run (PR 491; fixed 2026-12-04)
 
-- **STR-05, a sort of some columns kept rewritten formulas.** The engine remapped every formula on the sorted tab. v1 saves only the sorted cells, so the rewrite was gone after a reload; the store saved it. With row IDs kept, only formulas inside the sorted cells are remapped (`sort.ts`). The same rule now applies to v1 (decided by Maitra 2026-12-04, uncommitted). v1 also needed a second change: the sort moved the calc chain entries of formulas beside the sorted columns, so they were not recalculated; only entries in the sorted columns move now. Test: `sort-outside-formulas.test.ts`. The e2e STR-05 prop-off leg has not been run with this and is expected to differ from `main`. One existing expectation in `sort-move.test.ts` pinned the old result (`=SUM(A1:A4)` read as `=SUM(A3:A2)`) and was changed.
+- **STR-05, a sort of some columns kept rewritten formulas.** The engine remapped every formula on the sorted tab. v1 saves only the sorted cells, so the rewrite was gone after a reload; the store saved it. With row IDs kept, only formulas inside the sorted cells are remapped (`sort.ts`). The same rule now applies to v1 (decided by Maitra 2026-12-04). v1 also needed a second change: the sort moved the calc chain entries of formulas beside the sorted columns, so they were not recalculated; only entries in the sorted columns move now. Test: `sort-outside-formulas.test.ts`. The e2e STR-05 prop-off leg differs from `main` and is listed as intended. One existing expectation in `sort-move.test.ts` pinned the old result (`=SUM(A1:A4)` read as `=SUM(A3:A2)`) and was changed.
 - **TAB-01, a new tab was not shown.** v1 switches to an added tab where it saves it; store mode skips that. `activateAddedTab` runs on `afterAddSheet` in store mode (covers copying a tab too).
 - **TAB-02, `'2026'!A1` lost its quotes.** The store had its own quoting rule. It now uses the engine's, moved to `sheet-store/formula/tab-name.ts` so the content entry does not import the engine.
 
-`e2e/EXPECTED.md` rows for these three are to be removed once the two-window legs are rerun.
+Single-window reruns (2026-12-04): STR-05, TAB-01 and TAB-02 store-on pass. Their two-window legs have not been rerun, so those rows stay in `e2e/EXPECTED.md`.
+
+## EDIT-05, formulas over a crypto cell (2026-12-04, uncommitted)
+
+- **`NaN ETH` for a text result:** `formulaOutput` put the unit after any number or text. It now does so only for a number or text that reads as one (`formula-common.ts`; 4 tests in `formula-worker-agreement.test.ts`). The same happened with a crypto range before TEC-3416.
+- **End to end (2026-12-04):** before, EDIT-05 prop-off was REGRESSION with `NaN ETH` in E3 and E4; after, EXPECTED (only E1 and E2 differ from `main`), and store-on passes.
+- **Kept as text (decided by Maitra 2026-12-04):** `=C1*2` and `=C1` are stored as text (`"9.00 ETH"`, format `@`), as a crypto `SUM` already is; `main` stores numbers. Later formulas read the amount; the cell and exports hold text.
 
 ## Known bugs yet to fix
 
