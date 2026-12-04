@@ -424,3 +424,15 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 3. Reconnect both. Both windows show A1:A5 = 1, 2, 99, 4, 5, `note` in C3 and nothing in C2, also after a reload.
 
 **Status:** not run by hand. The same steps pass between two bound engines in `sort-move.test.ts`.
+
+## STR-11: a formula moved by a cell shift
+
+**Setup:** `cd demo && npx vite --port 5173`, open `?store=1`.
+
+**Test:**
+
+1. A1:C3 = `a1` to `c3`; E1 = `=B3`.
+2. Insert cells and shift right at B2; insert cells and shift down at A2; delete cells and shift left at C1; delete cells and shift up at B1. D1 holds `=B3` and shows `b3`, B3 is empty.
+3. Start collaboration and open the invite link in a second window, then repeat steps 1 and 2 on a new tab of the first. Both windows end with D1 showing `0`.
+
+**Status:** not run by hand. The same steps pass between two bound engines in `move-cells.test.ts`.
