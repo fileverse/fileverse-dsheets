@@ -297,7 +297,8 @@ export const buildWorkbookFile = async (
 
     // FORMATTING FALLBACK from sheet.data
     // celldata is often empty for live/collaborative sheets. For any cell not
-    // already styled above, read formatting properties directly from sheet.data.
+    // already styled above, read formatting and number formats directly from
+    // sheet.data.
     // Rich text (inlineStr) cells are handled separately below — skip them here
     // so we don't interfere with the rich-text pipeline.
     rows.forEach((row: any[], r: number) => {
@@ -309,6 +310,8 @@ export const buildWorkbookFile = async (
         if (celldataStyled.has(cellRef)) return;
 
         const hasFormula = !!v.f;
+        const numberFormat =
+          v.ct?.fa && v.ct.fa !== 'General' ? v.ct.fa : undefined;
         const hasFormatting =
           v.bg ||
           v.bl ||
@@ -322,13 +325,14 @@ export const buildWorkbookFile = async (
           v.vt !== undefined ||
           v.tb !== undefined ||
           v.tr !== undefined;
-        if (!hasFormula && !hasFormatting) return;
+        if (!hasFormula && !hasFormatting && !numberFormat) return;
 
         const cell: any = { ...(worksheet[cellRef] || {}) };
         cell.s = cell.s || {};
 
         // Strip leading = from formula (XLSX <f> must not include it)
         if (hasFormula) cell.f = v.f.replace(/^=/, '');
+        if (numberFormat) cell.z = numberFormat;
 
         // FILL
         if (v.bg) {
