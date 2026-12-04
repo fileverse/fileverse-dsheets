@@ -81,6 +81,23 @@ describe('engine cells', () => {
     });
   });
 
+  it("counts a formula's missing number format and General as the same, since evaluation fills it", () => {
+    const stored = { f: '=A1', ct: { t: 'str' } };
+    const evaluated = { f: '=A1', ct: { fa: 'General', t: 'g' } };
+    expect(sameContent(stored, evaluated)).toBe(true);
+    expect(sameContent({ f: '=A1' }, evaluated)).toBe(true);
+    expect(sameContent({ f: '=A1', ct: { fa: '', t: 'g' } }, evaluated)).toBe(
+      true,
+    );
+    expect(sameContent(stored, { f: '=A1', ct: { fa: '0.00%' } })).toBe(false);
+    expect(
+      sameContent(
+        { v: 1, ct: { t: 'n' } },
+        { v: 1, ct: { fa: 'General', t: 'n' } },
+      ),
+    ).toBe(false);
+  });
+
   it('stores a formula as tokens and shows it as A1 text again', () => {
     const stored = toStoreContent({ f: '=SUM(A1:B2)' }, 'T', resolver);
     expect(stored.f).toBeUndefined();

@@ -137,6 +137,17 @@ Single-window reruns (2026-12-04): STR-05, TAB-01 and TAB-02 store-on pass. Thei
 - **End to end (2026-12-04, `66449f1` with this change):** FILE-01 store-on before: FAIL with two format lines and two formula-as-text lines; after: FAIL with the two text lines only. FILE-04 prop-off: REGRESSION on the C2 format, EXPECTED with the entry; known-bad ORACLE OK. Every store-on leg was rerun; apart from EDIT-07, verdicts match `e2e/EXPECTED.md`. EDIT-07 store-on failed in its paste steps three times (`e2e/EXPECTED.md`, "Seen unstable"); [Inference] unrelated, as the export code does not run in those steps; not checked on a build without the change.
 - **Still wrong:** v1 writes the formula results of imported tabs as text in the export. [Inference] The headless v2 export (`xlsx-export-content.ts`) does the same, since it builds from `celldata`; not run.
 
+## FILE-01 and FILE-02, two-window self-check mismatches (fixed 2026-12-04, uncommitted)
+
+- **Symptom:** after an xlsx import in two store windows, both windows' self-checks found cells that differed from the store.
+- **Cell:** `Calc!A1` (`=Data!B4*2`), in both windows and both import modes. Shown: `ct {t: "str", fa: "General"}`. Stored: `ct {t: "str"}`.
+- **Cause:** the XLSX import stores a formula without a number format. An evaluation outside a recorded edit (a collaborator's batch, a recalculation) gives it `ct.fa = "General"`. `sameContent` ignored only `ct.t`, so the self-check redrew the cell, the recalculation filled the format again, and the next check counted it again.
+- **Fix:** `engine-cell.ts`: for formulas, a missing or empty `ct.fa` compares equal to `General`. Any other format still counts. `sameContent` is also what decides whether a recorded edit changed a formula's content, so an edit whose only change to a formula is that filled format no longer rewrites it. Tests in `engine-cell.test.ts` and `import-edges.test.ts`, both failing before.
+- **Local two-window runs (2026-12-04):** demo dev server, two pages of one browser context synced over the demo's BroadcastChannel (no collaboration server), a temporary script using the e2e helpers, FILE-01 and FILE-02 import modes. Before: `self-check-mismatch` events 11 in A and 2 in B (insert), 8 and 2 (replace). After: none, with completed self-checks in both windows and both modes, all with 0 cells.
+- **One-window e2e legs (`e2e/results/2026-12-04-file-selfcheck-after`, build `2501e57` dirty):** FILE-01 to FILE-06: 9 PASS, 1 EXPECTED (FILE-04 prop-off), 2 FAIL (FILE-01 and FILE-03 store-on, the v1 export findings in `e2e/EXPECTED.md`). The known-bad scenario was not part of this run.
+- **Tests (2026-12-04, `nk/ysheetstore-e2e`):** `npx vitest run --dir src` 1,905 passed, 1 skipped; typecheck clean.
+- **Not done:** the two-window e2e legs on the collaboration server; `e2e/EXPECTED.md` row unchanged until they run.
+
 ## Known bugs yet to fix
 
 Found, investigated, not fixed. Each entry says what is known and what is missing.
@@ -253,7 +264,7 @@ The three files held the same cells. On v1 the new export is level with today's.
 
 ## Next things to do
 
-0. Remaining PR 491 store finding: FILE-01/FILE-02 two-window self-check mismatches. Rerun the two-window legs of STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
+0. Rerun the FILE-01/FILE-02 two-window legs (the self-check mismatch is fixed locally). Rerun the two-window legs of STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
 1. Commit the first-tab rename fix, then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.
