@@ -2,7 +2,7 @@
 
 Tracks TEC-3278 (P2 YSheetStore) and its sub-issues. **Update this file in every commit that touches YSheetStore work** (see "How to update" at the bottom).
 
-- **Last updated:** 2026-12-04 (PR 491 two-window findings CON-03 and STR-11 decided as intended)
+- **Last updated:** 2026-12-04 (PR 491 findings: CON-03 and STR-11 decided as intended, XLSX number formats fixed)
 - **Branch:** `nk/ysheetstore` (draft PR fileverse/fileverse-dsheets#476)
 - **Branch head when written:** `2106729`
 - **Context doc (read first in a new session):** [ysheetstore-context.md](ysheetstore-context.md)
@@ -127,6 +127,16 @@ Single-window reruns (2026-12-04): STR-05, TAB-01 and TAB-02 store-on pass. Thei
 - **Still wrong, in both modes:** shifting cells leaves formula references pointing at the old positions and their results stale until something recalculates them.
 - **Tests (2026-12-04, `nk/ysheetstore-e2e`, committed there as `824678e` and `1e989c7`):** `npx vitest run --dir src` 1,901 passed, 1 skipped; typecheck clean; e2e unit 111 passed, typecheck and ESLint clean. STR-11 one-window legs (`e2e/results/2026-12-04-str11-single`, build `15891bb` dirty): prop-off PASS, store-on PASS, known-bad ORACLE OK.
 
+## FILE-01, XLSX export dropped number formats (fixed 2026-12-04, uncommitted)
+
+- **Seen:** in tabs added by importing an xlsx, the store's XLSX export had no number formats (Data!B4 `#,##0.00`, Calc!A2 `0.00%`).
+- **Cause:** the XLSX/ODS builder (`xlsx-build.ts`) wrote number formats only from `sheet.celldata`; its pass over `sheet.data` copied styles and formulas only. A mounted store sheet has `data` only, so every number format was lost, typed ones too. v1 kept them on tabs that still held `celldata` (imported tabs) and also dropped a typed one (FILE-04).
+- **Fix (both modes, decided by Maitra 2026-12-04):** the pass over `sheet.data` writes `ct.fa`, other than `General`, as the number format. Tests in `xlsx-build.test.ts` and `store-export.test.ts`, both failing before.
+- **Differs from `main`:** exports keep formats typed on such tabs; FILE-04 prop-off has an `intended` entry for Sheet1!C2.
+- **Unit tests:** `npx vitest run --dir src` 1,903 passed, 1 skipped; typecheck clean; e2e unit 114 passed, typecheck and ESLint clean.
+- **End to end (2026-12-04, `66449f1` with this change):** FILE-01 store-on before: FAIL with two format lines and two formula-as-text lines; after: FAIL with the two text lines only. FILE-04 prop-off: REGRESSION on the C2 format, EXPECTED with the entry; known-bad ORACLE OK. Every store-on leg was rerun; apart from EDIT-07, verdicts match `e2e/EXPECTED.md`. EDIT-07 store-on failed in its paste steps three times (`e2e/EXPECTED.md`, "Seen unstable"); [Inference] unrelated, as the export code does not run in those steps; not checked on a build without the change.
+- **Still wrong:** v1 writes the formula results of imported tabs as text in the export. [Inference] The headless v2 export (`xlsx-export-content.ts`) does the same, since it builds from `celldata`; not run.
+
 ## Known bugs yet to fix
 
 Found, investigated, not fixed. Each entry says what is known and what is missing.
@@ -243,7 +253,7 @@ The three files held the same cells. On v1 the new export is level with today's.
 
 ## Next things to do
 
-0. Remaining PR 491 store findings: FILE-01 number formats, FILE-01/FILE-02 self-check mismatches. Rerun the two-window legs of STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
+0. Remaining PR 491 store finding: FILE-01/FILE-02 two-window self-check mismatches. Rerun the two-window legs of STR-05, TAB-01 and TAB-02, then update `e2e/EXPECTED.md`.
 1. Commit the first-tab rename fix, then slice 4 (spec sections 8, 9, 11: host changes). Decide whether formulas with no stored result need work (not specific to v2). Decide whether the remaining pre-merge cases under "Known bugs yet to fix" need work. Check by hand what task 2 did not: a format arriving over collaboration, data blocks, and a locked (format above 2) sheet.
 2. Check a 104,000-cell tab copy from the UI over the collaboration server: only the store write has been measured.
 3. Record the QA results and take PR #476 out of draft.

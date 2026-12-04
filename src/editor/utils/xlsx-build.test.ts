@@ -53,6 +53,43 @@ describe('the XLSX builder', () => {
     expect(out).toMatchSnapshot();
   });
 
+  it('writes number formats of cells held only in data, as a mounted tab holds them', async () => {
+    const number = (v: number, fa: string, t = 'n') => ({
+      v,
+      m: String(v),
+      ct: { fa, t },
+    });
+    const sheet = {
+      id: 's1',
+      name: 'Sheet1',
+      row: 3,
+      column: 3,
+      data: [
+        [number(0.25, '0%'), number(14.5, '#,##0.00'), number(3, 'General')],
+        [
+          { ...number(29, '0.00%'), f: '=14.5*2' },
+          { ...number(0.5, '0.00%'), bl: 1 },
+          number(45662, 'yyyy-mm-dd', 'd'),
+        ],
+        [null, null, null],
+      ],
+    };
+    const out = await dumpXlsx(
+      await exportToXLSXBytes(
+        workbookRef([sheet]),
+        { current: v2Doc(V1_ROOT, true) },
+        V1_ROOT,
+      ),
+    );
+    const { cells } = out.sheets[0];
+    expect(
+      ['A1', 'B1', 'C1', 'A2', 'B2', 'C2'].map((ref) => cells[ref]?.numFmt),
+    ).toEqual(['0%', '#,##0.00', undefined, '0.00%', '0.00%', 'yyyy-mm-dd']);
+    expect(cells.A1.value).toBe(0.25);
+    expect(cells.A2.value).toMatchObject({ formula: '14.5*2', result: 29 });
+    expect(cells.B2.font).toMatchObject({ bold: true });
+  });
+
   it('still reads the v1 name key of a v1 sheet', async () => {
     const out = await exported(load(filledV1()), V1_ROOT);
     expect(out.names).toEqual([expect.objectContaining({ name: 'Total' })]);

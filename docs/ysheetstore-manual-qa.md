@@ -436,3 +436,16 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 3. Start collaboration and open the invite link in a second window, then repeat steps 1 and 2 on a new tab of the first. Both windows end with D1 showing `0`.
 
 **Status:** not run by hand. The same steps pass between two bound engines in `move-cells.test.ts`.
+
+## FILE-01: number formats in XLSX export
+
+**Setup:** `cd demo && npx vite --port 5173`; run once with `?store=1` and once without.
+
+**Test:**
+
+1. Type `0.25` in C2 and set its format to Percent. Type a date in C3.
+2. Import an xlsx holding a `#,##0.00` cell and a `0.00%` cell as new sheets.
+3. Export to XLSX and open it: C2 is a percentage, C3 a date, and the imported cells keep their formats. Export to ODS and check the same.
+
+**Status:** not run by hand. XLSX is covered by `xlsx-build.test.ts` and `store-export.test.ts`; ODS has no test.
+

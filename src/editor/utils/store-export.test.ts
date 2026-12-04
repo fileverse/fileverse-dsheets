@@ -17,6 +17,8 @@ import {
 import { workbookApi } from '../testing/store-editor';
 import { handleExportToCSV } from './csv-export';
 import { handleExportToJSON } from './json-export';
+import { dumpXlsx } from './testing/xlsx-dump';
+import { exportToXLSXBytes } from './xlsx-export-impl';
 
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('@fileverse/ui', () => ({ toast }));
@@ -95,6 +97,38 @@ async function reopenedSheet() {
 }
 
 describe('exports of a v2 sheet', () => {
+  it('keeps typed and imported number formats in XLSX', async () => {
+    const [doc] = newSheetDocs(10, 5, 1);
+    const engine = await bindEngine(doc);
+    engine.edit(set(0, 0, '25%'));
+    engine.binding.importSheets(
+      [
+        {
+          id: 'imp',
+          name: 'Data',
+          row: 20,
+          column: 6,
+          order: 0,
+          celldata: [
+            {
+              r: 0,
+              c: 0,
+              v: { v: 14.5, m: '14.50', ct: { fa: '#,##0.00', t: 'n' } },
+            },
+          ],
+        },
+      ],
+      { replace: false },
+    );
+    await engine.binding.idle();
+    const { workbook, ydoc } = refs(engine);
+    const { sheets } = await dumpXlsx(
+      await exportToXLSXBytes(workbook, ydoc, 'sheet1'),
+    );
+    expect(sheets.map((s) => s.cells.A1?.numFmt)).toEqual(['0%', '#,##0.00']);
+    expect(sheets.map((s) => s.cells.A1?.value)).toEqual([0.25, 14.5]);
+  });
+
   it('exports the active v2 sheet to CSV', async () => {
     const engine = await reopenedSheet();
     const download = captureDownload();
