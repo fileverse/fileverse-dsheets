@@ -28,10 +28,10 @@ Last run: 104 single-window legs (89 PASS, 1 EXPECTED, 2 REGRESSION, 11 FAIL)
 and 13 two-window FAILs plus 1 EXPECTED. "v1" is the branch with the store off.
 
 Those counts are from before the STR-05, TAB-01, TAB-02 and EDIT-05 fixes. Since
-then the STR, TAB and EDIT single-window legs were rerun, and one two-window
-leg: CON-03, which passes at `5d1029d` now that edits following their row after a
-sort is intended, so it has no row. The STR-05, TAB-01, TAB-02 and EDIT-05 rows
-below show the reruns.
+then the STR, TAB and EDIT single-window legs were rerun, and two two-window
+legs: CON-03, which passes at `5d1029d` now that edits following their row after a
+sort is intended, so it has no row, and STR-11, EXPECTED at `1e989c7`. The
+STR-05, STR-11, TAB-01, TAB-02 and EDIT-05 rows below show the reruns.
 
 | Scenario | Leg | Verdict | What it shows | Where the bug is |
 | -- | -- | -- | -- | -- |
@@ -42,7 +42,7 @@ below show the reruns.
 | STR-05 | prop-off | EXPECTED | After a sort, formulas outside the sorted cells keep the positions they name: C1 `=A3` showing 3 and A6 `=SUM(A1:A5)`, where main holds `=A1` and `=SUM(A5:A2)`. | intended |
 | STR-05 | two-windows | FAIL | Measured before the fix, not rerun. Both store windows hold C1 `=A1` showing 1 (want `=A3`, 3) and A6 `=SUM(A5:A2)` showing 14 (want `=SUM(A1:A5)`, 15). | store |
 | STR-09 | two-windows | FAIL | Pasted results in D6 and D7 arrive as the text "0" with the store off; with the store on they are the number 0. | v1 collaboration |
-| STR-11 | two-windows | FAIL | D1, a `=B3` formula shifted there from E1, shows 0 with the store on; with the store off it shows "b3". | store collaboration |
+| STR-11 | two-windows | EXPECTED | D1, a `=B3` formula shifted there from E1 without recalculation, shows 0 with the store on, where window B recalculated it over an empty B3; with the store off it keeps "b3". | intended |
 | HIST-03 | store-on, two-windows | FAIL | C1 after a column delete: v1 6, store 4 (4 is right), after the delete, at the end and in the export. | v1 engine, same on main |
 | HIST-06 | store-on, two-windows | EXPECTED | A reference to a deleted tab: the store shows `#REF!` (formula `=#REF!`) in Sheet1!A1 where v1 shows 5; undo brings `=Sheet2!A1` back. | intended |
 | TAB-01 | two-windows | FAIL | Measured before the fix, not rerun. "Add tab" stays on Sheet1 with the store on, so the typing meant for the new tab lands in Sheet1!B1. | store |
