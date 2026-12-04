@@ -5,6 +5,7 @@ import {
   remapFormulaJob,
   type CellMove,
 } from './formula-job-remap';
+import { spliceIds, takeAxisIds } from '../utils/axis-ids';
 import { Context, getFlowdata } from '../context';
 import { Cell, Sheet } from '../types';
 import { getSheetIndex } from '../utils';
@@ -1375,6 +1376,10 @@ function insertRowColEdit(
         d,
       );
     }
+    if (file.rowIds) {
+      const at = direction === 'lefttop' ? index : index + 1;
+      file.rowIds = spliceIds(file.rowIds, at, 0, takeAxisIds('rows', count));
+    }
   } else {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     type1 = 'c';
@@ -1638,6 +1643,10 @@ function insertRowColEdit(
       } else {
         row.splice(index + 1, 0, ...insertValues);
       }
+    }
+    if (file.colIds) {
+      const at = direction === 'lefttop' ? index : index + 1;
+      file.colIds = spliceIds(file.colIds, at, 0, takeAxisIds('cols', count));
     }
   }
 
@@ -2768,6 +2777,7 @@ function deleteRowColEdit(
 
     // 删除选中行
     d.splice(start, slen);
+    if (file.rowIds) file.rowIds = spliceIds(file.rowIds, start, slen, []);
 
     // 删除行后，调整行数
     file.row = d.length;
@@ -2900,6 +2910,7 @@ function deleteRowColEdit(
       // 删除选中列
       d[r].splice(start, slen);
     }
+    if (file.colIds) file.colIds = spliceIds(file.colIds, start, slen, []);
 
     // 删除列后，调整列数
     file.column = d[0]?.length;

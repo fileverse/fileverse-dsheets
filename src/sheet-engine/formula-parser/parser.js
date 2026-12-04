@@ -61,6 +61,8 @@ class Parser extends Emitter {
     let result = null;
     let error = null;
     this.options = options;
+    this.cryptoDenomination = '';
+    this.cryptoDecimals = 0;
 
     try {
       if (expression === "") {
@@ -214,8 +216,14 @@ class Parser extends Emitter {
       "callCellValue",
       { label, row, column, sheetName },
       this.options,
-      (_value) => {
+      (_value, _cryptoDenomination, _cryptoDecimals) => {
         value = _value;
+        // A reference to a crypto cell sets the result's unit; a plain cell
+        // leaves a unit an earlier reference set.
+        if (_cryptoDenomination) {
+          this.cryptoDenomination = _cryptoDenomination;
+          this.cryptoDecimals = _cryptoDecimals || 0;
+        }
       }
     );
 

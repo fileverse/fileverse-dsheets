@@ -65,9 +65,18 @@ import {
   remapCommentAnchors,
 } from '../utils/remap-comment-anchors';
 import {
+  applyCommentAnchorMap,
   applyYdocCommentAnchors,
   writeCommentAnchorsToYdoc,
 } from '../utils/comment-anchors-ydoc';
+import { threadRefs } from '../utils/store-comments';
+import {
+  bindingMountKey,
+  syncEditorDataBlocks,
+} from '../hooks/use-sheet-store';
+import { workbookWaitsForStore } from '../utils/sheet-mode';
+import { activateAddedTab, hooksForMode } from './store-mode-hooks';
+import { storeSheetIdSettings } from '../utils/store-tab-ids';
 // import { useEditorData } from '../hooks/use-editor-data';
 // Use the types defined in types.ts
 type OnboardingHandler = OnboardingHandlerType;
@@ -150,6 +159,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     setForceSheetRender,
     syncStatus,
     dataBlockCalcFunction,
+    storeDataBlocksRef,
     setDataBlockCalcFunction,
     isAuthorized,
     getDocumentTitle,
@@ -169,6 +179,8 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     onDataBlockEvent,
     smartContract,
     handleOnChangePortalUpdate,
+    sheetMode,
+    sheetStoreState,
   } = useEditor();
 
   const localUserEditRef = useRef(false);
@@ -193,6 +205,12 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
   // adding a comment does not dirty ydoc.
   useEffect(() => {
     if (isReadOnly || !commentsConfig?.commentsData) return;
+    if (sheetStoreState) {
+      sheetStoreState.binding.anchorComments(
+        threadRefs(commentsConfig.commentsData),
+      );
+      return;
+    }
     if (collabEnabled && !collabIsOwner) return;
     const ydoc = ydocRef.current;
     if (!ydoc) return;
@@ -212,7 +230,11 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     ydocRef,
     handleOnChangePortalUpdate,
     syncStatus,
+    sheetStoreState,
   ]);
+
+  const storeBindingRef = useRef(sheetStoreState?.binding);
+  storeBindingRef.current = sheetStoreState?.binding;
 
   const removeCommentFromCell = useCallback(
     (row: number, col: number) => {
@@ -238,11 +260,10 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
       const isAuthed = cfg.isAuthenticated ?? true;
       const sheetId = getCurrentSheetIdSafe(sheetEditorRef);
       const key = `${sheetId}_${row}_${col}`;
-      const commentsData = applyYdocCommentAnchors(
-        cfg.commentsData,
-        ydocRef.current,
-        dsheetId,
-      );
+      const binding = storeBindingRef.current;
+      const commentsData = binding
+        ? applyCommentAnchorMap(cfg.commentsData ?? {}, binding.commentKeys())
+        : applyYdocCommentAnchors(cfg.commentsData, ydocRef.current, dsheetId);
       const comment = commentsData[key];
       return (
         <CommentCellUI
@@ -287,7 +308,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     const setContext = sheetEditorRef.current?.getWorkbookSetContext?.() as
       | ((updater: (draft: any) => void) => void)
       | undefined;
-    if (!ydoc || !setContext) return;
+    if (!ydoc || !setContext || sheetMode !== 'v1') return;
 
     const names = readDefinedNamesFromYdoc(ydoc, dsheetId);
     remoteUpdateRef.current = true;
@@ -301,7 +322,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
         remoteUpdateRef.current = false;
       });
     }
-  }, [dsheetId, remoteUpdateRef, sheetEditorRef, ydocRef]);
+  }, [dsheetId, remoteUpdateRef, sheetEditorRef, ydocRef, sheetMode]);
 
   // Rehydrate named ranges after Workbook remount (Context resets to []).
   useEffect(() => {
@@ -316,7 +337,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
   // Collaborative / IDB updates to the workbook-level definedNames map.
   useEffect(() => {
     const ydoc = ydocRef.current;
-    if (!ydoc || !dsheetId) return undefined;
+    if (!ydoc || !dsheetId || sheetMode !== 'v1') return undefined;
     const map = getDefinedNamesYMap(ydoc, dsheetId);
     const onChange = () => {
       applyDefinedNamesFromYdoc();
@@ -325,7 +346,13 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     return () => {
       map.unobserve(onChange);
     };
-  }, [dsheetId, ydocRef, applyDefinedNamesFromYdoc, forceSheetRender]);
+  }, [
+    dsheetId,
+    ydocRef,
+    applyDefinedNamesFromYdoc,
+    forceSheetRender,
+    sheetMode,
+  ]);
 
   const awarenessRef = useRef(awareness);
   useEffect(() => {
@@ -346,8 +373,17 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
 
   // const { setIsDataLoaded } = useEditorData();
 
+  // The list the store last gave, as this render saw it: the sync below
+  // writes only what the editor changed since.
+  const storeBlocksAtRender = storeDataBlocksRef.current;
   useEffect(() => {
-    if (dataBlockCalcFunction) {
+    if (dataBlockCalcFunction && sheetStoreState) {
+      syncEditorDataBlocks(
+        sheetStoreState.binding,
+        dataBlockCalcFunction,
+        storeBlocksAtRender,
+      );
+    } else if (dataBlockCalcFunction && sheetMode === 'v1') {
       dataBlockListYdocUpdate({
         sheetEditorRef,
         ydocRef,
@@ -387,9 +423,22 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     currentDataRef,
     updateDocumentTitle,
     handleContentPortal: handleOnChangePortalUpdate,
+    storeBinding: sheetStoreState?.binding,
   });
 
+  const latestImports = useRef({
+    handleXLSXUpload,
+    handleODSUpload,
+    storeBinding: sheetStoreState?.binding,
+  });
+  latestImports.current = {
+    handleXLSXUpload,
+    handleODSUpload,
+    storeBinding: sheetStoreState?.binding,
+  };
+
   usehandleHomepageRedirect({
+    latestImports,
     setIsDataLoaded,
     setSelectedTemplate,
     handleXLSXUpload,
@@ -401,6 +450,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     setForceSheetRender,
     sheetEditorRef,
     updateDocumentTitle,
+    storeBinding: sheetStoreState?.binding,
   });
 
   const { cellContextMenu, headerContextMenu, toolbarItems } =
@@ -432,6 +482,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
   );
 
   const workbookData = useMemo(() => {
+    if (sheetStoreState) return sheetStoreState.sheets;
     const sourceData =
       currentDataRef.current && currentDataRef.current.length > 0
         ? currentDataRef.current
@@ -440,13 +491,14 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
           : DEFAULT_SHEET_DATA;
 
     return detachWorkbookData(sourceData);
-  }, [dsheetId, forceSheetRender, isReadOnly]);
+  }, [dsheetId, forceSheetRender, isReadOnly, sheetStoreState]);
 
   // Memoize stable Workbook props; sidebar portal props are merged after to avoid
   // rebuilding customToolbarItems (which glitches the toolbar) on panel switches.
   const workbookElement = useMemo(() => {
-    // Create a unique key to force re-render when needed
-    const workbookKey = `workbook-${dsheetId}-${forceSheetRender}`;
+    // Create a unique key to force re-render when needed. In store mode it
+    // also names the binding: a Workbook never outlives its binding.
+    const workbookKey = `workbook-${dsheetId}-${forceSheetRender}${bindingMountKey(sheetStoreState?.binding)}`;
 
     return (
       // @ts-ignore
@@ -462,6 +514,8 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
         }
         // @ts-ignore
         data={workbookData}
+        storeBinding={sheetStoreState?.binding}
+        {...storeSheetIdSettings(!!sheetStoreState)}
         toolbarItems={toolbarItems}
         cellContextMenu={cellContextMenu}
         headerContextMenu={headerContextMenu}
@@ -505,6 +559,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
               })
               : []
             : getCustomToolbarItems({
+                storeBinding: sheetStoreState?.binding,
               handleContentPortal: handleOnChangePortalUpdate,
               setShowSmartContractModal: smartContract.enabled
                 ? smartContract.setShowSmartContractModal
@@ -530,8 +585,11 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
               setShowFetchURLModal,
             })
         }
-        hooks={{
+        hooks={hooksForMode(!!sheetStoreState, {
           afterActivateSheet: () => notifyActiveSheetChange(),
+          afterAddSheet: sheetStoreState
+            ? activateAddedTab(sheetEditorRef)
+            : undefined,
           onLocalCellEdit: () => {
             localUserEditRef.current = true;
           },
@@ -550,7 +608,8 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
             const refObj = { current: sheetEditorRef.current };
             afterUpdateCell({
               sheetId,
-              skipPersist: options?.skipPersist,
+              // The store mode Workbook records the cell; nothing goes to v1.
+              skipPersist: sheetStoreState ? true : options?.skipPersist,
               handleContentPortal: handleOnChangePortalUpdate,
               dsheetId,
               ydocRef,
@@ -733,7 +792,7 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
             if (r == null || c == null) return;
             aw.setLocalStateField('cell', { r, c, sheetId });
           },
-        }}
+        })}
         onDuneChartEmbed={onDuneChartEmbed}
         onSheetCountChange={onSheetCountChange}
       />
@@ -766,7 +825,12 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
     handleOnChangePortalUpdate,
     showToolbar,
     showFormulaBar,
+    sheetStoreState,
   ]);
+
+  // A v2 sheet whose store is being opened (first load, read-only or format
+  // changed) has no Workbook until the binding has loaded it.
+  if (workbookWaitsForStore(sheetMode, !!sheetStoreState)) return null;
 
   return React.cloneElement(workbookElement, {
     sidebarActivePanel,

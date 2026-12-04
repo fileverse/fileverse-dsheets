@@ -1,0 +1,17 @@
+[
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "frozen"
+  ],
+  "value": {
+   "type": "rangeRow",
+   "range": {
+    "row_focus": 1,
+    "column_focus": 0
+   }
+  }
+ }
+]

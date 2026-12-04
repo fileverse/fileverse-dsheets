@@ -10,7 +10,7 @@ import {
   unavailableDsheetContentSnapshot,
 } from '../../persistence-utils';
 import { migrateSheetArrayIfNeeded } from '../utils/migrate-new-yjs';
-import { isFormatLocked } from '../utils/format-gate';
+import { formatLockedFor, isFormatLocked } from '../utils/format-gate';
 import {
   PersistenceSupersededError,
   waitForBootstrapOrAbandon,
@@ -121,7 +121,7 @@ export const useEditorSync = (
     (generation: number) => {
       // dDoc parity: host/published state is present in the one Y.Doc before
       // SyncManager is allowed to connect.
-      if (!isFormatLocked(ydoc, dsheetId)) {
+      if (!formatLockedFor(ydoc, dsheetId)) {
         mergePublishedContentIntoYdoc(ydoc, portalContent);
       }
 
@@ -372,6 +372,20 @@ export const useEditorSync = (
     [fingerprint],
   );
 
+  /**
+   * True once IndexedDB, when this editor attaches it, has replayed into the
+   * doc; always true when it attaches none (read-only, sync off, no id). A
+   * bootstrap whose IndexedDB failed or timed out still ends 'synced'.
+   */
+  const isLocalStoreSynced = useCallback(
+    () =>
+      isReadOnly ||
+      !enableIndexeddbSync ||
+      !storeId ||
+      indexeddbSyncedRef.current,
+    [isReadOnly, enableIndexeddbSync, storeId],
+  );
+
   /** A1 change signal, built on demand from the live doc (no encode). */
   const getContentChange = useCallback(
     (): DSheetContentChange => ({
@@ -517,6 +531,7 @@ export const useEditorSync = (
     rebuildLocalStore,
     getContentSnapshot,
     getContentFingerprint,
+    isLocalStoreSynced,
     getContentChange,
     mergeContent,
     // collab

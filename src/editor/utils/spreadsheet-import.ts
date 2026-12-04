@@ -1,8 +1,10 @@
 import { fromUint8Array } from 'js-base64';
 import * as Y from 'yjs';
 
+import type { SheetBinding } from '../../sheet-binding/binding';
 import { handleCSVUpload } from './csv-import';
 import { removeFileExtension } from './export-filename';
+import { buildV2Content } from './v2-import';
 
 export type SpreadsheetImportFileType = 'xlsx' | 'csv' | 'ods';
 
@@ -10,6 +12,8 @@ export type ImportSpreadsheetFileOptions = {
   type: SpreadsheetImportFileType;
   separator?: 'auto' | 'tab' | 'comma' | string;
   dsheetId: string;
+  /** Format of the returned sheet; 1 unless asked. */
+  format?: 1 | 2;
 };
 
 export type ImportSpreadsheetFileResult = {
@@ -50,6 +54,24 @@ const createHeadlessWorkbookRef = () =>
     },
   }) as MutableRef<any>;
 
+type Plain = Record<string, unknown>;
+
+/** Stands in for a store binding: keeps what the parsers would add to a sheet. */
+function importCollector() {
+  const sheets: Plain[] = [];
+  const names: Plain[] = [];
+  const binding = {
+    readOnly: false,
+    importSheets: (added: Plain[], options: { names?: Plain[] }) => {
+      sheets.push(...added);
+      names.push(...(options.names ?? []));
+      return [];
+    },
+    idle: () => Promise.resolve(),
+  } as unknown as SheetBinding;
+  return { sheets, names, binding };
+}
+
 export async function importSpreadsheetFile(
   file: File,
   options: ImportSpreadsheetFileOptions,
@@ -65,6 +87,7 @@ export async function importSpreadsheetFile(
   const sheetEditorRef = createHeadlessWorkbookRef();
   const titleRef = { current: removeFileExtension(file.name) };
   const warnings: string[] = [];
+  const collector = options.format === 2 ? importCollector() : null;
   const updateDocumentTitle = (title: string) => {
     titleRef.current = removeFileExtension(title || file.name);
   };
@@ -83,7 +106,7 @@ export async function importSpreadsheetFile(
         'new-dsheet',
         undefined,
         options.separator ?? 'auto',
-        { suppressUiWarnings: true },
+        { suppressUiWarnings: true, storeBinding: collector?.binding },
       );
     } else {
       let importFile = file;
@@ -106,6 +129,7 @@ export async function importSpreadsheetFile(
           updateDocumentTitle,
           filterToastShown: true,
           setFilterToastShown: noopSetState,
+          storeBinding: collector?.binding,
         },
         undefined,
         importFile,
@@ -119,13 +143,19 @@ export async function importSpreadsheetFile(
       );
     }
 
-    const sheetArray = ydoc.getArray(dsheetId);
-    if (sheetArray.length === 0) {
+    const sheetCount = collector
+      ? collector.sheets.length
+      : ydoc.getArray(dsheetId).length;
+    if (sheetCount === 0) {
       throw new Error('No sheets were imported');
     }
 
     return {
-      encodedContent: fromUint8Array(Y.encodeStateAsUpdate(ydoc)),
+      encodedContent: fromUint8Array(
+        collector
+          ? buildV2Content(dsheetId, collector.sheets, collector.names)
+          : Y.encodeStateAsUpdate(ydoc),
+      ),
       title: titleRef.current,
       warnings,
     };

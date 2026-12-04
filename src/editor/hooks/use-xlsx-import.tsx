@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import type { SheetBinding } from '../../sheet-binding/binding';
 import type {
   ChangeEvent,
   Dispatch,
@@ -24,7 +25,9 @@ export const useXLSXImport = ({
   currentDataRef,
   updateDocumentTitle,
   handleContentPortal,
+  storeBinding,
 }: {
+  storeBinding?: SheetBinding | null;
   sheetEditorRef: RefObject<WorkbookInstance | null>;
   ydocRef: RefObject<Y.Doc | null>;
   setForceSheetRender: Dispatch<SetStateAction<number>>;
@@ -53,6 +56,7 @@ export const useXLSXImport = ({
           filterToastShown,
           setFilterToastShown,
           handleContentPortal,
+          storeBinding,
         },
         event,
         fileArg,
@@ -68,6 +72,7 @@ export const useXLSXImport = ({
       updateDocumentTitle,
       filterToastShown,
       handleContentPortal,
+      storeBinding,
     ],
   );
 
@@ -95,6 +100,7 @@ export const useXLSXImport = ({
           filterToastShown,
           setFilterToastShown,
           handleContentPortal,
+          storeBinding,
         },
         undefined,
         xlsxFile,
@@ -110,6 +116,7 @@ export const useXLSXImport = ({
       updateDocumentTitle,
       filterToastShown,
       handleContentPortal,
+      storeBinding,
     ],
   );
 

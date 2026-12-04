@@ -1,0 +1,238 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the XLSX builder > writes the same workbook for the rich sheet 1`] = `
+{
+  "names": [
+    {
+      "name": "Total",
+      "ranges": [
+        "Data!$A$3",
+      ],
+    },
+  ],
+  "sheets": [
+    {
+      "cells": {
+        "A1": {
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "000000",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "000000",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "000000",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "000000",
+              },
+              "style": "thin",
+            },
+          },
+          "font": {
+            "name": "Calibri",
+            "size": 10,
+          },
+          "value": 1,
+        },
+        "A2": {
+          "border": {
+            "bottom": {
+              "color": {
+                "argb": "000000",
+              },
+              "style": "thin",
+            },
+            "left": {
+              "color": {
+                "argb": "000000",
+              },
+              "style": "thin",
+            },
+            "right": {
+              "color": {
+                "argb": "000000",
+              },
+              "style": "thin",
+            },
+            "top": {
+              "color": {
+                "argb": "000000",
+              },
+              "style": "thin",
+            },
+          },
+          "fill": {
+            "fgColor": {
+              "argb": "FFFF0000",
+            },
+            "pattern": "solid",
+            "type": "pattern",
+          },
+          "font": {
+            "bold": true,
+            "name": "Calibri",
+            "size": 10,
+          },
+          "value": 2,
+        },
+        "A3": {
+          "font": {
+            "name": "Calibri",
+            "size": 10,
+          },
+          "value": {
+            "formula": "A1+A2",
+            "result": 3,
+          },
+        },
+        "A6": {
+          "font": {
+            "name": "Calibri",
+            "size": 10,
+          },
+          "numFmt": "0%",
+          "value": 0.5,
+        },
+        "A9": {
+          "font": {
+            "name": "Calibri",
+            "size": 10,
+          },
+          "value": {
+            "richText": [
+              {
+                "font": {
+                  "bold": true,
+                },
+                "text": "bold ",
+              },
+              {
+                "text": "plain",
+              },
+            ],
+          },
+        },
+        "B3": {
+          "font": {
+            "name": "Calibri",
+            "size": 10,
+          },
+          "value": {
+            "formula": "A1*10",
+          },
+        },
+        "B4": {
+          "font": {
+            "name": "Calibri",
+            "size": 10,
+          },
+          "value": {
+            "hyperlink": "https://example.com",
+            "text": "link",
+          },
+        },
+        "B6": {
+          "font": {
+            "name": "Calibri",
+            "size": 10,
+          },
+          "numFmt": "yyyy-mm-dd",
+          "value": "2025-12-09T00:00:00.000Z",
+        },
+      },
+      "columns": [
+        14.26171875,
+        28.6875,
+        14.26171875,
+        14.26171875,
+        14.26171875,
+      ],
+      "conditionalFormats": [
+        {
+          "ref": "A1:A3",
+          "rules": [
+            {
+              "formulae": [
+                "1",
+              ],
+              "operator": "greaterThan",
+              "priority": 1,
+              "style": {
+                "alignment": null,
+                "border": null,
+                "fill": {
+                  "fgColor": {
+                    "argb": "FFFFC7CE",
+                  },
+                  "pattern": "solid",
+                  "type": "pattern",
+                },
+                "font": {
+                  "color": {
+                    "argb": "FF9C0006",
+                  },
+                },
+                "numFmt": null,
+                "protection": null,
+              },
+              "type": "cellIs",
+            },
+          ],
+        },
+      ],
+      "images": [
+        {
+          "from": [
+            1,
+            1,
+          ],
+        },
+      ],
+      "merges": [
+        "A5:B5",
+      ],
+      "name": "Data",
+      "rows": [
+        null,
+        null,
+        28.75,
+      ],
+      "validations": {
+        "A7": {
+          "allowBlank": true,
+          "formulae": [
+            ""a,b"",
+          ],
+          "type": "list",
+        },
+        "A8": {
+          "allowBlank": true,
+          "formulae": [
+            ""TRUE,FALSE"",
+          ],
+          "type": "list",
+        },
+        "B7": {
+          "allowBlank": true,
+          "formulae": [
+            ""a,b"",
+          ],
+          "type": "list",
+        },
+      },
+    },
+  ],
+}
+`;

@@ -29,6 +29,8 @@ export default defineConfig({
         constants: path.resolve(__dirname, './src/constants.ts'),
         formula: path.resolve(__dirname, './src/formula.ts'),
         persistence: path.resolve(__dirname, './src/persistence.ts'),
+        content: path.resolve(__dirname, './src/content.ts'),
+        'content-read': path.resolve(__dirname, './src/content-read.ts'),
       },
       formats: ['es'],
       fileName: (format, entryName) =>
@@ -82,7 +84,4 @@ export default defineConfig({
       tsconfigPath: './tsconfig.json',
     }),
   ],
-  define: {
-    'process:env.NODE_ENV': JSON.stringify('production'),
-  },
 });

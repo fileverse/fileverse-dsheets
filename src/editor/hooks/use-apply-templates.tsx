@@ -1,10 +1,11 @@
-import { useEffect, Dispatch, SetStateAction } from 'react';
+import { useEffect, useRef, Dispatch, SetStateAction } from 'react';
 import { Sheet } from '@sheet-engine/react';
 import { WorkbookInstance } from '@sheet-engine/react';
 import * as Y from 'yjs';
 import { migrateSheetFactoryForImport } from '../utils/migrate-new-yjs';
 import { isFormatLocked } from '../utils/format-gate';
 import { ySheetArrayToPlain } from '../utils/update-ydoc';
+import type { SheetBinding } from '../../sheet-binding/binding';
 
 /**
  * Extracts the slug from a template token that may contain a uniqueness suffix.
@@ -25,7 +26,10 @@ export const useApplyTemplatesBtn = ({
   sheetEditorRef,
   setDataBlockCalcFunction,
   initialiseLiveQueryData,
+  storeBinding,
 }: {
+  /** In store mode a template is added to the sheet store as one undo step. */
+  storeBinding?: SheetBinding | null;
   selectedTemplate: string | undefined;
   setSelectedTemplate?: React.Dispatch<React.SetStateAction<string>> | ((slug: string | null) => void);
   ydocRef: React.RefObject<Y.Doc | null>;
@@ -38,6 +42,10 @@ export const useApplyTemplatesBtn = ({
   >;
   initialiseLiveQueryData: (sheets: Sheet[]) => void;
 }) => {
+  // The binding when the template data has loaded, not when it was picked:
+  // the store can be opened again meanwhile.
+  const storeBindingRef = useRef(storeBinding);
+  storeBindingRef.current = storeBinding;
   useEffect(() => {
     if (!selectedTemplate) return;
     if (!ydocRef.current) return;
@@ -58,7 +66,16 @@ export const useApplyTemplatesBtn = ({
       // versions lack it; fall back to the shared (hardcoded-id) data.
       const templateData = (mod.getTemplateData?.(slug) ??
         mod.TEMPLATES_DATA[slug]) as Sheet[] | undefined;
-      if (templateData) {
+      const binding = storeBindingRef.current;
+      if (templateData && binding) {
+        const [added] = binding.importSheets(templateData as never, {
+          replace: false,
+        });
+        await binding.idle();
+        if (cancelled) return;
+        initialiseLiveQueryData(sheetEditorRef.current?.getAllSheets() ?? []);
+        if (added) sheetEditorRef.current?.activateSheet({ id: added });
+      } else if (templateData) {
         const newSheetId = sheetEditorRef.current
           ?.getSettings()
           .generateSheetId();

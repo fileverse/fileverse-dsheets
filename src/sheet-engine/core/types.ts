@@ -209,6 +209,9 @@ export type LiveQueryData = {
 
 export type Sheet = {
   name: string;
+  /** Row and column IDs of a sheet bound to the sheet store, in grid order. */
+  rowIds?: string[];
+  colIds?: string[];
   config?: SheetConfig;
   order?: number;
   color?: string;

@@ -1,4 +1,4 @@
-import _, { isObject } from 'lodash';
+import _ from 'lodash';
 import { newRuleId } from '../modules/cf-rule-key';
 import { Context, getFlowdata } from '../context';
 import {
@@ -343,7 +343,7 @@ const handleFormulaOnPaste = (ctx: Context, d: any) => {
   for (let r = 0; r < d.length; r += 1) {
     const x = d[r];
     for (let c = 0; c < d[0].length; c += 1) {
-      const value = isObject(d[r][c]) ? d[r][c]?.v : d[r][c];
+      const value = _.isObject(d[r][c]) ? d[r][c]?.v : d[r][c];
       if (value && String(value).startsWith('=')) {
         const cell: Cell = {};
         const [, v, f] = execfunction(
@@ -521,7 +521,7 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
         } else if (
           value &&
           typeof value === 'object' &&
-          !isObject(value.v) &&
+          !_.isObject(value.v) &&
           typeof value.v === 'string'
         ) {
           const generated = genarate(value.v);

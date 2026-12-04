@@ -1,5 +1,15 @@
 // @ts-ignore
 import { Parser, ERROR_REF } from '@sheet-engine/formula-parser';
+import {
+  CIRCULAR_REF_ERROR,
+  cellAsFormulaValue,
+  cryptoUnitOfCell,
+  definedNamePattern,
+  formulaOutput,
+  normalizeDateArithmeticForParser,
+  prepareFormulaText,
+  readRangeForFormula,
+} from './formula-common';
 import _ from 'lodash';
 import type { Cell, CellMatrix, Rect, Selection } from '../types';
 import { Context, getFlowdata } from '../context';
@@ -19,7 +29,7 @@ import {
   mergeMoveMain,
   setCellValue,
 } from './cell';
-import { error, detectErrorFromValue, isNumericCellType } from './validation';
+import { error, detectErrorFromValue } from './validation';
 import { locale } from '../locale';
 import {
   FormulaArrowMode,
@@ -132,43 +142,6 @@ const LABEL_EXTRACT_REGEXP = new RegExp(
   `^${rowColumnWithSheetName}(?:[:]${rowColumnWithSheetName})?$`,
 );
 
-function normalizeDateArithmeticForParser(expr: string): string {
-  if (!expr) return expr;
-  // Formula parser treats JS Date with "+" as string coercion in some paths.
-  // Normalize ONLY date-arithmetic cases to numeric serial arithmetic.
-  const base1904 = new Date(1900, 2, 1, 0, 0, 0);
-  const toExcelSerial = (date: Date) => {
-    let epoch = Date.UTC(
-      date.getFullYear(),
-      date.getMonth(),
-      date.getDate(),
-      date.getHours(),
-      date.getMinutes(),
-      date.getSeconds(),
-    );
-    const dnthreshUtc = Date.UTC(1899, 11, 31, 0, 0, 0);
-    if (date >= base1904) epoch += 24 * 60 * 60 * 1000;
-    return (epoch - dnthreshUtc) / (24 * 60 * 60 * 1000);
-  };
-  const now = new Date();
-  const todaySerial = toExcelSerial(
-    new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0),
-  );
-  const nowSerial = toExcelSerial(now);
-
-  return expr
-    .replace(
-      /\b(TODAY|NOW)\(\)\s*([+\-])\s*(\d+(?:\.\d+)?)/gi,
-      (_m, fn, op, num) =>
-        `${String(fn).toUpperCase() === 'NOW' ? nowSerial : todaySerial} ${op} ${num}`,
-    )
-    .replace(
-      /(\d+(?:\.\d+)?)\s*([+\-])\s*\b(TODAY|NOW)\(\)/gi,
-      (_m, num, op, fn) =>
-        `${num} ${op} ${String(fn).toUpperCase() === 'NOW' ? nowSerial : todaySerial}`,
-    );
-}
-
 /** True when the formula is only numeric ops on TODAY()/NOW() (incl. unary +/−); used to display serials as dates. */
 export function isTodayNowPureArithmeticDateResult(
   formula: string,
@@ -196,7 +169,6 @@ export function isTodayNowPureArithmeticDateResult(
   return true;
 }
 
-const CIRCULAR_REF_ERROR = '#CIRC!';
 const CIRCULAR_REF_TITLE = 'Circular Dependency';
 
 function findCycleNodesFrom(
@@ -277,6 +249,103 @@ export function parseCellKey(
   return { sheetId, r, c };
 }
 
+/**
+ * The keys among `starts` that are on a dependency cycle, found in one pass
+ * over `depsByCell` (Tarjan's algorithm). Iterative, so a long chain cannot
+ * exhaust the stack.
+ */
+function keysOnCycles(
+  starts: string[],
+  depsByCell: Map<string, Set<string>>,
+): Set<string> {
+  type Visit = {
+    key: string;
+    index: number;
+    low: number;
+    deps: Iterator<string>;
+  };
+  const seen = new Map<string, Visit>();
+  const open = new Set<string>();
+  const component: Visit[] = [];
+  const frames: Visit[] = [];
+  const onCycle = new Set<string>();
+  const visit = (key: string) => {
+    const v: Visit = {
+      key,
+      index: seen.size,
+      low: seen.size,
+      deps: (depsByCell.get(key) ?? new Set<string>()).values(),
+    };
+    seen.set(key, v);
+    open.add(key);
+    component.push(v);
+    frames.push(v);
+  };
+
+  starts.forEach((start) => {
+    if (seen.has(start)) return;
+    visit(start);
+    while (frames.length > 0) {
+      const v = frames[frames.length - 1];
+      const step = v.deps.next();
+      if (!step.done) {
+        const dep = seen.get(step.value);
+        if (!dep) visit(step.value);
+        else if (open.has(dep.key)) v.low = Math.min(v.low, dep.index);
+      } else {
+        frames.pop();
+        if (v.low === v.index) {
+          const members: string[] = [];
+          let member: Visit | undefined;
+          do {
+            member = component.pop();
+            if (member) {
+              open.delete(member.key);
+              members.push(member.key);
+            }
+          } while (member && member !== v);
+          if (members.length > 1 || depsByCell.get(v.key)?.has(v.key)) {
+            members.forEach((key) => onCycle.add(key));
+          }
+        }
+        const parent = frames[frames.length - 1];
+        if (parent) parent.low = Math.min(parent.low, v.low);
+      }
+    }
+  });
+  return onCycle;
+}
+
+/**
+ * The keys of the cells a pass's computed-value cache holds as `#CIRC!`,
+ * by cache, so a cache replaced or cleared anywhere starts with none.
+ */
+const circularKeysByPassCache = new WeakMap<object, Set<string>>();
+
+/**
+ * Whether a cell the formula at `originKey` reads, other than its own, is
+ * already `#CIRC!` in this pass.
+ */
+function readsCircularInPass(
+  ctx: Context,
+  originKey: string,
+  deps: Iterable<string>,
+): boolean {
+  // Use current-pass computed cache only. Falling back to flowdata here can
+  // re-propagate stale "#CIRC!" from prior states during structural recalcs.
+  const passCache = ctx?.formulaCache.execFunctionGlobalData;
+  const circularKeys = passCache && circularKeysByPassCache.get(passCache);
+  if (!circularKeys?.size) return false;
+  for (const depKey of deps) {
+    if (depKey === originKey) continue;
+    const parsedKey = parseCellKey(depKey);
+    if (!parsedKey) continue;
+    const key = `${parsedKey.r}_${parsedKey.c}_${parsedKey.sheetId}`;
+    if (circularKeys.has(key)) return true;
+  }
+  return false;
+}
+
 /** In-pass formula value cache; must be a plain object while a recalc pass runs. */
 function ensureExecFunctionGlobalData(ctx: Context) {
   if (ctx.formulaCache.execFunctionGlobalData == null) {
@@ -289,12 +358,24 @@ function writeExecFunctionGlobalDataCell(
   r: number,
   c: number,
   sheetId: string,
-  value: { v: unknown; f: unknown },
+  value: { v?: unknown; m?: unknown; f?: unknown },
 ) {
   if (ctx.formulaCache.execFunctionGlobalData == null) {
     ensureExecFunctionGlobalData(ctx);
   }
-  ctx.formulaCache.execFunctionGlobalData[`${r}_${c}_${sheetId}`] = value;
+  const passCache = ctx.formulaCache.execFunctionGlobalData;
+  const key = `${r}_${c}_${sheetId}`;
+  passCache[key] = value;
+  let circularKeys = circularKeysByPassCache.get(passCache);
+  if ((value?.v ?? value?.m) === CIRCULAR_REF_ERROR) {
+    if (!circularKeys) {
+      circularKeys = new Set();
+      circularKeysByPassCache.set(passCache, circularKeys);
+    }
+    circularKeys.add(key);
+  } else {
+    circularKeys?.delete(key);
+  }
 }
 
 // FormulaCache is defined as class to avoid being frozen by immer
@@ -559,7 +640,8 @@ export class FormulaCache {
           context?.formulaCache.execFunctionGlobalData?.[cacheKey] ||
           flowdata?.[cellCoord.row.index]?.[cellCoord.column.index];
         const v = that.tryGetCellAsNumber(cell);
-        done(v);
+        const unit = cryptoUnitOfCell(cell);
+        done(v, unit?.cryptoDenomination, unit?.cryptoDecimal);
       },
     );
 
@@ -853,93 +935,22 @@ export class FormulaCache {
     cryptoDenomination: string;
     cryptoDecimal: number;
   } {
-    const fragment: any[][] = [];
-    let cryptoDenomination = '';
-    let cryptoDecimal = 0;
-
-    for (let row = startRow; row <= endRow; row += 1) {
-      const colFragment: any[] = [];
-      for (let col = startCol; col <= endCol; col += 1) {
-        const cell =
-          context?.formulaCache.execFunctionGlobalData?.[
+    return readRangeForFormula(
+      (row, col) =>
+        context?.formulaCache.execFunctionGlobalData?.[
           `${row}_${col}_${sheetId}`
-          ] || flowdata?.[row]?.[col];
-        const v = this.tryGetCellAsNumber(cell);
-        if (
-          (cell?.m?.includes('ETH') ||
-            cell?.m?.includes('SOL') ||
-            cell?.m?.includes('BTC')) &&
-          cryptoDenomination !== 'Error'
-        ) {
-          const visualString = cell?.m.split(' ');
-          if (
-            cryptoDenomination !== '' &&
-            cryptoDenomination !== visualString[1]
-          ) {
-            cryptoDenomination = 'Error';
-          } else {
-            cryptoDenomination = visualString[1];
-          }
-          cryptoDecimal = visualString[0].includes('.')
-            ? visualString[0].split('.')[1]?.length
-            : 0;
-        }
-        colFragment.push(v);
-      }
-      fragment.push(colFragment);
-    }
-
-    if (cryptoDenomination === 'Error') {
-      cryptoDenomination = '';
-      cryptoDecimal = 0;
-    }
-
-    return { fragment, cryptoDenomination, cryptoDecimal };
+        ] || flowdata?.[row]?.[col],
+      startRow,
+      endRow,
+      startCol,
+      endCol,
+    );
   }
 
   tryGetCellAsNumber(cell: Cell) {
-    // Inline rich-text cells (e.g. hyperlinked text) keep their display text in
-    // `ct.s` segments; `v` is not reliably a plain string. Return the joined
-    // segment text so text predicates like ISTEXT see a real string.
-    if (cell?.ct?.t === 'inlineStr' && Array.isArray(cell.ct.s)) {
-      return (cell.ct.s as { v?: string }[]).map((s) => s?.v ?? '').join('');
-    }
-
-    const rawV = cell?.v;
-    const normalizedV =
-      typeof rawV === 'string' ? rawV.trim().replace(/,/g, '') : rawV;
-    const isLongIntegerString =
-      typeof normalizedV === 'string' && /^-?\d{16,}$/.test(normalizedV);
-    const isDecimalString =
-      typeof normalizedV === 'string' && /^-?\d+\.\d+$/.test(normalizedV);
-    // Keep 16+ digit integer literals as strings to avoid IEEE-754 rounding
-    // when formulas like XLOOKUP/VLOOKUP return source values.
-    if (isLongIntegerString) {
-      return normalizedV;
-    }
-    // Decimal literals are treated as numbers for formula math.
-    if (isDecimalString) {
-      return Number(normalizedV);
-    }
-
-    // FLV crypto denomination --START--
-    const isCryptoDeno =
-      typeof cell?.m === 'string'
-        ? cell?.m?.includes('ETH') ||
-        cell?.m?.includes('SOL') ||
-        cell?.m?.includes('BTC')
-        : false;
-    if (isCryptoDeno && typeof cell?.m === 'string') {
-      const splitedNumberString = cell.m.split(' ')[0];
-      return Number(splitedNumberString);
-    }
-    // FLV crypto denomination --END--
-    if (isNumericCellType(cell) && !String(cell?.m).includes('%')) {
-      const n = Number(cell?.v);
-      return Number.isNaN(n) ? cell.v : n;
-    }
-    return String(cell?.m).includes('%') ? cell?.m : cell?.v;
+    return cellAsFormulaValue(cell);
   }
+
 }
 
 function parseElement(eleString: string) {
@@ -1724,51 +1735,6 @@ export function delFunctionGroup(
   }
 }
 
-function checkBracketNum(fp: string) {
-  const bra_l = fp.match(/\(/g);
-  const bra_r = fp.match(/\)/g);
-  const bra_tl_txt = fp.match(/(['"])(?:(?!\1).)*?\1/g);
-  const bra_tr_txt = fp.match(/(['"])(?:(?!\1).)*?\1/g);
-
-  let bra_l_len = 0;
-  let bra_r_len = 0;
-  if (!_.isNil(bra_l)) {
-    bra_l_len += bra_l.length;
-  }
-  if (!_.isNil(bra_r)) {
-    bra_r_len += bra_r.length;
-  }
-
-  let bra_tl_len = 0;
-  let bra_tr_len = 0;
-  if (!_.isNil(bra_tl_txt)) {
-    for (let i = 0; i < bra_tl_txt.length; i += 1) {
-      const bra_tl = bra_tl_txt[i].match(/\(/g);
-      if (!_.isNil(bra_tl)) {
-        bra_tl_len += bra_tl.length;
-      }
-    }
-  }
-
-  if (!_.isNil(bra_tr_txt)) {
-    for (let i = 0; i < bra_tr_txt.length; i += 1) {
-      const bra_tr = bra_tr_txt[i].match(/\)/g);
-      if (!_.isNil(bra_tr)) {
-        bra_tr_len += bra_tr.length;
-      }
-    }
-  }
-
-  bra_l_len -= bra_tl_len;
-  bra_r_len -= bra_tr_len;
-
-  if (bra_l_len !== bra_r_len) {
-    return false;
-  }
-
-  return true;
-}
-
 export function insertUpdateFunctionGroup(
   ctx: Context,
   r: number,
@@ -1828,15 +1794,6 @@ export function insertUpdateFunctionGroup(
   ctx.luckysheetfile = luckysheetfile;
   // New calcChain entry can add unevaluated cross-sheet refs that must stay dense.
   invalidateSheetsRequiredDenseCache();
-}
-
-function replaceDotsInFunctionName(str: string) {
-  if (!str.startsWith('=')) return str;
-  const openParenIndex = str.indexOf('(');
-  if (openParenIndex === -1) return str; // no "(" → leave unchanged
-  const fnName = str.substring(1, openParenIndex);
-  const fixedFnName = fnName.replace(/\./g, '_');
-  return `=${fixedFnName}${str.substring(openParenIndex)}`;
 }
 
 /**
@@ -1919,18 +1876,10 @@ export function execfunction(
   if (_.isNil(id)) {
     id = ctx.currentSheetId;
   }
-  if (
-    txt?.toUpperCase().includes('NETWORKDAYS.INTL') ||
-    txt?.toUpperCase().includes('WORKDAY.INTL')
-  ) {
-    txt = replaceDotsInFunctionName(txt);
-  }
-  if (txt.indexOf(error.r) > -1) {
-    return [false, error.r, txt];
-  }
-
-  if (!checkBracketNum(txt)) {
-    txt += ')';
+  const prepared = prepareFormulaText(txt);
+  txt = prepared.text;
+  if (prepared.early !== null) {
+    return [false, prepared.early, txt];
   }
 
   ctx.calculateSheetId = id;
@@ -2138,25 +2087,12 @@ export function execfunction(
   // Propagate upstream circular dependency errors to dependents.
   // If any referenced cell is circular, this formula is circular-by-propagation regardless
   // of what the parser/evaluator produced.
-  if (deps.size > 0 && parsedResponse.error !== CIRCULAR_REF_ERROR) {
-    for (const depKey of deps) {
-      if (depKey === originKey) continue;
-      const parsedKey = parseCellKey(depKey);
-      if (!parsedKey) continue;
-      // Use current-pass computed cache only. Falling back to flowdata here can
-      // re-propagate stale "#CIRC!" from prior states during structural recalcs.
-      const cell =
-        ctx?.formulaCache.execFunctionGlobalData?.[
-        `${parsedKey.r}_${parsedKey.c}_${parsedKey.sheetId}`
-        ];
-      if (_.isNil(cell)) continue;
-      const raw = cell?.v ?? cell?.m;
-      if (raw === CIRCULAR_REF_ERROR) {
-        parsedResponse.error = CIRCULAR_REF_ERROR;
-        parsedResponse.result = CIRCULAR_REF_ERROR;
-        break;
-      }
-    }
+  if (
+    parsedResponse.error !== CIRCULAR_REF_ERROR &&
+    readsCircularInPass(ctx, originKey, deps)
+  ) {
+    parsedResponse.error = CIRCULAR_REF_ERROR;
+    parsedResponse.result = CIRCULAR_REF_ERROR;
   }
 
   const { error: formulaError } = parsedResponse;
@@ -2171,25 +2107,19 @@ export function execfunction(
     result = result.toString();
   }
 
+  // Read before recalculating dependents: their parses reset the denomination.
+  const output = formulaOutput(formulaError, result, {
+    denomination: ctx.formulaCache.parser.cryptoDenomination,
+    decimals: ctx.formulaCache.parser.cryptoDecimals,
+  });
+
   if (!_.isNil(r) && !_.isNil(c)) {
     if (isrefresh) {
-      let finalResult = result;
-      if (
-        ctx.formulaCache.parser.cryptoDenomination &&
-        ctx.formulaCache.parser.cryptoDenomination !== '' &&
-        (typeof result === 'number' || typeof result === 'string')
-      ) {
-        const resultStr = Number(result).toFixed(
-          ctx.formulaCache.parser.cryptoDecimals,
-        );
-        finalResult = `${resultStr} ${ctx.formulaCache.parser.cryptoDenomination}`;
-      }
-
       execFunctionGroup(
         ctx,
         r,
         c,
-        _.isNil(formulaError) ? finalResult : formulaError,
+        _.isNil(formulaError) ? output.shown : formulaError,
         id,
       );
     }
@@ -2214,19 +2144,8 @@ export function execfunction(
   }
   */
 
-  // FLV crypto denomination --START--
-  let finalResult = result;
-  if (
-    ctx.formulaCache.parser.cryptoDenomination &&
-    ctx.formulaCache.parser.cryptoDenomination !== '' &&
-    (typeof result === 'number' || typeof result === 'string')
-  ) {
-    const resultStr = Number(result).toFixed(
-      ctx.formulaCache.parser.cryptoDecimals,
-    );
-    finalResult = `${resultStr} ${ctx.formulaCache.parser.cryptoDenomination}`;
-  }
-  const isError = !_.isNil(formulaError);
+  const finalResult = output.shown;
+  const { isError } = output;
   const detectedErrorFromValue = detectErrorFromValue(finalResult?.toString());
   if (isError || detectedErrorFromValue) {
     setCellError(ctx, r, c, {
@@ -2238,11 +2157,7 @@ export function execfunction(
   } else {
     clearCellError(ctx, r, c);
   }
-  const outputValue = !isError
-    ? finalResult
-    : formulaError === CIRCULAR_REF_ERROR
-      ? CIRCULAR_REF_ERROR
-      : '#ERROR';
+  const outputValue = output.value;
   return [
     true,
     outputValue,
@@ -2528,9 +2443,35 @@ export function applyWorkerFormulaChunkResults(
 ) {
   ensureExecFunctionGlobalData(ctx);
   const calcChainSet = new Set(calcChainKeys);
+  const keyOf = (result: { id: string; r: number; c: number }) =>
+    `${result.id}:${result.r}:${result.c}`;
+
+  // Record the chunk's dependencies as `execfunction` would, then find its
+  // formulas on a cycle in one pass: a walk per formula is quadratic in a
+  // chain's length.
+  const recorded = output.results.filter(
+    (result) =>
+      !impactedByCircular.has(keyOf(result)) && !Array.isArray(result.v),
+  );
+  recorded.forEach((result) => {
+    const key = keyOf(result);
+    mergeFormulaDeps(ctx, key, result.deps);
+    ctx.formulaCache.formulasWithWideRangeDeps.delete(key);
+    ctx.formulaCache.wideRangesByFormula.delete(key);
+    if (result.unresolvedSheetRef || result.wideRanges) {
+      ctx.formulaCache.formulasWithWideRangeDeps.add(key);
+      if (!result.unresolvedSheetRef && result.wideRanges) {
+        ctx.formulaCache.wideRangesByFormula.set(key, result.wideRanges);
+      }
+    }
+  });
+  const onCycle = keysOnCycles(
+    recorded.map(keyOf),
+    ctx.formulaCache.depsByCell,
+  );
 
   for (const result of output.results) {
-    const formulaCellKey = `${result.id}:${result.r}:${result.c}`;
+    const formulaCellKey = keyOf(result);
 
     if (impactedByCircular.has(formulaCellKey)) {
       const isInCycle = cycleNodes.has(formulaCellKey);
@@ -2573,17 +2514,21 @@ export function applyWorkerFormulaChunkResults(
       continue;
     }
 
-    mergeFormulaDeps(ctx, formulaCellKey, result.deps);
-    if (result.unresolvedSheetRef) {
-      ctx.formulaCache.formulasWithWideRangeDeps.add(formulaCellKey);
-      ctx.formulaCache.wideRangesByFormula.delete(formulaCellKey);
-    }
-
-    if (result.isError) {
+    const circular =
+      onCycle.has(formulaCellKey) ||
+      readsCircularInPass(ctx, formulaCellKey, result.deps);
+    const v = circular ? CIRCULAR_REF_ERROR : result.v;
+    if (circular) {
+      setCellError(ctx, result.r, result.c, {
+        row_column: `${result.r}_${result.c}`,
+        title: CIRCULAR_REF_TITLE,
+        message: CIRCULAR_REF_ERROR,
+      });
+    } else if (result.errorMessage !== undefined) {
       setCellError(ctx, result.r, result.c, {
         row_column: `${result.r}_${result.c}`,
         title: 'Error',
-        message: String(result.v ?? 'Unknown Error'),
+        message: result.errorMessage,
       });
     } else {
       clearCellError(ctx, result.r, result.c);
@@ -2592,12 +2537,12 @@ export function applyWorkerFormulaChunkResults(
     ctx.groupValuesRefreshData.push({
       r: result.r,
       c: result.c,
-      v: result.v,
+      v,
       f: result.f,
       id: result.id,
     });
     writeExecFunctionGlobalDataCell(ctx, result.r, result.c, result.id, {
-      v: result.v,
+      v,
       f: result.f,
     });
   }
@@ -2651,13 +2596,7 @@ export function refreshFormulasUsingDefinedNames(
   const patterns = names
     .map((n) => n.trim())
     .filter(Boolean)
-    .map(
-      (n) =>
-        new RegExp(
-          `(^|[^A-Za-z0-9_.])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9_.])`,
-          'i',
-        ),
-    );
+    .map((n) => definedNamePattern(n));
   if (!patterns.length) return;
 
   const calcChains = getAllFunctionGroup(ctx);
@@ -2726,13 +2665,13 @@ export function execFunctionGroup(
     // setcellvalue(origin_r, origin_c, _this.execFunctionGroupData, value);
     const cellCache: Cell[][] = [[{ v: undefined }]];
     setCellValue(ctx, 0, 0, cellCache, value);
-    [
-      [
-        ctx.formulaCache.execFunctionGlobalData[
-        `${origin_r}_${origin_c}_${id}`
-        ],
-      ],
-    ] = cellCache;
+    writeExecFunctionGlobalDataCell(
+      ctx,
+      origin_r,
+      origin_c,
+      id,
+      cellCache[0][0],
+    );
   }
 
   // { "r": r, "c": c, "id": id, "func": func}
