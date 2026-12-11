@@ -73,6 +73,30 @@ export function insertPosition(
   return { position: firstRawPosition(raw, anchor) + 1, anchorMissing: false };
 }
 
+/**
+ * Inserts each of `ids` after the nearest ID before it in `previous` that is
+ * still there: first when none is, last when `previous` does not hold it.
+ */
+export function putBack(
+  raw: Y.Array<string>,
+  previous: VisibleOrder,
+  ids: readonly string[],
+) {
+  const present = new Set(raw.toArray());
+  for (const id of ids) {
+    const i = previous.index.get(id);
+    let at = i === undefined ? raw.length : 0;
+    for (let j = (i ?? 0) - 1; j >= 0; j -= 1) {
+      if (present.has(previous.ids[j])) {
+        at = firstRawPosition(raw, previous.ids[j]) + 1;
+        break;
+      }
+    }
+    raw.insert(at, [id]);
+    present.add(id);
+  }
+}
+
 export function rawPositionsOf(
   raw: Y.Array<string>,
   ids: ReadonlySet<string>,

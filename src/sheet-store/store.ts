@@ -35,6 +35,8 @@ import {
   runOf,
   visibleOrder,
   type VisibleOrder,
+  putBack,
+  orderFromIds,
 } from './order';
 import { STORE_ORIGINS } from './origins';
 import {
@@ -298,6 +300,7 @@ class Store implements SheetStore {
         if (meta) event.stackItem.meta.set(STEP_META, meta);
       },
     );
+    this.restoreTabsOnOpen();
     for (const id of this.tabOrder.ids) this.loadTab(id);
     this.placeSeedStrays();
     doc.on('afterTransaction', this.onAfterTransaction);
@@ -1083,21 +1086,48 @@ class Store implements SheetStore {
       ids: string[];
     }>,
   ) {
-    for (const { state, axis, prev, ids } of lost) {
-      const raw = axis === 'rows' ? state.rows : state.cols;
-      const present = new Set(raw.toArray());
-      for (const id of ids) {
-        let at = 0;
-        for (let j = (prev.index.get(id) ?? 0) - 1; j >= 0; j -= 1) {
-          if (present.has(prev.ids[j])) {
-            at = firstRawPosition(raw, prev.ids[j]) + 1;
-            break;
-          }
-        }
-        raw.insert(at, [id]);
-        present.add(id);
-      }
-    }
+    for (const { state, axis, prev, ids } of lost)
+      putBack(axis === 'rows' ? state.rows : state.cols, prev, ids);
+  }
+
+  /**
+   * Tabs missing from the order that still hold rows and columns and have no
+   * deleted mark: concurrent clean-ups of moved tabs can each delete the copy
+   * the other keeps. Unlike `restoreLost` it needs no copy seen repeated, so
+   * it also finds a tab lost while no store was open. Undoing a new tab
+   * removes its rows and columns with it, so that tab stays gone.
+   */
+  private lostTabs(): TabId[] {
+    const known = new Set([SEED_TAB_ID]);
+    for (const key of this.wb.tabs.keys())
+      known.add(key.slice(0, key.indexOf(':')));
+    return [...known]
+      .filter(
+        (tab) =>
+          !this.tabOrder.index.has(tab) &&
+          !this.wb.deletedTabs.has(tab) &&
+          TAB_ARRAYS.every((name) => {
+            const full = tabTypeName(tab, name);
+            // Not getArray alone: it would add the type to a doc without it.
+            return (
+              this.doc.share.has(full) && this.doc.getArray(full).length > 0
+            );
+          }),
+      )
+      .sort();
+  }
+
+  /** Puts lost tabs back before the store listens, as `placeSeedStrays` does. */
+  private restoreTabsOnOpen() {
+    if (this.options.readOnly) return;
+    const lost = this.lostTabs();
+    if (lost.length === 0) return;
+    this.doc.transact(
+      () => putBack(this.wb.tabOrder, this.tabOrder, lost),
+      STORE_ORIGINS.cleanup,
+    );
+    this.tabOrder = visibleOrder(this.wb.tabOrder, this.wb.deletedTabs);
+    this.emittedTabOrder = this.tabOrder.ids;
   }
 
   private formatIndex(state: TabState): FormatIndex {
@@ -1235,6 +1265,7 @@ class Store implements SheetStore {
         : origin === 'undo' || origin === 'redo'
           ? this.replayedMeta()
           : null;
+    const tabsBefore = this.emittedTabOrder;
     let tabOrderChanged = false;
     const orderTouched = new Set<TabState>();
     const mergeTabs = new Set<TabState>();
@@ -1384,12 +1415,15 @@ class Store implements SheetStore {
           ({ tab, name }) =>
             tab === null && (name === 'tabs' || name === 'names'),
         );
+      const lostTabs = tabOrderChanged ? this.lostTabs() : [];
       if (
         lost.length > 0 ||
+        lostTabs.length > 0 ||
         this.needsCleanup(orderTouched, tabOrderChanged, mergeTabs)
       ) {
         const states = new Set([...orderTouched, ...mergeTabs]);
         this.doc.transact(() => {
+          putBack(this.wb.tabOrder, orderFromIds(tabsBefore), lostTabs);
           this.restoreLost(lost);
           this.cleanOrders(states);
         }, STORE_ORIGINS.cleanup);
