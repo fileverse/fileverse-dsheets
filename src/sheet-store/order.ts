@@ -5,7 +5,7 @@ export type VisibleOrder = { ids: string[]; index: Map<string, number> };
 
 /** Display order: the first occurrence of each ID that is not marked deleted. */
 export function visibleOrder(
-  raw: Y.Array<string>,
+  raw: { forEach(callback: (id: string, i: number) => void): void },
   deleted: Y.Map<unknown> | null,
 ): VisibleOrder {
   const ids: string[] = [];
@@ -249,4 +249,22 @@ export function insertedNextToRepeats(
     groups.set(group, entry);
   }
   return [...groups.values()];
+}
+
+/** The order array as clean-up would leave it after making `moves`, worked out without writing. */
+export function reanchored(
+  raw: Y.Array<string>,
+  moves: readonly Reanchor[],
+): string[] {
+  let ids = raw.toArray();
+  for (const move of moves) {
+    const moving = new Set(move.ids);
+    ids = ids.filter((id) => !moving.has(id));
+    ids.splice(
+      ids.indexOf(move.anchor) + (move.before ? 0 : 1),
+      0,
+      ...move.ids,
+    );
+  }
+  return ids;
 }

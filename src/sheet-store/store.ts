@@ -30,6 +30,7 @@ import {
   firstRawPosition,
   hiddenRawPositions,
   insertedNextToRepeats,
+  reanchored,
   insertPosition,
   previousSurvivors,
   rawPositionsOf,
@@ -289,6 +290,8 @@ class Store implements SheetStore {
   private restructuring = false;
   private rangeEnds = new RangeEndIndex();
   private ordersToEmit = new Set<TabState>();
+  /** Order arrays shown with strays placed, which the doc does not have yet: see `shownOrder`. */
+  private unplaced = new Set<Y.Array<string>>();
   /** Deleted marks already compacted in this session, so later compactions skip them. */
   private compacted = new Set<string>();
   private now: () => number;
@@ -417,6 +420,7 @@ class Store implements SheetStore {
       ({ op }) => op === 'delete' || op === 'sort',
     );
     try {
+      this.placeUnplaced();
       this.doc.transact(() => {
         for (const command of commands) this.run(command);
       }, STORE_ORIGINS.local);
@@ -1195,8 +1199,8 @@ class Store implements SheetStore {
   private refreshOrder(state: TabState, axis: Axis) {
     const raw = axis === 'rows' ? state.rows : state.cols;
     if (axis === 'rows')
-      state.rowOrder = visibleOrder(state.rows, state.maps.deletedRows);
-    else state.colOrder = visibleOrder(state.cols, state.maps.deletedCols);
+      state.rowOrder = this.shownOrder(state.rows, state.maps.deletedRows);
+    else state.colOrder = this.shownOrder(state.cols, state.maps.deletedCols);
     const visible = this.order(state, axis);
     if (raw.length > visible.ids.length) {
       const seen = new Set<string>();
@@ -1304,8 +1308,8 @@ class Store implements SheetStore {
       this.names.set(array, full);
       return array;
     });
-    const rowOrder = visibleOrder(rows, maps.deletedRows);
-    const colOrder = visibleOrder(cols, maps.deletedCols);
+    const rowOrder = this.shownOrder(rows, maps.deletedRows);
+    const colOrder = this.shownOrder(cols, maps.deletedCols);
     const state: TabState = {
       id: tab,
       maps,
@@ -1713,15 +1717,45 @@ class Store implements SheetStore {
     this.ordersToEmit.clear();
   }
 
+  /** Rows inserted next to a migrated or seeded copy that clean-up removes, and where they go. */
+  private strays(raw: Y.Array<string>) {
+    return insertedNextToRepeats(
+      raw,
+      (client, clock) =>
+        writtenByMigration(this.wb.meta, client, clock) ||
+        writtenBySeed(this.wb.meta, client, clock),
+    );
+  }
+
+  /**
+   * The order shown. A read-only store cannot run clean-up, so it works out
+   * where clean-up would put the strays.
+   */
+  private shownOrder(
+    raw: Y.Array<string>,
+    deleted: Y.Map<unknown>,
+  ): VisibleOrder {
+    const order = visibleOrder(raw, deleted);
+    if (!this.options.readOnly || raw.length === order.ids.length) return order;
+    const moves = this.strays(raw);
+    if (moves.length === 0) return order;
+    this.unplaced.add(raw);
+    return visibleOrder(reanchored(raw, moves), deleted);
+  }
+
+  /** A store that became writable cleans what it was only showing cleaned, so edits land where they appear. */
+  private placeUnplaced() {
+    if (this.unplaced.size === 0) return;
+    const states = [...this.tabs.values()].filter(
+      ({ rows, cols }) => this.unplaced.has(rows) || this.unplaced.has(cols),
+    );
+    this.unplaced.clear();
+    this.doc.transact(() => this.cleanOrders(states), STORE_ORIGINS.cleanup);
+  }
+
   /** Moves rows inserted next to a migrated or seeded copy that clean-up is about to remove to the same side of the copy readers keep. */
   private reanchor(raw: Y.Array<string>) {
-    const sharedRun = (client: number, clock: number) =>
-      writtenByMigration(this.wb.meta, client, clock) ||
-      writtenBySeed(this.wb.meta, client, clock);
-    for (const { anchor, before, ids } of insertedNextToRepeats(
-      raw,
-      sharedRun,
-    )) {
+    for (const { anchor, before, ids } of this.strays(raw)) {
       deleteRawPositions(raw, rawPositionsOf(raw, new Set(ids)));
       raw.insert(firstRawPosition(raw, anchor) + (before ? 0 : 1), ids);
     }
