@@ -19,6 +19,13 @@ export function definedNamePattern(name: string): RegExp {
   );
 }
 
+/**
+ * A cell's shown text. A formula's result handed on within a recalculation
+ * pass has no `m` yet: its value is the text.
+ */
+const shownText = (cell: Cell | null | undefined): unknown =>
+  cell?.m ?? (cell?.f ? cell.v : undefined);
+
 /** The value a formula reads from a cell. */
 export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
   // Inline rich-text cells (e.g. hyperlinked text) keep their display text in
@@ -46,7 +53,7 @@ export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
   }
 
   // FLV crypto denomination --START--
-  const crypto = parseCryptoShown(cell?.m);
+  const crypto = parseCryptoShown(shownText(cell));
   if (crypto) {
     return crypto.amount;
   }
@@ -67,7 +74,7 @@ export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
 export function cryptoUnitOfCell(
   cell: Cell | null | undefined,
 ): { cryptoDenomination: string; cryptoDecimal: number } | null {
-  const shown = parseCryptoShown((cell as { m?: unknown } | null)?.m);
+  const shown = parseCryptoShown(shownText(cell));
   return shown
     ? {
         cryptoDenomination: shown.denomination,

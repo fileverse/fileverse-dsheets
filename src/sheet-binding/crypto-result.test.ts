@@ -69,4 +69,16 @@ describe('a formula result with a crypto unit', () => {
     expect(b1(a)).toMatchObject({ v: 0.33333333, m: '0.33333333 ETH' });
     expect(cellOf(a, 0, 2)).toMatchObject({ m: '999.99999 ETH' });
   });
+
+  it('is an amount to the next formula when both recalculate together', async () => {
+    const { a } = await makeBoundPair();
+    a.edit(ethCell('1 ETH'));
+    a.edit(set(0, 3, '1'));
+    a.edit(set(0, 1, '=A1*D1'));
+    a.edit(set(0, 2, '=B1*3'));
+    a.edit(set(0, 3, '2'));
+    await a.binding.idle();
+    expect(b1(a)).toMatchObject({ m: '2.00 ETH' });
+    expect(cellOf(a, 0, 2)).toMatchObject({ v: 6, m: '6.00 ETH' });
+  });
 });

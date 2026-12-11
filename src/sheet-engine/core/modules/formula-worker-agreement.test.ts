@@ -236,6 +236,22 @@ describe('a crypto result keeps up to 8 decimals', () => {
     });
 });
 
+describe('a crypto result read by a formula in the same pass', () => {
+  it('is an amount with its unit in the worker', () => {
+    // C6 reads C7, evaluated just before it, from the pass's own results.
+    const results = evalFormulasInSnapshot({
+      sheets: [{ id: 's1', name: 'Sheet1', data: fixtures() } as any],
+      execFunctionGlobalData: {},
+      definedNames,
+      formulas: [
+        { r: 6, c: 2, id: 's1', calc_funcStr: '=A1*2' } as any,
+        { r: 5, c: 2, id: 's1', calc_funcStr: '=C7*3' } as any,
+      ],
+    }).results.map((result) => result.v);
+    expect(results).toEqual(['12.00 ETH', '36.00 ETH']);
+  });
+});
+
 describe("the main thread's results the shared helpers give", () => {
   for (const [what, formula, expected] of [
     ['an unknown function shows #ERROR', '=NOSUCHFUNCTION(1)', '#ERROR'],
