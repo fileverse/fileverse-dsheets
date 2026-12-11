@@ -31,7 +31,7 @@ import {
   hiddenRawPositions,
   insertedNextToRepeats,
   insertPosition,
-  previousSurvivor,
+  previousSurvivors,
   rawPositionsOf,
   runOf,
   visibleOrder,
@@ -753,7 +753,7 @@ class Store implements SheetStore {
     const removing = new Set([tab]);
     const mark: DeletedMark = {
       at: this.now(),
-      prev: previousSurvivor(this.tabOrder, tab, removing),
+      prev: previousSurvivors(this.tabOrder, removing).get(tab) ?? null,
     };
     this.wb.deletedTabs.set(tab, mark);
     deleteRawPositions(
@@ -814,10 +814,11 @@ class Store implements SheetStore {
     if (removing.size !== ids.length)
       this.warn('unknown-id', `delete from ${tab}`);
     const at = this.now();
+    const survivors = previousSurvivors(before, removing);
     for (const id of removing) {
       const mark: DeletedMark = {
         at,
-        prev: previousSurvivor(before, id, removing),
+        prev: survivors.get(id) ?? null,
       };
       this.deletedMarks(state, axis).set(id, mark);
     }

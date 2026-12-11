@@ -38,7 +38,13 @@ export function hiddenRawPositions(
 
 export function deleteRawPositions(raw: Y.Array<string>, positions: number[]) {
   const sorted = [...positions].sort((a, b) => b - a);
-  for (const p of sorted) raw.delete(p, 1);
+  for (let i = 0; i < sorted.length; ) {
+    // Neighbouring positions go in one call: each call searches the array.
+    let length = 1;
+    while (sorted[i + length] === sorted[i] - length) length += 1;
+    raw.delete(sorted[i] - length + 1, length);
+    i += length;
+  }
 }
 
 export const firstRawPosition = (raw: Y.Array<string>, id: string): number => {
@@ -108,18 +114,21 @@ export function rawPositionsOf(
   return positions;
 }
 
-/** Nearest shown ID before `id` that is not in `removing`, or null. */
-export function previousSurvivor(
+/**
+ * For each ID of `removing` that is shown: the nearest shown ID before it that
+ * stays, or null. One pass over the order, however many are removed.
+ */
+export function previousSurvivors(
   visible: VisibleOrder,
-  id: string,
   removing: ReadonlySet<string>,
-): string | null {
-  const i = visible.index.get(id);
-  if (i === undefined) return null;
-  for (let j = i - 1; j >= 0; j -= 1) {
-    if (!removing.has(visible.ids[j])) return visible.ids[j];
+): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  let survivor: string | null = null;
+  for (const id of visible.ids) {
+    if (removing.has(id)) out.set(id, survivor);
+    else survivor = id;
   }
-  return null;
+  return out;
 }
 
 /**

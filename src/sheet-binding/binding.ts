@@ -70,6 +70,8 @@ import {
 import { PositionIndex } from './position-index';
 import { RangeBook, TabFormats, rectOf, type Rect } from './range-sync';
 import { hasTakenCells, recalculate, type Recomputed } from './recalculate';
+import { readsSameCells } from './same-cells';
+import { isFormulaEvalPending } from '../sheet-engine/core/modules/formula-async-eval';
 import { shiftedTabs, tabNamesOf, translateRecipe } from './translate';
 import {
   NameBook,
@@ -1344,6 +1346,21 @@ export class SheetBinding implements StoreBinding {
         (tab) => !added.includes(tab),
       ),
     );
+    // Formulas to compute again. One whose stored text did not change, that
+    // only had rows or columns shift around it and reads the same cells as
+    // before, keeps its result. A sort rewrites the references of formulas
+    // outside the sorted rows, so a changed formula is always computed.
+    const rewritten = new Set(contentChanges(batch).map(cellKey));
+    const renamedOrRemoved = new Set(
+      this.formulas.referencing([...renamedTabs(batch), ...removedTabs(step)]),
+    );
+    const unmoved = readsSameCells(batch.orders);
+    const stale = following.filter(
+      (formula) =>
+        renamedOrRemoved.has(formula) ||
+        rewritten.has(cellKey(formula)) ||
+        !unmoved(formula),
+    );
     const skip = this.skipReporter();
     // Rows and columns this engine did not add itself: its insert gives them
     // a neighbour's settings, not their own (an undone delete brings some back).
@@ -1369,6 +1386,13 @@ export class SheetBinding implements StoreBinding {
         applyCellChanges(draft, batch, this.book, skip);
         applyLinkChanges(draft, batch);
         rerenderFormulas(draft, following);
+        // A skipped formula records no new dependencies or value, so what the
+        // engine keeps by position may name where its cells were.
+        if (stale.length < following.length) {
+          draft.formulaCache.resetDependencyIndexes();
+          if (!isFormulaEvalPending(draft))
+            draft.formulaCache.execFunctionGlobalData = null as never;
+        }
         for (const tab of reordered) setRangeLists(draft, tab, this.book);
         const filtered = filteredTabs(batch, reordered);
         for (const tab of filtered) {
@@ -1426,7 +1450,7 @@ export class SheetBinding implements StoreBinding {
     const own = RECALCULATED.has(batch.origin) || batch.origin === 'local';
     const changed = [
       ...(RECALCULATED.has(batch.origin) ? contentChanges(batch) : []),
-      ...(own ? formulaCells(following) : []),
+      ...(own ? formulaCells(stale) : []),
     ];
     if (changed.length > 0)
       apply((draft) => {
@@ -1441,7 +1465,7 @@ export class SheetBinding implements StoreBinding {
         this.evaluateTaken(draft);
       }, true);
     const theirs = THEIRS.has(batch.origin)
-      ? [...contentChanges(batch), ...formulaCells(following)]
+      ? [...contentChanges(batch), ...formulaCells(stale)]
       : [];
     const given = THEIRS.has(batch.origin) ? resultChanges(batch) : [];
     const waited = THEIRS.has(batch.origin)
