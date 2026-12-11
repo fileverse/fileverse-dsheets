@@ -38,6 +38,8 @@ export const useEditorSync = (
   onRemoteApplied?: (update: Uint8Array) => void,
   onIndexedDbError?: (error: Error) => void,
   localStoreId?: string,
+  /** The `sheetStore` prop: a failed local store is reported, never seeded over. */
+  storeMode = false,
 ) => {
   // Names the local database and labels snapshots; dsheetId stays the root key.
   const storeId = localStoreId ?? dsheetId;
@@ -217,13 +219,13 @@ export const useEditorSync = (
             persistenceRef.current = null;
             indexeddbSyncedRef.current = false;
           }
-          if (failedPersistence) {
-            try {
-              await failedPersistence.destroy();
-            } catch {
-              // The provider is already unusable; local persistence is optional.
-            }
-          }
+          // The provider is already unusable; local persistence is optional.
+          // destroy() stops listening to the doc at once, but its promise never
+          // settles when the database never opens. Store mode does not wait for
+          // it. Without the store the wait stays: going on would seed a default
+          // sheet over one that could not be read.
+          const closed = failedPersistence?.destroy().catch(() => {});
+          if (!storeMode) await closed;
           if (generation !== bootstrapGenerationRef.current) return;
           onIndexedDbErrorRef.current?.(indexedDbError);
           // Match dDoc: keep the merged Y.Doc and continue without IndexedDB.
@@ -244,6 +246,7 @@ export const useEditorSync = (
     storeId,
     enableIndexeddbSync,
     isReadOnly,
+    storeMode,
     ydoc,
   ]);
 

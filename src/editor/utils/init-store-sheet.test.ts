@@ -16,7 +16,11 @@ import {
   type Command,
 } from '../../sheet-store';
 import { view as tabView } from '../../sheet-store/testing';
-import { initNewStoreSheet, SEED_TAB_ID } from './init-store-sheet';
+import {
+  initNewStoreSheet,
+  isNewStoreSheetBlocked,
+  SEED_TAB_ID,
+} from './init-store-sheet';
 
 beforeAll(loadEngineLocale);
 
@@ -362,5 +366,26 @@ describe('the name of the first tab of a new sheet', () => {
     expect((await engine.store.open()).tabs[0].props.name).toBe('Budget');
     engine.binding.undo();
     expect(engine.ctx.luckysheetfile[0].name).toBe('Sheet1');
+  });
+});
+
+describe('a new sheet whose local store could not be read', () => {
+  it('is blocked and not seeded, so the editor can say why', () => {
+    const doc = new Y.Doc();
+    expect(isNewStoreSheetBlocked(doc, ROOT, false)).toBe(true);
+    expect(initNewStoreSheet(doc, ROOT, false)).toBe(false);
+    expect(storeHasContent(doc, ROOT)).toBe(false);
+  });
+
+  it('is not blocked once the local store has synced', () => {
+    expect(isNewStoreSheetBlocked(new Y.Doc(), ROOT, true)).toBe(false);
+  });
+
+  it('is not blocked when the doc already holds a sheet', () => {
+    const [seeded] = seededTwice();
+    expect(isNewStoreSheetBlocked(seeded, ROOT, false)).toBe(false);
+    const v1 = new Y.Doc();
+    v1.getArray(ROOT).push([new Y.Map()]);
+    expect(isNewStoreSheetBlocked(v1, ROOT, false)).toBe(false);
   });
 });

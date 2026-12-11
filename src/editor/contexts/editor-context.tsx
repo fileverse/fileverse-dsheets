@@ -396,6 +396,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     onRemoteApplied,
     onIndexedDbError,
     localStoreId,
+    !!sheetStore,
   );
 
   const sheetFormat = useSheetFormat(ydocRef.current, dsheetId);

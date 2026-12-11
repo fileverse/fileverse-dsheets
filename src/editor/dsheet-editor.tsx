@@ -48,7 +48,11 @@ import './components/smart-contract/index.css';
 import { shouldInitializeDefaultWorkbook } from './hooks/collaboration-lifecycle';
 import { INIT_ORIGIN } from './utils/content-change';
 import { FORMAT_LOCKED_MESSAGE, isFormatLocked } from './utils/format-gate';
-import { initNewStoreSheet } from './utils/init-store-sheet';
+import {
+  initNewStoreSheet,
+  isNewStoreSheetBlocked,
+  NEW_SHEET_BLOCKED_MESSAGE,
+} from './utils/init-store-sheet';
 import { shouldRenderSheet as canRenderSheet } from './utils/sheet-mode';
 
 // Use the types defined in types.ts
@@ -387,6 +391,24 @@ const EditorContent = ({
     createAsStore,
   });
 
+  // The effect below creates a new store sheet; this is when it never will.
+  const newSheetBlocked =
+    createAsStore &&
+    !!isNewSheet &&
+    !sheetStoreState &&
+    !!ydocRef.current &&
+    shouldInitializeDefaultWorkbook(
+      syncStatus,
+      collabEnabled === true,
+      collabState?.status,
+    ) &&
+    isNewStoreSheetBlocked(ydocRef.current, dsheetId, isLocalStoreSynced());
+  const errorMessage = formatLocked
+    ? FORMAT_LOCKED_MESSAGE
+    : newSheetBlocked
+      ? NEW_SHEET_BLOCKED_MESSAGE
+      : null;
+
   // [DSheet:Skeleton] Why the workbook is hidden behind the skeleton.
   const showSkeletonOnly = loading || !shouldRenderSheet;
   const skeletonReasons: string[] = [];
@@ -667,13 +689,13 @@ const EditorContent = ({
         />
       )}
 
-      {formatLocked && (
+      {errorMessage && (
         <div
           role="alert"
           className="fixed bottom-10 left-1/2 z-[9999] -translate-x-1/2 border color-border-danger color-bg-danger-light rounded-lg py-2 px-3 flex items-center gap-2"
         >
           <p className="text-helper-text-sm lg:!text-[14px] color-text-danger font-normal">
-            {FORMAT_LOCKED_MESSAGE}
+            {errorMessage}
           </p>
         </div>
       )}
