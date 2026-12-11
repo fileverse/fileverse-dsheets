@@ -349,7 +349,10 @@ describe('sheet store: rows and columns', () => {
     a.store.apply([{ op: 'delete', tab: 'T', axis: 'rows', ids: ['r3'] }]);
     const chunk = (await view(a.store)).chunks[0];
     expect(chunk.merges).toEqual({
-      m1: { range: { kind: 'cells', r1: 'r1', r2: 'r2', c1: 'c0', c2: 'c1' } },
+      m1: {
+        range: { kind: 'cells', r1: 'r1', r2: 'r2', c1: 'c0', c2: 'c1' },
+        moved: 1,
+      },
     });
     expect(chunk.ranges).toEqual({});
   });
