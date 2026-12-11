@@ -103,9 +103,17 @@ export type SheetStore = {
   readCells(tab: TabId, axis: Axis, ids: string[]): Promise<ChunkCell[]>;
   snapshot(): Promise<Snapshot>;
   apply(commands: Command[], meta?: StepMeta): void;
+  /**
+   * Stores computed results outside undo history, skipping those that match.
+   * `exactText` is for results of this client's own edit, which may change
+   * only the shown text, as a number format does; a recalculation after a
+   * collaborator's change must not set it, since clients can format one value
+   * differently.
+   */
   writeResults(
     tab: TabId,
     results: Array<CellRef & { result: CellResult | null }>,
+    options?: { exactText?: boolean },
   ): void;
   /** Writes comment anchors (null removes one) outside undo history: placing a thread is not an edit to undo. */
   writeAnchors(anchors: Record<string, Json | null>): void;
@@ -449,6 +457,7 @@ class Store implements SheetStore {
   writeResults(
     tab: TabId,
     results: Array<CellRef & { result: CellResult | null }>,
+    { exactText = false }: { exactText?: boolean } = {},
   ): void {
     if (this.options.readOnly) return;
     const state = this.tabs.get(tab);
@@ -459,7 +468,7 @@ class Store implements SheetStore {
         const stored = state.maps.results.get(key) as CellResult | undefined;
         if (result === null) {
           if (stored !== undefined) state.maps.results.delete(key);
-        } else if (!resultsEqual(stored, result)) {
+        } else if (!resultsEqual(stored, result, exactText)) {
           state.maps.results.set(key, withoutUndefined(result));
         }
       }

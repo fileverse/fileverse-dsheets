@@ -979,7 +979,7 @@ export class SheetBinding implements StoreBinding {
           edit.selection ? { selection: edit.selection } : undefined,
         );
       for (const [tab, writes] of results) {
-        this.store.writeResults(tab, writes);
+        this.store.writeResults(tab, writes, { exactText: true });
         const pending = this.repairs.get(tab);
         for (const { row, col } of writes) pending?.delete(`${row}:${col}`);
       }
