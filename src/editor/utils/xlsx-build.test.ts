@@ -90,6 +90,34 @@ describe('the XLSX builder', () => {
     expect(cells.B2.font).toMatchObject({ bold: true });
   });
 
+  it('gives plain and formatted cells held only in data the same font size', async () => {
+    const sheet = {
+      id: 's1',
+      name: 'Sheet1',
+      data: [
+        [
+          { v: 1, m: '1' },
+          { v: 'text', m: 'text' },
+          { v: 2, m: '2', bl: 1 },
+          { v: 3, m: '3', fs: 14 },
+        ],
+      ],
+    };
+    const out = await dumpXlsx(
+      await exportToXLSXBytes(
+        workbookRef([sheet]),
+        { current: v2Doc(V1_ROOT, true) },
+        V1_ROOT,
+      ),
+    );
+    const { cells } = out.sheets[0];
+    expect(
+      ['A1', 'B1', 'C1', 'D1'].map(
+        (ref) => (cells[ref]?.font as { size?: number })?.size,
+      ),
+    ).toEqual([10, 10, 10, 14]);
+  });
+
   it('still reads the v1 name key of a v1 sheet', async () => {
     const out = await exported(load(filledV1()), V1_ROOT);
     expect(out.names).toEqual([expect.objectContaining({ name: 'Total' })]);

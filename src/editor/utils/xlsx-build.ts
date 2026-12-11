@@ -327,7 +327,10 @@ export const buildWorkbookFile = async (
           v.vt !== undefined ||
           v.tb !== undefined ||
           v.tr !== undefined;
-        if (!hasFormula && !hasFormatting && !numberFormat) return;
+        // A cell with only a value still needs the default font set below, or
+        // the file gives it the writer's own, a size larger.
+        const hasValue = v.v !== undefined && v.v !== null;
+        if (!hasFormula && !hasFormatting && !numberFormat && !hasValue) return;
 
         const cell: any = { ...(worksheet[cellRef] || {}) };
         cell.s = cell.s || {};
