@@ -241,7 +241,7 @@ export function evalFormulasInSnapshot(
     },
   );
 
-  parser.on('callVariable', (name: string, done: (value: unknown) => void) => {
+  parser.on('callVariable', (name: string, done: any) => {
     const options = parser.options || {};
     const dn = resolveDefinedName(
       input.definedNames,
@@ -264,7 +264,12 @@ export function evalFormulasInSnapshot(
         globalData[`${startRow}_${startCol}_${sheetId}`] ||
         flowdata?.[startRow]?.[startCol];
       // An empty cell is null: the parser reads undefined as an unknown name.
-      done(cellAsFormulaValue(cell as Cell) ?? null);
+      const unit = cryptoUnitOfCell(cell as Cell);
+      done(
+        cellAsFormulaValue(cell as Cell) ?? null,
+        unit?.cryptoDenomination,
+        unit?.cryptoDecimal,
+      );
       return;
     }
 
@@ -277,10 +282,6 @@ export function evalFormulasInSnapshot(
       { sheetId, startRow, endRow, startCol, endCol },
       options,
     );
-    if (built.cryptoDenomination && built.cryptoDenomination !== 'Error') {
-      parser.cryptoDenomination = built.cryptoDenomination;
-      parser.cryptoDecimals = built.cryptoDecimal;
-    }
     done(
       sliceRangeFragmentForOrigin(
         built.fragment,
@@ -289,6 +290,8 @@ export function evalFormulasInSnapshot(
         options.sheetId === sheetId ? options.row : null,
         options.sheetId === sheetId ? options.column : null,
       ),
+      built.cryptoDenomination,
+      built.cryptoDecimal,
     );
   });
 

@@ -41,6 +41,14 @@ const fixtures = () => {
 
 const definedNames = [
   {
+    name: 'Rate',
+    sheetId: 's1',
+    range: {
+      row: [0, 0] as [number, number],
+      column: [0, 0] as [number, number],
+    },
+  },
+  {
     name: 'Coins',
     sheetId: 's1',
     range: {
@@ -155,6 +163,55 @@ describe('a single-cell reference to a crypto cell carries its unit', () => {
     it(`${what}: both evaluators show ${JSON.stringify(expected)}`, () => {
       expect(mainResults([formula])).toEqual([expected]);
       expect(workerResults([formula])).toEqual([expected]);
+    });
+
+  for (const [what, formula, expected] of [
+    ['a condition on a crypto cell', '=IF(A1>0,1,0)', 1],
+    ['a count over crypto cells', '=COUNT(A1:A2)', 2],
+    ['a ratio of two crypto cells', '=A1/A2', 1],
+    ['a division keeps two decimals', '=A1/4', '1.50 ETH'],
+    ['a range then a reference', '=SUM(A4:A4)+A1', '10.00 ETH'],
+    ['a reference then a range', '=A1+SUM(A4:A4)', '10.00 ETH'],
+    ['a single-cell name', '=Rate*2', '12.00 ETH'],
+  ] as const)
+    it(`${what}: both evaluators show ${JSON.stringify(expected)}`, () => {
+      expect(mainResults([formula])).toEqual([expected]);
+      expect(workerResults([formula])).toEqual([expected]);
+    });
+
+  // D1 shows BTC, D2 ETH, D3 is ordinary text that holds "SOL".
+  const mixedFixtures = () => {
+    const data = fixtures();
+    data[0][3] = { v: 1, m: '1.00 BTC', ct: { fa: 'General', t: 'n' } };
+    data[1][3] = { v: 1, m: '1.00 ETH', ct: { fa: 'General', t: 'n' } };
+    data[2][3] = { v: 'SOLD OUT', m: 'SOLD OUT', ct: { fa: '@', t: 's' } };
+    return data;
+  };
+
+  for (const [what, formula, expected] of [
+    ['text holding a ticker is read as text', '=LEN(D3)', 8],
+    ['two units added', '=A1+D1', 7],
+    ['a mixed range then a reference', '=SUM(D1:D2)+A1', 8],
+  ] as const)
+    it(`${what}: both evaluators show ${JSON.stringify(expected)}`, () => {
+      const main = execfunction(
+        makeCtx(mixedFixtures()),
+        formula,
+        8,
+        5,
+        's1',
+        undefined,
+        false,
+        true,
+      )[1];
+      const worker = evalFormulasInSnapshot({
+        sheets: [{ id: 's1', name: 'Sheet1', data: mixedFixtures() } as any],
+        execFunctionGlobalData: {},
+        definedNames,
+        formulas: [{ r: 8, c: 5, id: 's1', calc_funcStr: formula } as any],
+      }).results[0].v;
+      expect(main).toBe(expected);
+      expect(worker).toBe(expected);
     });
 
   it('the unit does not leak into the next formula, on either evaluator', () => {

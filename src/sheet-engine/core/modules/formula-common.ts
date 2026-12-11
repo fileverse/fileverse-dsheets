@@ -1,4 +1,5 @@
 import _ from 'lodash';
+import { parseCryptoShown } from '../../formula-parser/helper/crypto-unit';
 import type { Cell } from '../types';
 import { error, isNumericCellType } from './validation';
 
@@ -45,14 +46,9 @@ export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
   }
 
   // FLV crypto denomination --START--
-  const isCryptoDeno =
-    typeof cell?.m === 'string'
-      ? cell.m.includes('ETH') ||
-        cell.m.includes('SOL') ||
-        cell.m.includes('BTC')
-      : false;
-  if (isCryptoDeno && typeof cell?.m === 'string') {
-    return Number(cell.m.split(' ')[0]);
+  const crypto = parseCryptoShown(cell?.m);
+  if (crypto) {
+    return crypto.amount;
   }
   // FLV crypto denomination --END--
   if (isNumericCellType(cell as Cell) && !String(cell?.m).includes('%')) {
@@ -64,28 +60,24 @@ export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
 
 /**
  * The crypto unit and decimals a cell shows ("9.00 ETH" is ETH with 2), or
- * null when its shown text carries none. A formula that reads a single cell
- * takes its result's unit from this, as a range does from its cells.
+ * null when it shows no amount. A formula that reads a single cell takes its
+ * result's unit from this, as a range does from its cells.
  */
 export function cryptoUnitOfCell(
   cell: Cell | null | undefined,
 ): { cryptoDenomination: string; cryptoDecimal: number } | null {
-  const shown = (cell as { m?: unknown } | null | undefined)?.m;
-  if (typeof shown !== 'string') return null;
-  if (!['ETH', 'SOL', 'BTC'].some((unit) => shown.includes(unit))) return null;
-  const [amount, unit] = shown.split(' ');
-  if (!unit) return null;
-  return {
-    cryptoDenomination: unit,
-    cryptoDecimal: amount.includes('.')
-      ? (amount.split('.')[1]?.length ?? 0)
-      : 0,
-  };
+  const shown = parseCryptoShown((cell as { m?: unknown } | null)?.m);
+  return shown
+    ? {
+        cryptoDenomination: shown.denomination,
+        cryptoDecimal: shown.decimals,
+      }
+    : null;
 }
 
 /**
  * A range's values as a formula reads them, and the crypto denomination its
- * cells share ('' when they have none or mix two).
+ * cells share: '' when they have none, 'Error' when they mix two.
  */
 export function readRangeForFormula(
   readCell: (row: number, col: number) => Cell | null | undefined,
@@ -105,39 +97,23 @@ export function readRangeForFormula(
   for (let row = startRow; row <= endRow; row += 1) {
     const colFragment: unknown[] = [];
     for (let col = startCol; col <= endCol; col += 1) {
-      // `m` is not checked for a string: a number there fails the formula.
-      const cell = readCell(row, col) as
-        | (Cell & { m?: string })
-        | null
-        | undefined;
-      const v = cellAsFormulaValue(cell);
-      if (
-        (cell?.m?.includes('ETH') ||
-          cell?.m?.includes('SOL') ||
-          cell?.m?.includes('BTC')) &&
-        cryptoDenomination !== 'Error'
-      ) {
-        const visualString = (cell?.m as string).split(' ');
+      const cell = readCell(row, col);
+      const unit = cryptoUnitOfCell(cell);
+      if (unit && cryptoDenomination !== 'Error') {
         if (
           cryptoDenomination !== '' &&
-          cryptoDenomination !== visualString[1]
+          cryptoDenomination !== unit.cryptoDenomination
         ) {
           cryptoDenomination = 'Error';
+          cryptoDecimal = 0;
         } else {
-          cryptoDenomination = visualString[1];
+          cryptoDenomination = unit.cryptoDenomination;
+          cryptoDecimal = Math.max(cryptoDecimal, unit.cryptoDecimal);
         }
-        cryptoDecimal = visualString[0].includes('.')
-          ? visualString[0].split('.')[1]?.length
-          : 0;
       }
-      colFragment.push(v);
+      colFragment.push(cellAsFormulaValue(cell));
     }
     fragment.push(colFragment);
-  }
-
-  if (cryptoDenomination === 'Error') {
-    cryptoDenomination = '';
-    cryptoDecimal = 0;
   }
 
   return { fragment, cryptoDenomination, cryptoDecimal };

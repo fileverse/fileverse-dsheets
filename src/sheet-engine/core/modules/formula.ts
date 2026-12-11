@@ -807,11 +807,6 @@ export class FormulaCache {
           cryptoDecimal = built.cryptoDecimal;
         }
 
-        if (cryptoDenomination === 'Error') {
-          cryptoDenomination = '';
-          cryptoDecimal = 0;
-        }
-
         if (fragment) {
           done(fragment, cryptoDenomination, cryptoDecimal);
         }
@@ -819,7 +814,7 @@ export class FormulaCache {
     );
 
     // Named ranges: `=Custom` / `=SUM(Custom)` parse as VARIABLE → callVariable.
-    this.parser.on('callVariable', (name: string, done: (value: any) => void) => {
+    this.parser.on('callVariable', (name: string, done: any) => {
       const context = that.parser.context as Context;
       const options = that.parser.options || {};
       const dn = resolveDefinedNameForFormula(
@@ -881,7 +876,12 @@ export class FormulaCache {
           flowdata?.[startRow]?.[startCol];
         // The parser reads `undefined` as "no such name" (#NAME?), so an
         // empty cell is given as null, the empty value.
-        done(that.tryGetCellAsNumber(cell) ?? null);
+        const unit = cryptoUnitOfCell(cell);
+        done(
+          that.tryGetCellAsNumber(cell) ?? null,
+          unit?.cryptoDenomination,
+          unit?.cryptoDecimal,
+        );
         return;
       }
 
@@ -911,14 +911,7 @@ export class FormulaCache {
         skippedOrigin ? originRow : null,
         skippedOrigin ? originCol : null,
       );
-      if (
-        built.cryptoDenomination &&
-        built.cryptoDenomination !== 'Error'
-      ) {
-        that.parser.cryptoDenomination = built.cryptoDenomination;
-        that.parser.cryptoDecimals = built.cryptoDecimal;
-      }
-      done(fragment);
+      done(fragment, built.cryptoDenomination, built.cryptoDecimal);
     });
   }
 

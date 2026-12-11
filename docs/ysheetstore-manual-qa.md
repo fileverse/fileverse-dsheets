@@ -116,9 +116,17 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 
 **Fails if:** the second window shows different text from the first.
 
-**Not covered (known):** a name that points at a single crypto cell (`=Rate*2`) is a separate code path and still shows no unit.
+**Test C: only amounts carry the unit** (rule tightened after the PR #476 review)
+1. With Test A done, type in E4 to E8: `=IF(C1>5,1,0)`, `=COUNT(C1:C1)`, `=C1/C1`, `=C1/4`, `=SUM(D1:D1)+C1` (D1 is empty).
+2. Type `SOLD OUT` in A1, then `=LEN(A1)` in B1.
 
-**Status:** 2026-12-01, run by Claude in the built-in browser on the demo (5173): Test A passed (`18.00 ETH`, `9.00 ETH`, `6`). Test B not run. The worker evaluator was exercised only by unit tests, not in the browser.
+**Expected:** E4 shows `1`, E5 shows `1`, E6 shows `1`, E7 shows `2.25 ETH`, E8 shows `9.00 ETH`, B1 shows `8`.
+
+**Fails if:** E4, E5 or E6 shows an ETH suffix, E8 shows `9`, or B1 shows a unit.
+
+**The rule:** only a cell showing a number followed by ETH, SOL or BTC holds a unit. A result keeps it through `+ - * /`, SUM, AVERAGE, MIN, MAX, ABS and ROUND/ROUNDUP/ROUNDDOWN, over cells, ranges or names. Any other function (IF, COUNT, lookups, SUMIF), a comparison, `&`, two different units, or a unit multiplied or divided by a unit gives a plain number. A unit shows at least 2 decimals.
+
+**Status:** Test C not run by hand. 2026-12-01, run by Claude in the built-in browser on the demo (5173): Test A passed (`18.00 ETH`, `9.00 ETH`, `6`). Test B not run. The worker evaluator was exercised only by unit tests, not in the browser.
 
 ---
 
