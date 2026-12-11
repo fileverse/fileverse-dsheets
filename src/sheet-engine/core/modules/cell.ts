@@ -370,6 +370,8 @@ export function setCellValue(
   c: number,
   d: CellMatrix | null | undefined,
   v: any,
+  /** A recalculation that changed no input here: the number format stays. */
+  keepFormat = false,
 ) {
   if (ctx.allowEdit === false || ctx.isFlvReadOnly) return;
   if (_.isNil(d)) {
@@ -612,6 +614,7 @@ export function setCellValue(
       // (recalc paths), so changing A1:A3 from $ to € updates the SUM cell—not only when fa
       // is still General.
       const numericResultCanUseRefFmt =
+        !keepFormat &&
         isRealNum(vupdate) &&
         /^[\d.,]+$/.test(vupdateStr.replace(/\s/g, '')) &&
         _.isNil((cell as Cell).qp) &&
@@ -654,6 +657,7 @@ export function setCellValue(
       }
 
       if (
+        !keepFormat &&
         isTodayNowPureArithmeticDateResult(cell.f!, cell.v as number) &&
         (cell.ct?.fa === 'General' ||
           cell.ct?.t === 'g' ||

@@ -166,6 +166,7 @@ export function remapFormulaJob(
     cycleNodes: cycleKeys(job.cycleNodes),
     workerSnapshotKey: `${job.workerSnapshotKey}-moved-${rebuiltJobs}`,
     fullPassEpoch: job.fullPassEpoch,
+    keepFormats: job.keepFormats,
     nextIndex: 0,
     total: formulaRunList.length,
     debug: job.debug,

@@ -76,6 +76,7 @@ import {
   chunkAppliesToJob,
   isFormulaExecutionDebugEnabled,
   isFormulaWorkerUnsafe,
+  keepQueuedFormats,
 } from '@sheet-engine/core/modules/formula-async-eval';
 import {
   buildWorkerEvalInput,
@@ -2084,6 +2085,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
                   const liveJob = draft.formulaAsyncEval;
                   if (!liveJob || !chunkAppliesToJob(liveJob, chunkFrom))
                     return;
+                  const queuedFrom = draft.groupValuesRefreshData.length;
                   applyWorkerFormulaChunkResults(
                     draft,
                     output,
@@ -2092,6 +2094,8 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
                     liveJob.calcChainKeys,
                     getFlowdata(draft),
                   );
+                  if (liveJob.keepFormats)
+                    keepQueuedFormats(draft.groupValuesRefreshData, queuedFrom);
                   const elapsed = performance.now() - startedAt;
                   liveJob.nextIndex = chunkEnd;
                   liveJob.debug = {

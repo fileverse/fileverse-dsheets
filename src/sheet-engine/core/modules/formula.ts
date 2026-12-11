@@ -53,6 +53,7 @@ import {
   FORMULA_ASYNC_CHUNK_SIZE,
   FORMULA_ASYNC_EVAL_THRESHOLD,
   type FormulaAsyncEvalJob,
+  keepQueuedFormats,
 } from './formula-async-eval';
 import { ensureSheetFlowdata } from '../api/sheet';
 import { invalidateSheetsRequiredDenseCache } from '../api/sheet-flowdata-lifecycle';
@@ -2238,7 +2239,7 @@ export function groupValuesRefresh(ctx: Context) {
       }
       updateValue.v = item.v;
       updateValue.f = item.f;
-      setCellValue(ctx, item.r, item.c, data, updateValue);
+      setCellValue(ctx, item.r, item.c, data, updateValue, item.keepFormat);
 
       const cellValue = data?.[item.r]?.[item.c] ?? null;
       const mapKey = `${item.r}_${item.c}`;
@@ -2553,6 +2554,7 @@ export function runFormulaEvalChunk(
   const cycleNodes = new Set(job.cycleNodes);
   const data = getFlowdata(ctx);
   const end = Math.min(job.nextIndex + chunkSize, job.formulaRunList.length);
+  const queuedFrom = ctx.groupValuesRefreshData.length;
 
   for (let i = job.nextIndex; i < end; i += 1) {
     const formulaCell = job.formulaRunList[i];
@@ -2565,6 +2567,9 @@ export function runFormulaEvalChunk(
       cycleNodes,
     );
   }
+
+  if (job.keepFormats)
+    keepQueuedFormats(ctx.groupValuesRefreshData, queuedFrom);
 
   job.nextIndex = end;
   const complete = end >= job.formulaRunList.length;

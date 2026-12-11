@@ -53,6 +53,8 @@ export type FormulaAsyncEvalJob = {
   impactedByCircular: string[];
   cycleNodes: string[];
   workerSnapshotKey: string;
+  /** Its results leave each cell's number format as it is. */
+  keepFormats?: boolean;
   /**
    * Set on a forced full pass: the dependency-graph epoch it started at. The
    * last chunk marks the graph complete if the epoch is unchanged (C8).
@@ -78,6 +80,17 @@ export function chunkAppliesToJob(
     liveJob.workerSnapshotKey === chunkFrom.jobKey &&
     liveJob.nextIndex === chunkFrom.startIndex
   );
+}
+
+/**
+ * Marks the queued values from `from` on, so applying them leaves each cell's
+ * number format as it is.
+ */
+export function keepQueuedFormats(
+  queued: Array<{ keepFormat?: boolean }>,
+  from = 0,
+) {
+  for (let i = from; i < queued.length; i += 1) queued[i].keepFormat = true;
 }
 
 export function isFormulaEvalPending(ctx: {
