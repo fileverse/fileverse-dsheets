@@ -178,6 +178,33 @@ function selectionRange(sel: unknown): RangeRef | null {
   return cellRange(r1 as number, r2 as number, c1 as number, c2 as number);
 }
 
+/** Last 0-based row and column of an XLSX sheet. */
+const LAST_ROW = 1048575;
+const LAST_COL = 16383;
+
+const isWhole = (ends: unknown, last: number) =>
+  Array.isArray(ends) && ends[0] === 0 && isIndex(ends[1]) && ends[1] >= last;
+
+/**
+ * A rule's selection as a range. One that spans every row or column of an
+ * XLSX sheet names whole columns or rows, not positions to grow the grid to.
+ */
+function ruleRange(sel: unknown): RangeRef | null {
+  if (!isObject(sel) || !Array.isArray(sel.row) || !Array.isArray(sel.column))
+    return null;
+  const allRows = isWhole(sel.row, LAST_ROW);
+  const allCols = isWhole(sel.column, LAST_COL);
+  if (allRows && allCols) return { kind: 'all' };
+  const cells = selectionRange({
+    row: allRows ? [0, 0] : sel.row,
+    column: allCols ? [0, 0] : sel.column,
+  });
+  if (cells?.kind !== 'cells') return null;
+  if (allRows) return { kind: 'cols', c1: cells.c1, c2: cells.c2 };
+  if (allCols) return { kind: 'rows', r1: cells.r1, r2: cells.r2 };
+  return cells;
+}
+
 const asList = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : isObject(value) ? Object.values(value) : [];
 
@@ -324,7 +351,16 @@ function extentOf(sheet: V1Sheet): { rows: number; cols: number } {
   }
   for (const rule of asList(raw.luckysheet_conditionformat_save)) {
     if (!isObject(rule)) continue;
-    for (const sel of asList(rule.cellrange)) noteSel(sel);
+    for (const sel of [
+      ...asList(rule.cellrange),
+      ...asList(rule.conditionRange),
+    ]) {
+      if (!isObject(sel)) continue;
+      noteSel({
+        row: isWhole(sel.row, LAST_ROW) ? [] : sel.row,
+        column: isWhole(sel.column, LAST_COL) ? [] : sel.column,
+      });
+    }
   }
   for (const alt of asList(raw.luckysheet_alternateformat_save)) {
     if (isObject(alt)) noteSel(alt.cellrange);
@@ -607,11 +643,11 @@ export function sheetToV2(
     if (!isObject(rule)) return;
     const rest = omit(rule, ['cellrange', 'conditionRange']);
     const ranges = asList(rule.cellrange)
-      .map(selectionRange)
+      .map(ruleRange)
       .filter((r): r is RangeRef => r !== null);
     if (ranges.length === 0) return;
     const converted = asList(rule.conditionRange)
-      .map(selectionRange)
+      .map(ruleRange)
       .filter((r): r is RangeRef => r !== null);
     const ruleJson = json(rest) as JsonObject;
     if (converted.length > 0) ruleJson.conditionRange = json(converted);

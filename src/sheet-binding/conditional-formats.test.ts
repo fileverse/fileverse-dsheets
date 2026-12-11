@@ -477,3 +477,58 @@ describe('conditional formats', () => {
     expect(a.events).toEqual([]);
   });
 });
+
+describe('a rule over whole columns', () => {
+  const seed = async () => {
+    const [doc] = newSheetDocs(6, 4, 1);
+    createSheetStore(doc, ROOT, { getFingerprint: () => '' }).apply([
+      {
+        op: 'setEntry',
+        tab: TAB,
+        type: 'cf',
+        id: 'whole',
+        value: {
+          ranges: [{ kind: 'cols', c1: 'c1', c2: 'c1' }],
+          rule: {
+            type: 'default',
+            conditionName: 'greaterThan',
+            conditionValue: [1],
+            format: { textColor: '#ff0000', cellColor: null },
+          },
+          seq: 1,
+        },
+      },
+    ]);
+    return bindEngine(doc);
+  };
+  const stored = async (engine: BoundEngine) =>
+    (await storedRules(engine)).whole;
+
+  it('covers every row and stays a whole column when edited', async () => {
+    const a = await seed();
+    const rules = () => sheetOf(a).luckysheet_conditionformat_save as Rule[];
+    expect(rules()[0].cellrange).toEqual([{ row: [0, 5], column: [1, 1] }]);
+    a.edit(editRule(0, '5'));
+    expect((await stored(a)).ranges).toEqual([
+      { kind: 'cols', c1: 'c1', c2: 'c1' },
+    ]);
+  });
+
+  it('covers an inserted row without a new entry', async () => {
+    const a = await seed();
+    a.edit((d) =>
+      insertRowCol(
+        d,
+        { type: 'row', index: 2, count: 1, direction: 'rightbottom' } as never,
+        false,
+      ),
+    );
+    expect(Object.keys(await storedRules(a))).toEqual(['whole']);
+    expect((await stored(a)).ranges).toEqual([
+      { kind: 'cols', c1: 'c1', c2: 'c1' },
+    ]);
+    expect(
+      (sheetOf(a).luckysheet_conditionformat_save as Rule[])[0].cellrange,
+    ).toEqual([{ row: [0, 6], column: [1, 1] }]);
+  });
+});

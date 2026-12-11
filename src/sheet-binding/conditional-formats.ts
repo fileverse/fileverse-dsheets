@@ -68,21 +68,42 @@ const storedKey = (entry: RuleEntry, tab: TabId, index: PositionIndex) =>
     shown((entry.rule as Plain).conditionRange, tab, index),
   ]);
 
-const toRanges = (list: unknown, tab: TabId, index: PositionIndex) =>
-  rectsOf(list)
-    .map((rect) => cellsRange(tab, index, rect.r, rect.c))
+/**
+ * Engine selections as store ranges. One that still covers what a stored
+ * whole-row or whole-column range of `was` shows keeps that range.
+ */
+const toRanges = (
+  list: unknown,
+  tab: TabId,
+  index: PositionIndex,
+  was: unknown,
+) => {
+  const whole = (asList(was) as RangeRef[]).filter((r) => r.kind !== 'cells');
+  return rectsOf(list)
+    .map(
+      (rect) =>
+        whole.find((range) => isEqual(rectOf(range, tab, index), rect)) ??
+        cellsRange(tab, index, rect.r, rect.c),
+    )
     .filter((range): range is RangeRef => range !== null);
+};
 
 /** An engine rule as a store entry's ranges and rule, or null when it covers no cell. */
 function toStore(
   rule: Plain,
   tab: TabId,
   index: PositionIndex,
+  was: RuleEntry | undefined,
 ): { ranges: RangeRef[]; rule: JsonObject } | null {
-  const ranges = toRanges(rule.cellrange, tab, index);
+  const ranges = toRanges(rule.cellrange, tab, index, was?.ranges);
   if (ranges.length === 0) return null;
   const out = contentOf(rule) as JsonObject;
-  const condition = toRanges(rule.conditionRange, tab, index);
+  const condition = toRanges(
+    rule.conditionRange,
+    tab,
+    index,
+    (was?.rule as Plain | undefined)?.conditionRange,
+  );
   if (condition.length > 0) out.conditionRange = condition as Json;
   return { ranges, rule: out };
 }
@@ -342,7 +363,7 @@ export function conditionFormatCommands(
         return;
       }
       if (edited.has(j) && !id) return;
-      const value = toStore(rule, tab, now);
+      const value = toStore(rule, tab, now, id ? entryOf.get(id) : undefined);
       if (!value) {
         if (id) set(id, null);
         return;
@@ -398,7 +419,7 @@ export function conditionFormatCommands(
     next += 1;
     set(newEntryId(), {
       ranges: rangesOf(cells, tab, now),
-      rule: toStore(copy, tab, now)!.rule,
+      rule: toStore(copy, tab, now, same[0]?.[1])!.rule,
       seq: next,
     });
   }

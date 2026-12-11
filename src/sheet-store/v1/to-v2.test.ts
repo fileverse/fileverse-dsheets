@@ -357,4 +357,38 @@ describe('v1 to v2: a sheet with no row or column count', () => {
     ]);
     expect([refs[0].rows, refs[0].cols]).toEqual([101, 71]);
   });
+
+  it('stores a whole-column or whole-row rule as such, without growing the grid', () => {
+    const { refs, tabs } = convert([
+      {
+        id: 'A',
+        name: 'A',
+        row: 10,
+        column: 4,
+        luckysheet_conditionformat_save: [
+          {
+            type: 'default',
+            cellrange: [{ row: [0, 1048575], column: [1, 2] }],
+            conditionRange: [{ row: [0, 1048575], column: [3, 3] }],
+          },
+          {
+            type: 'default',
+            cellrange: [{ row: [2, 3], column: [0, 16383] }],
+          },
+          {
+            type: 'default',
+            cellrange: [{ row: [0, 1048575], column: [0, 16383] }],
+          },
+        ],
+      },
+    ]);
+    expect([refs[0].rows, refs[0].cols]).toEqual([10, 4]);
+    const [a, b, c] = ['v1cf0', 'v1cf1', 'v1cf2'].map((id) => tabs[0].cf[id]);
+    expect(a.ranges).toEqual([{ kind: 'cols', c1: 'm_1', c2: 'm_2' }]);
+    expect((a.rule as { conditionRange: unknown }).conditionRange).toEqual([
+      { kind: 'cols', c1: 'm_3', c2: 'm_3' },
+    ]);
+    expect(b.ranges).toEqual([{ kind: 'rows', r1: 'm_2', r2: 'm_3' }]);
+    expect(c.ranges).toEqual([{ kind: 'all' }]);
+  });
 });
