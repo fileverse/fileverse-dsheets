@@ -185,25 +185,37 @@ const LAST_COL = 16383;
 const isWhole = (ends: unknown, last: number) =>
   Array.isArray(ends) && ends[0] === 0 && isIndex(ends[1]) && ends[1] >= last;
 
+const runsToEnd = (ends: unknown, last: number): ends is number[] =>
+  Array.isArray(ends) && isIndex(ends[1]) && ends[1] >= last;
+
 /**
  * A rule's selection as a range. One that spans every row or column of an
- * XLSX sheet names whole columns or rows, not positions to grow the grid to.
+ * XLSX sheet names whole columns or rows; one that starts later and runs to
+ * the end is cut at the tab's last row or column.
  */
-function ruleRange(sel: unknown): RangeRef | null {
+function ruleRange(sel: unknown, tab: V1TabRef): RangeRef | null {
   if (!isObject(sel) || !Array.isArray(sel.row) || !Array.isArray(sel.column))
     return null;
   const allRows = isWhole(sel.row, LAST_ROW);
   const allCols = isWhole(sel.column, LAST_COL);
   if (allRows && allCols) return { kind: 'all' };
+  const cut = (ends: unknown[], last: number, size: number) =>
+    runsToEnd(ends, last) ? [ends[0], size - 1] : ends;
   const cells = selectionRange({
-    row: allRows ? [0, 0] : sel.row,
-    column: allCols ? [0, 0] : sel.column,
+    row: allRows ? [0, 0] : cut(sel.row, LAST_ROW, tab.rows),
+    column: allCols ? [0, 0] : cut(sel.column, LAST_COL, tab.cols),
   });
   if (cells?.kind !== 'cells') return null;
   if (allRows) return { kind: 'cols', c1: cells.c1, c2: cells.c2 };
   if (allCols) return { kind: 'rows', r1: cells.r1, r2: cells.r2 };
   return cells;
 }
+
+/** The ends of a rule's selection that the grid has to reach. */
+const sizedEnds = (ends: unknown, last: number): unknown => {
+  if (!runsToEnd(ends, last)) return ends;
+  return isWhole(ends, last) ? [] : [ends[0]];
+};
 
 const asList = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : isObject(value) ? Object.values(value) : [];
@@ -357,8 +369,8 @@ function extentOf(sheet: V1Sheet): { rows: number; cols: number } {
     ]) {
       if (!isObject(sel)) continue;
       noteSel({
-        row: isWhole(sel.row, LAST_ROW) ? [] : sel.row,
-        column: isWhole(sel.column, LAST_COL) ? [] : sel.column,
+        row: sizedEnds(sel.row, LAST_ROW),
+        column: sizedEnds(sel.column, LAST_COL),
       });
     }
   }
@@ -643,11 +655,11 @@ export function sheetToV2(
     if (!isObject(rule)) return;
     const rest = omit(rule, ['cellrange', 'conditionRange']);
     const ranges = asList(rule.cellrange)
-      .map(ruleRange)
+      .map((sel) => ruleRange(sel, ref))
       .filter((r): r is RangeRef => r !== null);
     if (ranges.length === 0) return;
     const converted = asList(rule.conditionRange)
-      .map(ruleRange)
+      .map((sel) => ruleRange(sel, ref))
       .filter((r): r is RangeRef => r !== null);
     const ruleJson = json(rest) as JsonObject;
     if (converted.length > 0) ruleJson.conditionRange = json(converted);
