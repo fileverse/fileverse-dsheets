@@ -137,6 +137,12 @@ Single-window reruns (2026-12-04): STR-05, TAB-01 and TAB-02 store-on pass. Thei
 - **End to end (2026-12-04, `66449f1` with this change):** FILE-01 store-on before: FAIL with two format lines and two formula-as-text lines; after: FAIL with the two text lines only. FILE-04 prop-off: REGRESSION on the C2 format, EXPECTED with the entry; known-bad ORACLE OK. Every store-on leg was rerun; apart from EDIT-07, verdicts match `e2e/EXPECTED.md`. EDIT-07 store-on failed in its paste steps three times (`e2e/EXPECTED.md`, "Seen unstable"); [Inference] unrelated, as the export code does not run in those steps; not checked on a build without the change.
 - **Still wrong:** v1 writes the formula results of imported tabs as text in the export. [Inference] The headless v2 export (`xlsx-export-content.ts`) does the same, since it builds from `celldata`; not run.
 
+## XLSX and ODS export of crypto cells (fixed after the PR #476 review, uncommitted)
+
+- **Cause:** a converted cell keeps the fiat amount in `v` and shows the crypto amount in `m`; the builder wrote `v` under the `"ETH"` number format.
+- **Fix:** `xlsx-crypto-cells.ts` writes the amount the cell shows, as a number with the crypto format; a stored value that only rounds to the shown amount is kept. Crypto formula results are numbers now, not text. Tests in `xlsx-crypto-cells.test.ts`, failing before.
+- **Not changed:** CSV export still writes the stored fiat value.
+
 ## FILE-01 and FILE-02, two-window self-check mismatches (fixed 2026-12-04, uncommitted)
 
 - **Symptom:** after an xlsx import in two store windows, both windows' self-checks found cells that differed from the store.

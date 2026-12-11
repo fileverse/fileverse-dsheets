@@ -455,6 +455,8 @@ Keep it to the checks that would catch a real regression. Skip anything a unit t
 2. Import an xlsx holding a `#,##0.00` cell and a `0.00%` cell as new sheets.
 3. Export to XLSX and open it: C2 is a percentage, C3 a date, and the imported cells keep their formats. Export to ODS and check the same.
 
+**Crypto cells (PR #476 review):** convert a cell holding a dollar amount to ETH, put `=<that cell>*4` beside it, and export to XLSX. Both cells in the file hold the ETH amounts the sheet shows, as numbers with an ETH format, not the dollar value. CSV export is unchanged and still writes the stored dollar value.
+
 **Status:** not run by hand. XLSX is covered by `xlsx-build.test.ts` and `store-export.test.ts`; ODS has no test.
 
 ## FILE-01 and FILE-02: self-check after an xlsx import in two windows

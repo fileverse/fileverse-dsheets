@@ -5,6 +5,7 @@ import { utils as XLSXUtil, write as XLSXWrite } from 'xlsx-js-style';
 import { Workbook as ExcelJSWorkbook } from 'exceljs';
 import { applyBordersToWorksheet } from './xlsx-border-utils';
 import { addFortuneImagesToWorksheet } from './xlsx-image-utils';
+import { withShownCryptoAmounts } from './xlsx-crypto-cells';
 import { exportConditionalFormatting } from './xlsx-cf-export-utils';
 import { patchXlsxCf, type SheetCfPatch } from './xlsx-cf-postprocess';
 import {
@@ -101,6 +102,7 @@ export const buildWorkbookFile = async (
   // Headless exports (folder list) pass raw ydoc sheets that may hold
   // interned dataVerification refs; live workbook sheets pass through.
   sheetWithData.forEach((sheet) => expandSheetDataVerification(sheet));
+  const fileSheets: any[] = sheetWithData.map(withShownCryptoAmounts);
   const sheetJsWorkbook = XLSXUtil.book_new();
   const sheetRichTextMaps: Map<string, CellRichTextValue>[] = sheetWithData.map(
     () => new Map(),
@@ -108,7 +110,7 @@ export const buildWorkbookFile = async (
 
   const usedSheetNames = new Set<string>();
 
-  sheetWithData.forEach((sheet, index) => {
+  fileSheets.forEach((sheet, index) => {
     const rows = buildSheetDataMatrixForExport(sheet);
 
     const worksheet: any = XLSXUtil.aoa_to_sheet(rows);
