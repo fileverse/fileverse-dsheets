@@ -13,11 +13,14 @@ import {
 import { addSheet, deleteSheet } from '../sheet-engine/core/modules/sheet';
 import type { Context } from '../sheet-engine/core/context';
 import { createSheetStore } from '../sheet-store';
+import { migrateV1 } from '../sheet-store/v1/migrate';
+import { v1Doc } from '../sheet-store/v1/testing-v1';
 import { loadEngineLocale } from './testing/engine-harness';
 import {
   ROOT,
   TAB,
   bindEngine,
+  cellOf,
   makeBoundPair,
   newSheetDocs,
   type BoundEngine,
@@ -334,5 +337,40 @@ describe('the same defined name added on two devices', () => {
     const shown = p.a.ctx.definedNames.map((dn) => dn.name.toLowerCase());
     expect(shown.sort()).toEqual(['rate', 'rate_2']);
     expect(namesOf(p.b)).toEqual(namesOf(p.a));
+  });
+});
+
+describe('a migrated name that reaches past the last row', () => {
+  const migrated = () => {
+    const doc = v1Doc(
+      [{ id: TAB, name: 'Data', row: 5, column: 3, cells: [[0, 0, { v: 2 }]] }],
+      {
+        names: {
+          dn1: {
+            name: 'Big',
+            sheetId: TAB,
+            range: { row: [0, 999], column: [0, 0] },
+          },
+          dn2: {
+            name: 'Beyond',
+            sheetId: TAB,
+            range: { row: [9, 11], column: [4, 4] },
+          },
+        },
+      },
+    );
+    migrateV1(doc, ROOT);
+    return doc;
+  };
+
+  it('is shown with its end past the grid, and a formula reads it', async () => {
+    const a = await bindEngine(migrated());
+    expect(namesOf(a)).toEqual([
+      `Beyond: ${TAB}!9:11,4:4`,
+      `Big: ${TAB}!0:999,0:0`,
+    ]);
+    expect(a.ctx.luckysheetfile[0].data).toHaveLength(5);
+    a.edit((d) => updateCell(d, 0, 1, null, '=SUM(Big)'));
+    expect(cellOf(a, 0, 1)?.v).toBe(2);
   });
 });

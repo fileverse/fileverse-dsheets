@@ -7,6 +7,7 @@ import {
 } from '../ids';
 import { cellKey, formatKey } from '../layout';
 import type {
+  AxisPoint,
   CellContent,
   CellResult,
   Json,
@@ -777,30 +778,40 @@ export function anchorsToV2(
   return out;
 }
 
+/** A row or column ID, or the position itself past the tab's last one. */
+const namePoint = (index: number, size: number): AxisPoint =>
+  index < size ? migratedAxisId(index) : index;
+
+/** The token of a name's `{ row, column }` on a tab, or null when it is not one. */
+function nameRef(sel: unknown, tab: V1TabRef): RefToken | null {
+  if (!selectionRange(sel)) return null;
+  const { row, column } = sel as { row: number[]; column: number[] };
+  return {
+    t: 'range',
+    tab: tab.tab,
+    r1: namePoint(Math.min(row[0], row[1]), tab.rows),
+    c1: namePoint(Math.min(column[0], column[1]), tab.cols),
+    r2: namePoint(Math.max(row[0], row[1]), tab.rows),
+    c2: namePoint(Math.max(column[0], column[1]), tab.cols),
+  };
+}
+
 /** Defined names: `{ name, ref, scope, localSheetId?, comment? }` with `ref` as a range token. */
 export function namesToV2(
   workbook: V1Workbook,
   refs: V1TabRef[],
 ): Record<string, Json> {
-  const tabOf = (id: unknown) =>
-    refs.find((r) => String(r.v1Id) === String(id))?.tab ?? null;
+  const refOf = (id: unknown) =>
+    refs.find((r) => String(r.v1Id) === String(id));
+  const tabOf = (id: unknown) => refOf(id)?.tab ?? null;
   const out: Record<string, Json> = {};
   const byId = Object.entries(workbook.definedNames).sort(([x], [y]) =>
     x < y ? -1 : x > y ? 1 : 0,
   );
   byId.forEach(([id, dn], i) => {
-    const tab = tabOf(dn.sheetId);
-    const range = selectionRange(dn.range);
-    if (typeof dn.name !== 'string' || tab === null || range?.kind !== 'cells')
-      return;
-    const ref: RefToken = {
-      t: 'range',
-      tab,
-      r1: range.r1,
-      c1: range.c1,
-      r2: range.r2,
-      c2: range.c2,
-    };
+    const tab = refOf(dn.sheetId);
+    const ref = tab ? nameRef(dn.range, tab) : null;
+    if (typeof dn.name !== 'string' || !ref) return;
     const entry: JsonObject = {
       name: dn.name,
       ref: json(ref),
