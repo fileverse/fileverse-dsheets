@@ -1,7 +1,19 @@
 import * as Y from 'yjs';
 
-/** Highest `meta.format` this client can write. */
+/** Highest `meta.format` the v1 writers can write. */
 export const SUPPORTED_FORMAT = 1;
+
+/** Highest `meta.format` this client opens. */
+export const STORE_SUPPORTED_FORMAT = 2;
+
+/**
+ * Whether the sheet's format is above what this client opens. Unlike
+ * `isFormatLocked`, which stops the v1 writers, a v2 sheet is not locked here,
+ * so format-agnostic bootstrap steps still run for it.
+ */
+export function formatLockedFor(doc: Y.Doc, dsheetId: string): boolean {
+  return readFormatVersion(doc, dsheetId) > STORE_SUPPORTED_FORMAT;
+}
 
 /** Shown to the user once the sheet is locked. */
 export const FORMAT_LOCKED_MESSAGE =
@@ -23,9 +35,10 @@ export function readFormatVersion(doc: Y.Doc, dsheetId: string): number {
 }
 
 /**
- * True once a watched sheet of `doc` has shown a format above SUPPORTED_FORMAT.
- * With `dsheetId` it answers for that sheet only, and also reads the doc, so
- * it holds before the watch starts. Without it, true if any sheet is locked.
+ * True when the v1 writers must not write. With `dsheetId` it answers for that
+ * sheet only: its format is above SUPPORTED_FORMAT, or a watch has locked it.
+ * It reads the doc, so it holds before any watch starts. Without `dsheetId`,
+ * true if a watch has locked any sheet.
  */
 export function isFormatLocked(
   doc: Y.Doc | null | undefined,
@@ -34,12 +47,14 @@ export function isFormatLocked(
   if (!doc) return false;
   const ids = lockedDocs.get(doc);
   if (dsheetId === undefined) return !!ids && ids.size > 0;
-  return !!ids?.has(dsheetId) || readFormatVersion(doc, dsheetId) > SUPPORTED_FORMAT;
+  return (
+    !!ids?.has(dsheetId) || readFormatVersion(doc, dsheetId) > SUPPORTED_FORMAT
+  );
 }
 
 /**
  * Checks `meta.format` now and while the sheet is open. On the first value
- * above SUPPORTED_FORMAT the sheet is locked (write helpers return early) and
+ * above `supported` the sheet is locked (write helpers return early) and
  * `onLocked` runs once per watcher with that value, even if the sheet was
  * already locked by an earlier watcher. Returns an unsubscribe function.
  */
@@ -80,12 +95,13 @@ export function watchFormatGate(
   doc: Y.Doc,
   dsheetId: string,
   onLocked: (format: number) => void,
+  supported = STORE_SUPPORTED_FORMAT,
 ): () => void {
   let notified = false;
   const check = () => {
     if (notified) return;
     const format = readFormatVersion(doc, dsheetId);
-    if (format <= SUPPORTED_FORMAT) return;
+    if (format <= supported) return;
     notified = true;
     const ids = lockedDocs.get(doc) ?? new Set<string>();
     ids.add(dsheetId);

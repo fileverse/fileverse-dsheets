@@ -7,6 +7,7 @@ export interface StoredCollabConfig {
   ownerEdSecret?: string;
   contractAddress?: string;
   ownerAddress?: string;
+  sheetId?: string;
 }
 
 export const collabStore = {

@@ -24,3 +24,5 @@ dist-ssr
 *.sw?
 .env
 /graphify-out
+# local agent notes and internal docs
+.superpowers/

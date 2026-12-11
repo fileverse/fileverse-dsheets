@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LEGACY_ON_CHANGE_WAIT_MS,
   createLegacyOnChangeThrottle,
+  legacyStoreData,
 } from './legacy-on-change';
 
 // PR 466 review (#5): a new host `onChange` must not cancel the pending call.
@@ -67,5 +68,27 @@ describe('createLegacyOnChangeThrottle', () => {
     throttled();
     throttled.flush();
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('legacyStoreData', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const message =
+    'dsheet: onChange reports no sheet data for a v2 sheet; use onContentUpdate or onContentChange';
+
+  it('reports empty data for a v2 sheet and warns once', () => {
+    const warn = vi.fn();
+    const data = legacyStoreData(warn);
+    expect(warn).not.toHaveBeenCalled();
+    expect(data()).toEqual({ data: [] });
+    expect(data()).toEqual({ data: [] });
+    expect(warn.mock.calls).toEqual([[message]]);
+  });
+
+  it('does not warn in production', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const warn = vi.fn();
+    expect(legacyStoreData(warn)()).toEqual({ data: [] });
+    expect(warn).not.toHaveBeenCalled();
   });
 });

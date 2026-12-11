@@ -83,11 +83,11 @@ const SheetTabContextMenu: React.FC = () => {
     if (!sheet?.id) return;
     setContext(
       (ctx) => {
-        api.copySheet(ctx, sheet.id!);
+        api.copySheet(ctx, sheet.id!, settings.generateSheetId());
       },
       { addSheetOp: true },
     );
-  }, [context.allowEdit, setContext, sheet?.id]);
+  }, [context.allowEdit, setContext, settings, sheet?.id]);
   const updateShowInputColor = useCallback((state: boolean) => {
     setIsShowInputColor(state);
   }, []);

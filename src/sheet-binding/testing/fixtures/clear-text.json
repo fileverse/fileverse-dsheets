@@ -1,0 +1,46 @@
+[
+ {
+  "op": "remove",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   0,
+   0,
+   "m"
+  ]
+ },
+ {
+  "op": "remove",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   0,
+   0,
+   "v"
+  ]
+ },
+ {
+  "op": "remove",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   0,
+   1,
+   "m"
+  ]
+ },
+ {
+  "op": "remove",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   0,
+   1,
+   "v"
+  ]
+ }
+]

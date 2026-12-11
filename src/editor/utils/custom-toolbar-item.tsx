@@ -5,6 +5,7 @@ import { WorkbookInstance } from '@sheet-engine/react';
 import * as Y from 'yjs';
 import { CustomButton } from './../components/import-button-ui';
 import { ReadOnlyExportButton } from '../components/read-only-export-button';
+import type { SheetBinding } from '../../sheet-binding/binding';
 import { SmartContractButton } from '../components/smart-contract';
 
 import { IconButton } from '@fileverse/ui';
@@ -28,8 +29,10 @@ export const getCustomToolbarItems = ({
   toggleTemplateSidebar,
   getDocumentTitle,
   updateDocumentTitle,
+  storeBinding,
   // setShowFetchURLModal,
 }: {
+  storeBinding?: SheetBinding | null;
   handleContentPortal?: any;
   setShowSmartContractModal?: React.Dispatch<React.SetStateAction<boolean>>;
   getDocumentTitle?: (dsheetId: string) => Promise<string>;
@@ -48,6 +51,7 @@ export const getCustomToolbarItems = ({
     importType?: string,
     handleContentPortal?: any,
     separatorType?: string,
+    options?: { storeBinding?: SheetBinding | null },
   ) => void | Promise<void>;
   handleXLSXUpload: (
     event: ChangeEventHandler<HTMLInputElement> | undefined,
@@ -135,6 +139,7 @@ export const getCustomToolbarItems = ({
               importType,
               handleContentPortal,
               separatorType,
+              { storeBinding },
             )
           }
           handleXLSXUpload={handleXLSXUpload}

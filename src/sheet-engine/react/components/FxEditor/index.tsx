@@ -68,6 +68,11 @@ import {
 } from '../SheetOverlay/helper';
 import { matchUndoRedoShortcut } from '@sheet-engine/core/events/keyboard-shortcut-utils';
 import { isFormulaSegmentBoundaryKey } from '../SheetOverlay/formula-segment-boundary';
+import {
+  editedCellKey,
+  followCell,
+  followEditedCell,
+} from '../../../../sheet-binding/follow-ids';
 
 const FxEditor: React.FC = () => {
   const hideFormulaHintLocal = localStorage.getItem('formulaMore') === 'true';
@@ -107,6 +112,9 @@ const FxEditor: React.FC = () => {
       : null;
   const prevCellUpdate = usePrevious<any[]>(context.luckysheetCellUpdate);
   const prevSheetId = usePrevious(context.currentSheetId);
+  // With row and column IDs, the edited cell is the same cell after a collaborator's insert above it.
+  const editorCell = editedCellKey(context);
+  const prevEditorCell = usePrevious<string | null>(editorCell);
   const recentText = useRef('');
   const formulaAnchorCellRef = useRef<[number, number] | null>(null);
 
@@ -203,7 +211,8 @@ const FxEditor: React.FC = () => {
     }
 
     if (
-      _.isEqual(prevCellUpdate, context.luckysheetCellUpdate) &&
+      (_.isEqual(prevCellUpdate, context.luckysheetCellUpdate) ||
+        (editorCell !== null && editorCell === prevEditorCell)) &&
       prevSheetId === context.currentSheetId
     ) {
       return;
@@ -275,6 +284,8 @@ const FxEditor: React.FC = () => {
     context.currentSheetId,
     prevCellUpdate,
     prevSheetId,
+    editorCell,
+    prevEditorCell,
     refs.fxInput,
     refs.globalCache,
   ]);
@@ -296,6 +307,21 @@ const FxEditor: React.FC = () => {
       formulaAnchorCellRef.current = null;
     }
   }, [context.luckysheetCellUpdate, refs.fxInput]);
+
+  // A collaborator's rows or columns moved the edited cell: the formula anchor moves with it.
+  useLayoutEffect(() => {
+    if (editorCell === null || editorCell !== prevEditorCell) return;
+    formulaAnchorCellRef.current = followCell(
+      formulaAnchorCellRef.current,
+      prevCellUpdate,
+      context.luckysheetCellUpdate,
+    );
+  }, [
+    editorCell,
+    prevEditorCell,
+    prevCellUpdate,
+    context.luckysheetCellUpdate,
+  ]);
 
   const lastFxCaretOffsetRef = useLastFormulaCaretOffset(
     refs.fxInput,
@@ -508,14 +534,22 @@ const FxEditor: React.FC = () => {
             !!context.formulaCache.rangetosheet &&
             context.formulaCache.rangetosheet !== context.currentSheetId;
           // skipNextAnchorSelectionSyncRef.current = true;
+          const editedKey = editedCellKey(context);
+          const editedAt = context.luckysheetCellUpdate;
           setTimeout(() => {
             setContext((draftCtx) => {
-              draftCtx.luckysheetCellUpdate = [anchorRow, anchorCol];
+              const [row, col] = followEditedCell(
+                draftCtx,
+                [anchorRow, anchorCol],
+                editedKey,
+                editedAt,
+              );
+              draftCtx.luckysheetCellUpdate = [row, col];
               if (!onForeignSheet) {
                 snapSheetSelectionFocusToCellPreserveMultiRange(
                   draftCtx,
-                  anchorRow,
-                  anchorCol,
+                  row,
+                  col,
                 );
                 // Recompute selection box immediately so UI snaps back to anchor cell.
                 moveHighlightCell(draftCtx, 'down', 0, 'rangeOfSelect');
@@ -610,14 +644,22 @@ const FxEditor: React.FC = () => {
         const onForeignSheet =
           !!context.formulaCache.rangetosheet &&
           context.formulaCache.rangetosheet !== context.currentSheetId;
+        const editedKey = editedCellKey(context);
+        const editedAt = context.luckysheetCellUpdate;
         setTimeout(() => {
           setContext((draftCtx) => {
-            draftCtx.luckysheetCellUpdate = [anchorRow, anchorCol];
+            const [row, col] = followEditedCell(
+              draftCtx,
+              [anchorRow, anchorCol],
+              editedKey,
+              editedAt,
+            );
+            draftCtx.luckysheetCellUpdate = [row, col];
             if (!onForeignSheet) {
               snapSheetSelectionFocusToCellPreserveMultiRange(
                 draftCtx,
-                anchorRow,
-                anchorCol,
+                row,
+                col,
               );
             }
             draftCtx.formulaCache.formulaKeyboardRefSync = false;

@@ -42,10 +42,18 @@ export function getSheetCommentKeyPrefixes(
   return [...keys];
 }
 
+let log: CommentAnchorMove[] | null = null;
+
+/** Collects the anchor moves of one run of a recorded recipe; null stops collecting. */
+export function setAnchorMoveLog(moves: CommentAnchorMove[] | null): void {
+  log = moves;
+}
+
 export function notifyCommentAnchorMove(
   ctx: { hooks?: { afterCommentAnchorMove?: (move: CommentAnchorMove) => void } },
   move: CommentAnchorMove,
 ): void {
+  log?.push(move);
   const fn = ctx.hooks?.afterCommentAnchorMove;
   if (!fn) return;
   // Must run in the same turn as the row/column splice. A microtask lets

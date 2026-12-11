@@ -4,6 +4,7 @@ import { assignActiveConfigToSheetFile } from '../modules/sheet';
 import { dataToCelldata } from './common';
 import { ensureSheetFlowdata } from './sheet';
 import { getSheetIdByName, getSheetIndex } from '../utils';
+import { takeAxisIds } from '../utils/axis-ids';
 
 /**
  * Matches sheet-qualified refs in formulas: `Sheet2!A1`, `'My Sheet'!B2`.
@@ -466,13 +467,30 @@ export function demoteSheetToCelldata(ctx: Context, sheetId: string): void {
 }
 
 /**
+ * With row and column IDs kept (a store attached), a sheet a recipe added
+ * without them (a new or copied tab) gets its grid and new IDs in the same
+ * recipe, so every tab stays dense.
+ */
+export function gridNewSheets(ctx: Context): void {
+  ctx.luckysheetfile.forEach((sheet, index) => {
+    if (sheet.rowIds && sheet.colIds) return;
+    const data = ensureSheetFlowdata(ctx, { index });
+    if (!data) return;
+    sheet.rowIds = takeAxisIds('rows', data.length);
+    sheet.colIds = takeAxisIds('cols', data[0]?.length ?? 0);
+  });
+}
+
+/**
  * On tab switch: persist outgoing config, demote tabs not needed dense,
- * hydrate active tab + cross-sheet references.
+ * hydrate active tab + cross-sheet references. With `keepDense` (a store is
+ * attached and keeps every tab current) no tab is demoted.
  */
 export function syncAndDemoteInactiveFlowdata(
   ctx: Context,
   activeSheetId: string,
   previousSheetId: string | null,
+  keepDense = false,
 ): Set<string> {
   if (previousSheetId && previousSheetId !== activeSheetId) {
     invalidateSheetsRequiredDenseCache();
@@ -489,7 +507,7 @@ export function syncAndDemoteInactiveFlowdata(
   const required = getSheetsRequiredDense(ctx, activeSheetId);
 
   ctx.luckysheetfile.forEach((sheet) => {
-    if (sheet.id && sheet.data && !required.has(sheet.id)) {
+    if (!keepDense && sheet.id && sheet.data && !required.has(sheet.id)) {
       demoteSheetToCelldata(ctx, sheet.id);
     }
   });

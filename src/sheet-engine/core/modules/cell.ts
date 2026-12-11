@@ -59,6 +59,8 @@ import {
   isRealNum,
   valueIsError,
 } from './validation';
+import { parseCryptoShown } from '../../formula-parser/helper/crypto-unit';
+import { storeCryptoResult } from './formula-common';
 import { getCellTextInfo } from './text';
 import { locale } from '../locale';
 import { spillSortResult } from './sort';
@@ -368,6 +370,8 @@ export function setCellValue(
   c: number,
   d: CellMatrix | null | undefined,
   v: any,
+  /** A recalculation that changed no input here: the number format stays. */
+  keepFormat = false,
 ) {
   if (ctx.allowEdit === false || ctx.isFlvReadOnly) return;
   if (_.isNil(d)) {
@@ -511,6 +515,12 @@ export function setCellValue(
   }
 
   const vupdateStr = vupdate.toString();
+  const isCryptoResult =
+    !_.isNil((cell as Cell).f) && parseCryptoShown(vupdate) != null;
+
+  // A value written over an error is no longer one.
+  if (cell.ct?.t === 'e' && !valueIsError(vupdate))
+    cell.ct = { ...cell.ct, t: 'g' };
 
   if (vupdateStr.substr(0, 1) === "'") {
     cell.m = vupdateStr.substr(1);
@@ -521,6 +531,9 @@ export function setCellValue(
     cell.m = vupdateStr;
     cell.ct = { fa: '@', t: 's' };
     cell.v = vupdateStr;
+  } else if (isCryptoResult && cell.ct?.fa !== '@') {
+    cell.v = vupdateStr;
+    storeCryptoResult(cell);
   } else if (
     vupdateStr.toUpperCase() === 'TRUE' &&
     (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')
@@ -601,6 +614,7 @@ export function setCellValue(
       // (recalc paths), so changing A1:A3 from $ to € updates the SUM cell—not only when fa
       // is still General.
       const numericResultCanUseRefFmt =
+        !keepFormat &&
         isRealNum(vupdate) &&
         /^[\d.,]+$/.test(vupdateStr.replace(/\s/g, '')) &&
         _.isNil((cell as Cell).qp) &&
@@ -643,6 +657,7 @@ export function setCellValue(
       }
 
       if (
+        !keepFormat &&
         isTodayNowPureArithmeticDateResult(cell.f!, cell.v as number) &&
         (cell.ct?.fa === 'General' ||
           cell.ct?.t === 'g' ||

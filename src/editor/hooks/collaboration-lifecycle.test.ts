@@ -178,6 +178,10 @@ describe("published dSheet collaboration bootstrap", () => {
     expect(shouldRenderBootstrappedWorkbook(false, 0)).toBe(true);
   });
 
+  it("does not wait on the empty v1 sheet array in store mode, where the store gates the workbook", () => {
+    expect(shouldRenderBootstrappedWorkbook(true, 0, true)).toBe(true);
+  });
+
   it("initializes a default workbook only after durable hydration for collaboration", () => {
     expect(shouldInitializeDefaultWorkbook("syncing", false, undefined)).toBe(
       false,

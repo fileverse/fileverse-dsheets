@@ -34,9 +34,11 @@ import { CommentsContent } from './components/comments/comment-sidebar';
 import { setEnsResolutionUrl } from './components/comments/ens/ens-cache';
 import { CommentsConfig } from './types/comments';
 import {
+  applyCommentAnchorMap,
   applyYdocCommentAnchors,
   getCommentAnchorsYMap,
 } from './utils/comment-anchors-ydoc';
+import { setCommentMarkers } from './utils/store-comments';
 import { SmartContractModal } from './components/smart-contract/smart-contract-modal';
 import { SmartContractListView } from './components/smart-contract/smart-contract-view-list';
 import { SmartContractReadingIntro } from './components/smart-contract/smart-contract-reading-intro';
@@ -46,6 +48,12 @@ import './components/smart-contract/index.css';
 import { shouldInitializeDefaultWorkbook } from './hooks/collaboration-lifecycle';
 import { INIT_ORIGIN } from './utils/content-change';
 import { FORMAT_LOCKED_MESSAGE, isFormatLocked } from './utils/format-gate';
+import {
+  initNewStoreSheet,
+  isNewStoreSheetBlocked,
+  NEW_SHEET_BLOCKED_MESSAGE,
+} from './utils/init-store-sheet';
+import { shouldRenderSheet as canRenderSheet } from './utils/sheet-mode';
 
 // Use the types defined in types.ts
 type OnboardingHandler = OnboardingHandlerType;
@@ -126,6 +134,7 @@ const EditorContent = ({
     loading,
     isDataLoaded,
     syncStatus,
+    isLocalStoreSynced,
     collabEnabled,
     collabState,
     sheetEditorRef,
@@ -139,6 +148,9 @@ const EditorContent = ({
     isAuthorized,
     smartContract,
     formatLocked,
+    sheetMode,
+    createAsStore,
+    sheetStoreState,
   } = useEditor();
   const isReadOnly = Boolean(isReadOnlyProp) || Boolean(formatLocked);
 
@@ -162,27 +174,62 @@ const EditorContent = ({
   const isMobile = useMediaQuery('(max-width: 840px)', { defaultValue: false });
 
   const [commentAnchorsVersion, setCommentAnchorsVersion] = useState(0);
+  const storeBinding = sheetStoreState?.binding;
   useEffect(() => {
+    const bump = () => setCommentAnchorsVersion((v) => v + 1);
+    if (storeBinding) {
+      bump();
+      return storeBinding.onAnchors(bump);
+    }
     const ydoc = ydocRef.current;
     if (!ydoc || !dsheetId) return undefined;
     const map = getCommentAnchorsYMap(ydoc, dsheetId);
-    const bump = () => setCommentAnchorsVersion((v) => v + 1);
     map.observe(bump);
     bump();
     return () => {
       map.unobserve(bump);
     };
-  }, [dsheetId, ydocRef, syncStatus]);
+  }, [dsheetId, ydocRef, syncStatus, storeBinding]);
 
   const anchoredCommentsData = useMemo(
     () =>
-      applyYdocCommentAnchors(
-        commentsConfig?.commentsData,
-        ydocRef.current,
-        dsheetId || '',
-      ),
-    [commentsConfig?.commentsData, commentAnchorsVersion, dsheetId, ydocRef],
+      storeBinding
+        ? applyCommentAnchorMap(
+            commentsConfig?.commentsData ?? {},
+            storeBinding.commentKeys(),
+          )
+        : applyYdocCommentAnchors(
+            commentsConfig?.commentsData,
+            ydocRef.current,
+            dsheetId || '',
+          ),
+    [
+      commentsConfig?.commentsData,
+      commentAnchorsVersion,
+      dsheetId,
+      ydocRef,
+      storeBinding,
+    ],
   );
+
+  // Store mode: comment markers are drawn from where threads sit now, after
+  // every anchor or order change and every read-back.
+  const allowCommentMarkers = !!commentsConfig && !commentsConfig.disabled;
+  useEffect(() => {
+    if (!storeBinding) return;
+    storeBinding.decorate((draft) =>
+      setCommentMarkers(
+        draft.luckysheetfile,
+        anchoredCommentsData,
+        allowCommentMarkers,
+      ),
+    );
+  }, [
+    storeBinding,
+    anchoredCommentsData,
+    allowCommentMarkers,
+    commentAnchorsVersion,
+  ]);
 
   const builtInPanels: PanelConfig[] = [
     ...(smartContract.enabled
@@ -303,6 +350,7 @@ const EditorContent = ({
     sheetEditorRef,
     setDataBlockCalcFunction,
     initialiseLiveQueryData,
+    storeBinding,
   });
 
   // Apply custom styling based on dropdown and template states
@@ -335,7 +383,31 @@ const EditorContent = ({
     [renderNavbar, editorValues],
   );
 
-  const shouldRenderSheet = currentDataRef.current.length > 0 || isNewSheet;
+  const shouldRenderSheet = canRenderSheet({
+    mode: sheetMode,
+    storeLoaded: !!sheetStoreState,
+    v1SheetCount: currentDataRef.current.length,
+    isNewSheet: !!isNewSheet,
+    createAsStore,
+  });
+
+  // The effect below creates a new store sheet; this is when it never will.
+  const newSheetBlocked =
+    createAsStore &&
+    !!isNewSheet &&
+    !sheetStoreState &&
+    !!ydocRef.current &&
+    shouldInitializeDefaultWorkbook(
+      syncStatus,
+      collabEnabled === true,
+      collabState?.status,
+    ) &&
+    isNewStoreSheetBlocked(ydocRef.current, dsheetId, isLocalStoreSynced());
+  const errorMessage = formatLocked
+    ? FORMAT_LOCKED_MESSAGE
+    : newSheetBlocked
+      ? NEW_SHEET_BLOCKED_MESSAGE
+      : null;
 
   // [DSheet:Skeleton] Why the workbook is hidden behind the skeleton.
   const showSkeletonOnly = loading || !shouldRenderSheet;
@@ -352,7 +424,7 @@ const EditorContent = ({
       `syncStatus=${syncStatus} (portalContent merge / IndexedDB whenSynced pending)`,
     );
   }
-  if (isReadOnly && currentDataRef.current.length === 0) {
+  if (isReadOnly && !sheetStoreState && currentDataRef.current.length === 0) {
     skeletonReasons.push('readOnly with no sheet data');
   }
   if (!shouldRenderSheet) {
@@ -458,6 +530,10 @@ const EditorContent = ({
       return;
     }
 
+    if (createAsStore) {
+      initNewStoreSheet(ydocRef.current, dsheetId, isLocalStoreSynced());
+      return;
+    }
     if (isFormatLocked(ydocRef.current, dsheetId)) return;
     ydocRef.current.transact(() => {
       const sheetArray = ydocRef.current?.getArray(dsheetId);
@@ -486,6 +562,7 @@ const EditorContent = ({
     dsheetId,
     ydocRef,
     currentDataRef,
+    createAsStore,
   ]);
 
   return (
@@ -612,13 +689,13 @@ const EditorContent = ({
         />
       )}
 
-      {formatLocked && (
+      {errorMessage && (
         <div
           role="alert"
           className="fixed bottom-10 left-1/2 z-[9999] -translate-x-1/2 border color-border-danger color-bg-danger-light rounded-lg py-2 px-3 flex items-center gap-2"
         >
           <p className="text-helper-text-sm lg:!text-[14px] color-text-danger font-normal">
-            {FORMAT_LOCKED_MESSAGE}
+            {errorMessage}
           </p>
         </div>
       )}
@@ -707,6 +784,8 @@ const SpreadsheetEditor = React.forwardRef<DSheetEditorHandle, DsheetProps>(
       onContentSyncStatusChange,
       onCollaborationInitializationComplete,
       onIndexedDbError,
+      sheetStore,
+      onSheetStoreEvent,
     }: DsheetProps,
     forwardedEditorRef,
   ): JSX.Element => {
@@ -746,6 +825,8 @@ const SpreadsheetEditor = React.forwardRef<DSheetEditorHandle, DsheetProps>(
           onCollaborationInitializationComplete
         }
         onIndexedDbError={onIndexedDbError}
+        sheetStore={sheetStore}
+        onSheetStoreEvent={onSheetStoreEvent}
       >
         <EditorContent
           commentsConfig={commentsConfig}
