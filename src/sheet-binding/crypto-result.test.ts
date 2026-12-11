@@ -60,4 +60,13 @@ describe('a formula result with a crypto unit', () => {
     a.edit(set(0, 1, '=COUNT(A1:A1)'));
     expect(b1(a)).toMatchObject({ v: 1, m: '1' });
   });
+
+  it('keeps the decimals a later formula reads', async () => {
+    const { a } = await makeBoundPair();
+    a.edit(ethCell('1 ETH'));
+    a.edit(set(0, 1, '=A1/3'));
+    a.edit(set(0, 2, '=B1*3000'));
+    expect(b1(a)).toMatchObject({ v: 0.33333333, m: '0.33333333 ETH' });
+    expect(cellOf(a, 0, 2)).toMatchObject({ m: '999.99999 ETH' });
+  });
 });

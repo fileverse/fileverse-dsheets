@@ -222,6 +222,20 @@ describe('a single-cell reference to a crypto cell carries its unit', () => {
   });
 });
 
+describe('a crypto result keeps up to 8 decimals', () => {
+  // A1 shows "6.00 ETH".
+  for (const [what, formula, expected] of [
+    ['a long division is cut at 8', '=A1/9', '0.66666667 ETH'],
+    ['only the decimals needed are shown', '=A1/16', '0.375 ETH'],
+    ['an exact result keeps the usual two', '=A1/4', '1.50 ETH'],
+    ['floating point noise is dropped', '=A1*0.1', '0.60 ETH'],
+  ] as const)
+    it(`${what}: both evaluators show ${expected}`, () => {
+      expect(mainResults([formula])).toEqual([expected]);
+      expect(workerResults([formula])).toEqual([expected]);
+    });
+});
+
 describe("the main thread's results the shared helpers give", () => {
   for (const [what, formula, expected] of [
     ['an unknown function shows #ERROR', '=NOSUCHFUNCTION(1)', '#ERROR'],

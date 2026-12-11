@@ -61,7 +61,8 @@ export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
 /**
  * The crypto unit and decimals a cell shows ("9.00 ETH" is ETH with 2), or
  * null when it shows no amount. A formula that reads a single cell takes its
- * result's unit from this, as a range does from its cells.
+ * result's unit from this, as a range does from its cells. A formula's own
+ * result asks for no decimals: it already shows only the ones it needs.
  */
 export function cryptoUnitOfCell(
   cell: Cell | null | undefined,
@@ -70,7 +71,7 @@ export function cryptoUnitOfCell(
   return shown
     ? {
         cryptoDenomination: shown.denomination,
-        cryptoDecimal: shown.decimals,
+        cryptoDecimal: cell?.f ? 0 : shown.decimals,
       }
     : null;
 }
@@ -252,6 +253,18 @@ const isAmount = (result: unknown): boolean =>
     (typeof result === 'string' && result.trim() !== '')) &&
   Number.isFinite(Number(result));
 
+/** A result is read back from its text, so this is the precision it keeps. */
+const CRYPTO_RESULT_DECIMALS = 8;
+
+/** The amount with the decimals it needs: at least `decimals`, at most 8. */
+const cryptoAmountText = (amount: number, decimals: number): string => {
+  const text = amount.toFixed(Math.max(decimals, CRYPTO_RESULT_DECIMALS));
+  const point = text.indexOf('.');
+  let end = text.length;
+  while (end > point + 1 + decimals && text[end - 1] === '0') end -= 1;
+  return text.slice(0, text[end - 1] === '.' ? end - 1 : end);
+};
+
 /**
  * The value a formula shows from the parser's error and result: a date as
  * text, a crypto denomination appended, and any error but a circular
@@ -270,7 +283,7 @@ export function formulaOutput<T>(
   }
   let shown: T | string = result;
   if (crypto.denomination && isAmount(result)) {
-    shown = `${Number(result).toFixed(crypto.decimals)} ${crypto.denomination}`;
+    shown = `${cryptoAmountText(Number(result), crypto.decimals ?? 0)} ${crypto.denomination}`;
   }
   const isError = !_.isNil(formulaError);
   const value = !isError
