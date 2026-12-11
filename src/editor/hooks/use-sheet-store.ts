@@ -5,6 +5,7 @@ import {
   createSheetStore,
   type BatchOrigin,
   type SheetStore,
+  type SheetStoreOptions,
 } from '../../sheet-store';
 import {
   SheetBinding,
@@ -104,6 +105,39 @@ export async function loadSheetBinding(
   }
 }
 
+/** The doc and sheet a store was first ready for. */
+export type OpenedSheet = { ydoc: Y.Doc; dsheetId: string };
+
+/**
+ * Which sheet the store stays open for. The bootstrap runs again over the same
+ * doc (a local store refresh, a read-only change) and is not ready meanwhile;
+ * rebuilding the store then would mount a new Workbook, losing the selection
+ * and any open editor. What the new run reads reaches the store as updates.
+ */
+export function openedSheet(
+  previous: OpenedSheet | null,
+  ready: boolean,
+  ydoc: Y.Doc | null,
+  dsheetId: string,
+): OpenedSheet | null {
+  const same = previous?.ydoc === ydoc && previous?.dsheetId === dsheetId;
+  if (same) return previous;
+  return ready && ydoc ? { ydoc, dsheetId } : null;
+}
+
+/** Store options whose read-only flag is read on every write. */
+export function storeOptions(
+  readOnly: () => boolean,
+  getFingerprint: () => string,
+): SheetStoreOptions {
+  return {
+    getFingerprint,
+    get readOnly() {
+      return readOnly();
+    },
+  };
+}
+
 /**
  * Opens the sheet store once the doc is bootstrapped and holds a v2 sheet, and
  * builds the engine sheets from it.
@@ -132,13 +166,22 @@ export function useSheetStore({
   const [state, setState] = useState<SheetStoreState | null>(null);
   const callbacks = useRef({ getFingerprint, onEvent, onUserEdit });
   callbacks.current = { getFingerprint, onEvent, onUserEdit };
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  const openedRef = useRef<OpenedSheet | null>(null);
+  openedRef.current = openedSheet(openedRef.current, ready, ydoc, dsheetId);
+  const opened = openedRef.current;
 
   useEffect(() => {
-    if (!ready || !ydoc || format !== 2) return undefined;
-    const store = createSheetStore(ydoc, dsheetId, {
-      getFingerprint: () => callbacks.current.getFingerprint() ?? '',
-      readOnly,
-    });
+    if (!opened || format !== 2) return undefined;
+    const store = createSheetStore(
+      opened.ydoc,
+      opened.dsheetId,
+      storeOptions(
+        () => readOnlyRef.current,
+        () => callbacks.current.getFingerprint() ?? '',
+      ),
+    );
     const binding = new SheetBinding(store, (event) =>
       callbacks.current.onEvent?.(event),
     );
@@ -158,7 +201,7 @@ export function useSheetStore({
       store.destroy();
       setState(null);
     };
-  }, [ready, ydoc, dsheetId, format, readOnly]);
+  }, [opened, format]);
 
   return state;
 }

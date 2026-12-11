@@ -1462,6 +1462,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
       mergedSettings.lang,
       mergedSettings.dateBaseLocale,
       mergedSettings.allowEdit,
+      isFlvReadOnly,
       mergedSettings.hooks,
       mergedSettings.generateSheetId,
       setContextWithProduce,
