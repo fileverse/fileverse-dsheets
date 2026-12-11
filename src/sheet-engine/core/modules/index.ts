@@ -386,6 +386,7 @@ export { deleteCellsShift, insertCellsShift } from './cell-shift';
 // iframe
 export {
   sanitizeDuneUrl,
+  sanitizeSheetIframes,
   insertDuneChart,
   onIframeMoveStart,
   onIframeResizeStart,
