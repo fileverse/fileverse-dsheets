@@ -233,7 +233,7 @@ describe("a collaborator's tab changes", () => {
     expect(b.events.every((e) => e.type === 'store-warning')).toBe(true);
   });
 
-  it('two tabs added at once with the same name keep it, in the same order on both engines, and a formula naming it gives the same result on both', async () => {
+  it('two tabs added at once with the same name get different ones, in the same order on both engines, and a formula naming the first gives the same result on both', async () => {
     const { a, b, sync } = await makeBoundPair();
     a.edit(addTab('ta'));
     a.edit(onTab('ta', (d) => updateCell(d, 0, 0, null, 'on a')));
@@ -243,11 +243,12 @@ describe("a collaborator's tab changes", () => {
     await a.binding.idle();
     await b.binding.idle();
     expect(tabsOf(a)).toEqual(tabsOf(b));
-    expect(sheetOf(a, 'ta')!.name).toBe(sheetOf(a, 'tb')!.name);
-    a.edit((d) => updateCell(d, 0, 0, null, `=${sheetOf(a, 'ta')!.name}!A1`));
+    const first = tabsOf(a)[1][0] as string;
+    const second = first === 'ta' ? 'tb' : 'ta';
+    expect(sheetOf(a, second)!.name).toBe(`${sheetOf(a, first)!.name} (2)`);
+    a.edit((d) => updateCell(d, 0, 0, null, `=${sheetOf(a, first)!.name}!A1`));
     sync();
     await b.binding.idle();
-    const first = tabsOf(a)[1][0] as string;
     const expected = first === 'ta' ? 'on a' : 'on b';
     expect(sheetOf(a, TAB)!.data?.[0]?.[0]).toMatchObject({ v: expected });
     expect(sheetOf(b, TAB)!.data?.[0]?.[0]).toMatchObject({

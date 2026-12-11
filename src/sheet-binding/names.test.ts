@@ -304,3 +304,35 @@ describe('defined names', () => {
     );
   });
 });
+
+describe('the same defined name added on two devices', () => {
+  const settle = async (p: Awaited<ReturnType<typeof makeBoundPair>>) => {
+    for (let i = 0; i < 3; i += 1) {
+      await p.a.binding.idle();
+      await p.b.binding.idle();
+      p.sync();
+    }
+    await p.a.binding.idle();
+    await p.b.binding.idle();
+  };
+
+  it('keeps one when both define the same range', async () => {
+    const p = await makeBoundPair();
+    p.a.edit(addName('Rate', [0, 0], [0, 0]));
+    p.b.edit(addName('Rate', [0, 0], [0, 0]));
+    await settle(p);
+    for (const engine of [p.a, p.b])
+      expect(namesOf(engine)).toEqual([`Rate: ${TAB}!0:0,0:0`]);
+    expect(storedNames(p.a)).toEqual(['Rate']);
+  });
+
+  it('keeps both under different names when their ranges differ', async () => {
+    const p = await makeBoundPair();
+    p.a.edit(addName('Rate', [0, 0], [0, 0]));
+    p.b.edit(addName('rate', [1, 1], [1, 1]));
+    await settle(p);
+    const shown = p.a.ctx.definedNames.map((dn) => dn.name.toLowerCase());
+    expect(shown.sort()).toEqual(['rate', 'rate_2']);
+    expect(namesOf(p.b)).toEqual(namesOf(p.a));
+  });
+});

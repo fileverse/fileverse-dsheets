@@ -23,6 +23,7 @@ import {
   SEED_TAB_ID,
   SEED_TAB_NAME,
 } from './layout';
+import { nameRepairs, tabRenames } from './duplicate-names';
 import {
   deleteRawPositions,
   firstRawPosition,
@@ -300,6 +301,7 @@ class Store implements SheetStore {
     for (const id of this.tabOrder.ids) this.loadTab(id);
     this.placeSeedStrays();
     doc.on('afterTransaction', this.onAfterTransaction);
+    this.repairNames();
   }
 
   get readOnly(): boolean {
@@ -1376,6 +1378,12 @@ class Store implements SheetStore {
       !this.options.readOnly &&
       (origin === 'remote' || origin === 'undo' || origin === 'redo')
     ) {
+      const namesTouched =
+        tabOrderChanged ||
+        mapChanges.some(
+          ({ tab, name }) =>
+            tab === null && (name === 'tabs' || name === 'names'),
+        );
       if (
         lost.length > 0 ||
         this.needsCleanup(orderTouched, tabOrderChanged, mergeTabs)
@@ -1386,6 +1394,7 @@ class Store implements SheetStore {
           this.cleanOrders(states);
         }, STORE_ORIGINS.cleanup);
       }
+      if (namesTouched) this.repairNames();
     }
   };
 
@@ -1430,6 +1439,27 @@ class Store implements SheetStore {
         return true;
     }
     return false;
+  }
+
+  /** Renames or removes what two devices added under one name. */
+  private repairNames() {
+    if (this.options.readOnly) return;
+    const tabs = tabRenames(
+      this.tabOrder.ids
+        .map((id) => ({
+          id,
+          name: String(this.tabProps(id).name ?? ''),
+        }))
+        .filter((tab) => tab.name !== ''),
+    );
+    const names = nameRepairs([...this.wb.names.entries()]);
+    if (tabs.length === 0 && names.length === 0) return;
+    this.doc.transact(() => {
+      for (const { id, name } of tabs)
+        this.wb.tabs.set(tabPropKey(id as TabId, 'name'), name);
+      for (const [id, value] of names)
+        this.setValue(this.wb.names, id, value as Json);
+    }, STORE_ORIGINS.cleanup);
   }
 
   /**

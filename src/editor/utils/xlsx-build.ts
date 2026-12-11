@@ -134,10 +134,22 @@ export const buildWorkbookFile = async (
     worksheet['!merges'] = [];
     if (sheet.config?.merge) {
       Object.values(sheet.config.merge).forEach((m: any) => {
-        worksheet['!merges'].push({
+        const range = {
           s: { r: m.r, c: m.c },
           e: { r: m.r + m.rs - 1, c: m.c + m.cs - 1 },
-        });
+        };
+        // Merges made apart can overlap after a sync, which XLSX rejects.
+        const overlaps = worksheet['!merges']!.some(
+          (kept: {
+            s: { r: number; c: number };
+            e: { r: number; c: number };
+          }) =>
+            range.s.r <= kept.e.r &&
+            range.e.r >= kept.s.r &&
+            range.s.c <= kept.e.c &&
+            range.e.c >= kept.s.c,
+        );
+        if (!overlaps) worksheet['!merges']!.push(range);
       });
     }
 

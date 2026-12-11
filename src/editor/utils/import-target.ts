@@ -38,7 +38,10 @@ export function importTarget({
   dsheetId: string;
 }): ImportTarget {
   const format = readFormatVersion(doc, dsheetId);
-  const binding = explicit ?? (handle ? bindings.get(handle)?.() : null);
+  // A binding passed in may have been captured before a store rebuild; the
+  // one registered on the handle is then the live one.
+  const passed = explicit?.destroyed ? null : explicit;
+  const binding = passed ?? (handle ? bindings.get(handle)?.() : null);
   if (format > STORE_SUPPORTED_FORMAT || binding?.readOnly)
     throw new Error(IMPORT_REFUSED);
   if (binding) return { kind: 'store', binding };

@@ -502,6 +502,12 @@ export class SheetBinding implements StoreBinding {
         filterHiddenRows(this.filters.get(info.id), info.id, this.index),
       ),
     } as never;
+    // v1 kept protection in the config; the store keeps it as a tab setting.
+    if (props.authority != null)
+      sheet.config = {
+        ...(sheet.config as object),
+        authority: props.authority,
+      } as never;
     return Object.assign(sheet, engineTabProps(props));
   }
 
@@ -913,7 +919,11 @@ export class SheetBinding implements StoreBinding {
     this.repairs.clear();
   }
 
+  /** True once `destroy` ran; a destroyed binding no longer writes. */
+  destroyed = false;
+
   destroy(): void {
+    this.destroyed = true;
     this.unsubscribe();
     this.apply = null;
     this.clearRepairs();

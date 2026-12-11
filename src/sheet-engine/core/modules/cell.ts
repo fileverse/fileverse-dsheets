@@ -516,6 +516,10 @@ export function setCellValue(
   const isCryptoResult =
     !_.isNil((cell as Cell).f) && parseCryptoShown(vupdate) != null;
 
+  // A value written over an error is no longer one.
+  if (cell.ct?.t === 'e' && !valueIsError(vupdate))
+    cell.ct = { ...cell.ct, t: 'g' };
+
   if (vupdateStr.substr(0, 1) === "'") {
     cell.m = vupdateStr.substr(1);
     cell.ct = { fa: '@', t: 's' };

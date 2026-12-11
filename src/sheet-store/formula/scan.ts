@@ -38,8 +38,10 @@ export function isGridPart(part: RefPart): boolean {
   );
 }
 
+const WORD_CHAR = /[\p{L}\p{M}\p{N}_$.]/u;
+
 const isBoundary = (s: string, i: number) =>
-  i === 0 || !/[A-Za-z0-9_$.À-ʯ]/.test(s[i - 1]);
+  i === 0 || !WORD_CHAR.test(s[i - 1]);
 
 function matchPrefix(
   s: string,
@@ -132,7 +134,9 @@ export function scanReferences(text: string, tabNames: string[]): RefSpan[] {
       continue;
     }
     const startsToken =
-      /[A-Za-z0-9_$.'À-ʯ]/.test(ch) && (ch === "'" || isBoundary(s, i));
+      (/[A-Za-z0-9_$.'À-ʯ]/.test(ch) ||
+        oddNames.some((name) => s.startsWith(name, i))) &&
+      (ch === "'" || isBoundary(s, i));
     if (!startsToken) {
       i += 1;
       continue;

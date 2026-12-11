@@ -228,3 +228,20 @@ describe('catchImportFailure', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 });
+
+describe('an import that runs across a store rebuild', () => {
+  it('writes through the binding registered now, not a destroyed one', () => {
+    const handle = {};
+    const old = { readOnly: false, destroyed: true } as SheetBinding;
+    const now = { readOnly: false } as SheetBinding;
+    registerStoreBinding(handle, () => now);
+    const target = importTarget({
+      handle,
+      explicit: old,
+      doc: docOfFormat(2),
+      dsheetId: ROOT,
+    });
+    expect(target).toMatchObject({ kind: 'store' });
+    expect(target.kind === 'store' && target.binding).toBe(now);
+  });
+});

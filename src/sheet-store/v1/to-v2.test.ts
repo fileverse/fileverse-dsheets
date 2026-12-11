@@ -344,3 +344,17 @@ describe('v1 to v2', () => {
     expect(new Set(forward)).toEqual(new Set(backward));
   });
 });
+
+describe('v1 to v2: a sheet with no row or column count', () => {
+  it('gets the default grid, not one cell', () => {
+    const { refs } = convert([{ id: 'A', name: 'A' }]);
+    expect([refs[0].rows, refs[0].cols]).toEqual([84, 60]);
+  });
+
+  it('grows past the default to hold its content', () => {
+    const { refs } = convert([
+      { id: 'A', name: 'A', cells: [[100, 70, { v: 1 }]] },
+    ]);
+    expect([refs[0].rows, refs[0].cols]).toEqual([101, 71]);
+  });
+});

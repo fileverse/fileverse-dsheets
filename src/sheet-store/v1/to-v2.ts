@@ -266,6 +266,9 @@ const indexKeys = (record: unknown): number[] =>
   isObject(record) ? Object.keys(record).map(Number).filter(isIndex) : [];
 
 /** Grid size of a v1 sheet: as the v1 grid builder sizes it, grown to cover every positional structure. */
+const DEFAULT_ROWS = 84;
+const DEFAULT_COLS = 60;
+
 function extentOf(sheet: V1Sheet): { rows: number; cols: number } {
   let rows = 0;
   let cols = 0;
@@ -327,6 +330,11 @@ function extentOf(sheet: V1Sheet): { rows: number; cols: number } {
     if (isObject(alt)) noteSel(alt.cellrange);
   }
   noteSel(raw.filter_select);
+  // Without a stored count the v1 editor showed its default grid.
+  if (!(isIndex(raw.row) && (raw.row as number) > 0))
+    rows = Math.max(rows, DEFAULT_ROWS);
+  if (!(isIndex(raw.column) && (raw.column as number) > 0))
+    cols = Math.max(cols, DEFAULT_COLS);
   return { rows: Math.max(rows, 1), cols: Math.max(cols, 1) };
 }
 

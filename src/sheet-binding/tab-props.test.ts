@@ -106,3 +106,13 @@ describe('tab settings', () => {
     expect(sheetOf(b).frozen).toBeUndefined();
   });
 });
+
+describe('sheet protection carried over from v1', () => {
+  it("loads a tab's stored authority into its config", async () => {
+    const { a } = await makeBoundPair();
+    const authority = { sheet: 1, password: 'x' };
+    a.store.apply([{ op: 'setTabProps', tab: TAB, props: { authority } }]);
+    const engine = await reopened(a);
+    expect(sheetOf(engine).config?.authority).toEqual(authority);
+  });
+});

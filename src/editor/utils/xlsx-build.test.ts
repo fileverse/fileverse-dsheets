@@ -141,3 +141,27 @@ describe('the XLSX builder', () => {
     expect([...doc.share.keys()]).toEqual(before);
   });
 });
+
+describe('overlapping merges', () => {
+  it('keeps the first and exports', async () => {
+    const sheet = {
+      id: 's',
+      name: 'S',
+      celldata: [{ r: 0, c: 0, v: { v: 1, m: '1' } }],
+      config: {
+        merge: {
+          '0_0': { r: 0, c: 0, rs: 2, cs: 2 },
+          '1_1': { r: 1, c: 1, rs: 2, cs: 2 },
+          '4_0': { r: 4, c: 0, rs: 1, cs: 2 },
+        },
+      },
+    };
+    const doc = new Y.Doc();
+    const out = await exportToXLSXBytes(
+      workbookRef([sheet]),
+      { current: doc },
+      'root',
+    );
+    expect(JSON.stringify(await dumpXlsx(out))).toContain('A5:B5');
+  });
+});

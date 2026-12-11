@@ -93,7 +93,7 @@ describe('v1 migration', () => {
       },
       {
         name: 'Totals',
-        size: [1, 1],
+        size: [84, 60],
         cells: { '0,0': '=SUM(Data!A1:A3)' },
         merges: {},
       },
