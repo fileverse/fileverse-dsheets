@@ -59,6 +59,8 @@ import {
   isRealNum,
   valueIsError,
 } from './validation';
+import { parseCryptoShown } from '../../formula-parser/helper/crypto-unit';
+import { storeCryptoResult } from './formula-common';
 import { getCellTextInfo } from './text';
 import { locale } from '../locale';
 import { spillSortResult } from './sort';
@@ -511,6 +513,8 @@ export function setCellValue(
   }
 
   const vupdateStr = vupdate.toString();
+  const isCryptoResult =
+    !_.isNil((cell as Cell).f) && parseCryptoShown(vupdate) != null;
 
   if (vupdateStr.substr(0, 1) === "'") {
     cell.m = vupdateStr.substr(1);
@@ -521,6 +525,9 @@ export function setCellValue(
     cell.m = vupdateStr;
     cell.ct = { fa: '@', t: 's' };
     cell.v = vupdateStr;
+  } else if (isCryptoResult && cell.ct?.fa !== '@') {
+    cell.v = vupdateStr;
+    storeCryptoResult(cell);
   } else if (
     vupdateStr.toUpperCase() === 'TRUE' &&
     (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')

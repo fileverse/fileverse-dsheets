@@ -76,6 +76,22 @@ export function cryptoUnitOfCell(
 }
 
 /**
+ * Stores a formula's "24.00 ETH" as the number 24 that shows that text, so it
+ * sorts and adds as a number. Returns false for any other cell.
+ */
+export function storeCryptoResult(cell: Cell | null | undefined): boolean {
+  if (!cell?.f || cell.qp === 1) return false;
+  const shown = parseCryptoShown(cell.v);
+  if (!shown) return false;
+  cell.m = String(cell.v);
+  cell.v = shown.amount;
+  // Fill writes a text result with the text format "@"; it is a number now.
+  const fa = cell.ct?.fa;
+  cell.ct = { ...cell.ct, fa: fa && fa !== '@' ? fa : 'General', t: 'n' };
+  return true;
+}
+
+/**
  * A range's values as a formula reads them, and the crypto denomination its
  * cells share: '' when they have none, 'Error' when they mix two.
  */

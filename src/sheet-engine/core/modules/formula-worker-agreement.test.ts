@@ -329,9 +329,9 @@ describe('a crypto sum typed into a cell that has a dependent', () => {
     settle(ctx);
     updateCell(ctx, 6, 0, null, '=SUM(A1:A2)');
     settle(ctx);
-    expect(data[6][0]?.v).toBe('12.00 ETH');
+    expect(data[6][0]).toMatchObject({ v: 12, m: '12.00 ETH' });
     // A single-cell reference to a crypto cell sets the unit (TEC-3416).
-    expect(data[0][1]?.v).toBe('24.00 ETH');
+    expect(data[0][1]).toMatchObject({ v: 24, m: '24.00 ETH' });
   });
 });
 

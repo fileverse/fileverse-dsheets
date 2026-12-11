@@ -12,6 +12,7 @@ import {
   update,
 } from './format';
 import * as formula from './formula';
+import { storeCryptoResult } from './formula-common';
 import { isRealNum, isNumericCellType } from './validation';
 import { CFSplitRange } from './ConditionFormat';
 import { normalizeSelection } from './selection';
@@ -2422,6 +2423,8 @@ export function updateDropCell(ctx: Context) {
               displayValue = cell.m;
             }
 
+            if (storeCryptoResult(cell)) displayValue = cell.m;
+
             const { afterUpdateCell } = ctx.hooks;
             if (afterUpdateCell) {
               afterUpdateCell(j, i, null, {
@@ -2535,6 +2538,8 @@ export function updateDropCell(ctx: Context) {
               }
               displayValue = cell.m;
             }
+
+            if (storeCryptoResult(cell)) displayValue = cell.m;
 
             const { afterUpdateCell } = ctx.hooks;
             if (afterUpdateCell) {
@@ -2659,6 +2664,8 @@ export function updateDropCell(ctx: Context) {
               displayValue = cell.m;
             }
 
+            if (storeCryptoResult(cell)) displayValue = cell.m;
+
             const { afterUpdateCell } = ctx.hooks;
             if (afterUpdateCell) {
               afterUpdateCell(i, j, null, {
@@ -2771,6 +2778,8 @@ export function updateDropCell(ctx: Context) {
               }
               displayValue = cell.m;
             }
+
+            if (storeCryptoResult(cell)) displayValue = cell.m;
 
             const { afterUpdateCell } = ctx.hooks;
             if (afterUpdateCell) {
