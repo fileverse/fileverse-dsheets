@@ -937,7 +937,8 @@ export class SheetBinding implements StoreBinding {
     this.generation += 1;
     if (edit.selection?.sheetId)
       this.checkTab = edit.selection.sheetId as TabId;
-    if (edit.patches.length === 0 && !edit.names) {
+    // Shifting empty cells changes no cell, but can still move a thread.
+    if (edit.patches.length === 0 && !edit.names && !edit.anchorMoves?.length) {
       // Its slot may have held a redraw back; it restarts the self-check's wait.
       this.drain();
       return;

@@ -3,6 +3,10 @@ import type { Context } from '../context';
 import type { Cell } from '../types';
 import { getSheetIndex } from '../utils';
 import {
+  getSheetCommentKeyPrefixes,
+  notifyCommentAnchorMove,
+} from '../utils/comment-anchor-move';
+import {
   emitCelldataRangeDiffToYdoc,
   snapshotPersistedCelldataInRange,
 } from '../utils/ydoc-celldata-changes';
@@ -16,6 +20,48 @@ export type CellShiftRange = {
 
 type Rect = { r1: number; r2: number; c1: number; c2: number };
 type Grid = (Cell | null)[][];
+type Box = { row: [number, number]; column: [number, number] };
+type Axis = keyof Box;
+
+/**
+ * What a shift does to the cells' positions: `lost` cells are deleted or pushed
+ * off the sheet, then `count` cells from `from` along `axis` move to `to`.
+ */
+type Shift = {
+  axis: Axis;
+  lost: Box;
+  from: number;
+  to: number;
+  count: number;
+};
+
+/**
+ * Move comment threads with a shift. Lost cells are detached first: the moved
+ * block need not cover them all.
+ */
+const notifyShift = (ctx: Context, sheetIndex: number, shift: Shift) => {
+  const { axis, lost, from, to, count } = shift;
+  const sheet = ctx.luckysheetfile[sheetIndex];
+  const move = (source: Box, target: Box) =>
+    notifyCommentAnchorMove(ctx, {
+      type: 'cells',
+      sheetId: String(sheet?.id ?? ctx.currentSheetId),
+      sheetKeys: getSheetCommentKeyPrefixes(sheet, sheetIndex),
+      source,
+      target,
+    });
+  const along = (start: number, end: number): Box => ({
+    ...lost,
+    [axis]: [start, end],
+  });
+  // A move from past the sheet's edge brings nothing in, so it only detaches.
+  const [start, end] = lost[axis];
+  const size = (axis === 'row' ? sheet.row : sheet.column) ?? end + 1;
+  move(along(start + size, end + size), lost);
+  if (count > 0) {
+    move(along(from, from + count - 1), along(to, to + count - 1));
+  }
+};
 
 /**
  * Shift cells of the current sheet and write the moved block to Yjs (B6).
@@ -25,6 +71,7 @@ const shiftCells = (
   ctx: Context,
   affected: (totalRows: number, totalCols: number) => Rect,
   mutate: (data: Grid, totalRows: number, totalCols: number) => void,
+  positions: (totalRows: number, totalCols: number) => Shift,
 ) => {
   const sheetIndex = getSheetIndex(ctx, ctx.currentSheetId);
   if (_.isNil(sheetIndex)) return;
@@ -59,6 +106,7 @@ const shiftCells = (
     before,
   );
   jfrefreshgrid(ctx, null, undefined);
+  notifyShift(ctx, sheetIndex, positions(totalRows, totalCols));
 };
 
 /** Delete the selected cells and shift the rest left or up. */
@@ -99,6 +147,16 @@ export function deleteCellsShift(
         }
       }
     },
+    (totalRows, totalCols) => {
+      const left = direction === 'left';
+      return {
+        axis: left ? 'column' : 'row',
+        lost: { row: [rowStart, rowEnd], column: [colStart, colEnd] },
+        from: left ? colEnd + 1 : rowEnd + 1,
+        to: left ? colStart : rowStart,
+        count: left ? totalCols - 1 - colEnd : totalRows - 1 - rowEnd,
+      };
+    },
   );
 }
 
@@ -137,6 +195,27 @@ export function insertCellsShift(
           }
         }
       }
+    },
+    (totalRows, totalCols) => {
+      const right = direction === 'right';
+      const start = right ? colStart : rowStart;
+      const size = right ? totalCols : totalRows;
+      const inserted = right ? colCount : rowCount;
+      // The last `inserted` cells from the insertion point go off the sheet.
+      const off: [number, number] = [
+        Math.max(start, size - inserted),
+        size - 1,
+      ];
+      return {
+        axis: right ? 'column' : 'row',
+        lost: {
+          row: right ? [rowStart, rowEnd] : off,
+          column: right ? off : [colStart, colEnd],
+        },
+        from: start,
+        to: start + inserted,
+        count: size - start - inserted,
+      };
     },
   );
 }
