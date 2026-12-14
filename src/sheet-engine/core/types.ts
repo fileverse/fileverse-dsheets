@@ -1,4 +1,5 @@
 import { Patch as ImmerPatch } from 'immer';
+import type { CommentAnchorRestore } from './settings';
 import { PatchOptions } from './utils';
 import type { CellFormatRange } from './utils/range-format';
 
@@ -353,6 +354,8 @@ export type History = {
   patches: ImmerPatch[];
   inversePatches: ImmerPatch[];
   options?: PatchOptions;
+  /** Comment threads are kept outside the patches. */
+  commentAnchorRestores?: CommentAnchorRestore[];
 };
 
 export type Freezen = {

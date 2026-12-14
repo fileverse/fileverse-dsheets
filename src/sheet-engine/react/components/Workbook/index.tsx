@@ -43,6 +43,7 @@ import {
   updateContextWithSheetData,
   jfrefreshgrid,
 } from '@sheet-engine/core';
+import type { History } from '@sheet-engine/core/types';
 import { clearMeasureTextCache } from '@sheet-engine/core/modules/text';
 import {
   applyCellFormatRangesToData,
@@ -95,7 +96,11 @@ import {
   fitAxisIds,
   setActiveAxisIds,
 } from '@sheet-engine/core/utils/axis-ids';
-import { setAnchorMoveLog } from '@sheet-engine/core/utils/comment-anchor-move';
+import {
+  type AnchorAction,
+  runWithAnchorMoves,
+  setAnchorMoveLog,
+} from '@sheet-engine/core/utils/comment-anchor-move';
 import type { CommentAnchorMove } from '@sheet-engine/core/settings';
 import { clearRangeValuePassCache } from '@sheet-engine/core/modules/formula-range-cache';
 import { selectionCache } from '@sheet-engine/core/modules/selection';
@@ -670,6 +675,11 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
             : null;
         const axisIds = record && storeBinding ? storeBinding.idPool() : null;
         const anchorMoves: CommentAnchorMove[] = [];
+        // Store mode undoes anchors through the store.
+        const anchors: AnchorAction | null = storeBinding
+          ? null
+          : { restores: [], done: false };
+        let historyEntry: History | undefined;
         const runWithDraft = (draft: Context) => {
           setActiveDraftContext(draft);
           axisIds?.rewind();
@@ -677,7 +687,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
           anchorMoves.length = 0;
           if (record) setAnchorMoveLog(anchorMoves);
           try {
-            recipe(draft);
+            runWithAnchorMoves(anchors, () => recipe(draft));
             if (axisIds) {
               gridNewSheets(draft);
               fitAxisIds(draft.luckysheetfile);
@@ -740,13 +750,15 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
             ctx_,
             runWithDraft,
           );
-          if (patches.length > 0) {
+          // A move over cells that hold nothing can still move a thread.
+          const movedThreads = !!anchors?.restores.length;
+          if (patches.length > 0 || movedThreads) {
             if (options.logPatch) {
               console.info('patch', patches);
             }
             const filteredPatches = filterPatch(patches);
             let filteredInversePatches = filterPatch(inversePatches);
-            if (filteredInversePatches.length > 0) {
+            if (filteredInversePatches.length > 0 || movedThreads) {
               options.id = ctx_.currentSheetId;
               if (options.deleteSheetOp) {
                 const target = ctx_.luckysheetfile.filter(
@@ -780,11 +792,22 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
                 options.addSheet!.id =
                   result.luckysheetfile[result.luckysheetfile.length - 1].id;
               }
-              globalCache.current.undoList.push({
+              const entry: History = {
                 patches: filteredPatches,
                 inversePatches: filteredInversePatches,
                 options,
-              });
+                commentAnchorRestores: [...(anchors?.restores ?? [])],
+              };
+              // A recipe React ran again is still one step to undo.
+              if (
+                historyEntry &&
+                globalCache.current.undoList.includes(historyEntry)
+              ) {
+                Object.assign(historyEntry, entry);
+              } else {
+                historyEntry = entry;
+                globalCache.current.undoList.push(entry);
+              }
               globalCache.current.redoList = [];
               emitOp(result, filteredPatches, options);
             }
@@ -924,6 +947,11 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
               },
             };
           }
+          // Last made, first undone: a later move starts where an earlier
+          // one ended.
+          [...(history.commentAnchorRestores ?? [])]
+            .reverse()
+            .forEach((restore) => restore('undo'));
           return nw;
         });
       }
@@ -997,6 +1025,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
               };
             }
           }
+          history.commentAnchorRestores?.forEach((restore) => restore('redo'));
           return nw;
         });
       }

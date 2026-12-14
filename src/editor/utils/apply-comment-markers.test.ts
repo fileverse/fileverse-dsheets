@@ -13,7 +13,10 @@ vi.mock('../constants/shared-constants', () => ({
     width: null,
   },
 }));
-import { applyCommentMarkers } from './apply-comment-markers';
+import {
+  applyCommentMarkers,
+  stampLiveCommentMarkers,
+} from './apply-comment-markers';
 import { ySheetArrayToPlain } from './update-ydoc';
 
 const ID = 'dsheet-b4';
@@ -93,5 +96,18 @@ describe('applyCommentMarkers (B4)', () => {
     applyCommentMarkers(plain, { 'sheet-1_1_0': {} }, false);
     expect(cell(plain, 1, 0).v.ps).toBeUndefined();
     expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
+  });
+
+  it('stamps the live workbook off the undo stack', () => {
+    const sheets = [{ id: 'sheet-1', data: [[null]] }] as any[];
+    const setContext = vi.fn((recipe: (ctx: object) => void) =>
+      recipe({ luckysheetfile: sheets }),
+    );
+    stampLiveCommentMarkers(setContext, { 'sheet-1_0_0': {} }, true);
+    expect(sheets[0].data[0][0]?.ps).toBeDefined();
+    expect(setContext.mock.calls[0]).toEqual([
+      expect.any(Function),
+      { noHistory: true },
+    ]);
   });
 });

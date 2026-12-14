@@ -60,10 +60,7 @@ import {
 import { getCurrentSheetIdSafe } from '../utils/sheet-editor-safe';
 import { detachWorkbookData } from '../utils/detach-workbook-data';
 import { getWorkbookControlItems } from './editor-workbook-controls';
-import {
-  commentKeyMovesById,
-  remapCommentAnchors,
-} from '../utils/remap-comment-anchors';
+import { applyCommentAnchorMove } from '../utils/comment-anchor-history';
 import {
   applyCommentAnchorMap,
   applyYdocCommentAnchors,
@@ -761,23 +758,16 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
           // @ts-ignore Fortune Hooks type misses this runtime hook.
           afterHideChanges: handleAfterHideChanges,
           afterColRowChanges: handleAfterColRowChanges,
-          afterCommentAnchorMove: (move) => {
-            const cfg = commentsConfigRef.current;
-            const current = applyYdocCommentAnchors(
-              cfg?.commentsData ?? {},
-              ydocRef.current,
-              dsheetId,
-            );
-            const remapped = remapCommentAnchors(current, move);
-            writeCommentAnchorsToYdoc({
+          afterCommentAnchorMove: (move) =>
+            applyCommentAnchorMove({
               ydoc: ydocRef.current,
               dsheetId,
-              commentsData: remapped,
-              keyMoves: commentKeyMovesById(current, remapped),
+              commentsData: commentsConfigRef.current?.commentsData,
+              move,
               handleContentPortal: handleOnChangePortalUpdate,
-            });
-            cfg?.onCellPositionsChanged?.(move);
-          },
+              onCellPositionsChanged: (next) =>
+                commentsConfigRef.current?.onCellPositionsChanged?.(next),
+            }),
           afterShowGridLinesChange: guardRemoteEcho(() => {
             syncCurrentSheetField(syncContext, 'showGridLines');
           }),
