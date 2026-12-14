@@ -1,7 +1,17 @@
 // @ts-ignore
 import { Parser, ERROR_REF } from '@sheet-engine/formula-parser';
 import type { Cell, CellMatrix } from '../types';
-import { isNumericCellType } from './validation';
+import {
+  cellAsFormulaValue,
+  cryptoUnitOfCell,
+  formulaOutput,
+  normalizeDateArithmeticForParser,
+  prepareFormulaText,
+  readRangeForFormula,
+} from './formula-common';
+import { sliceRangeFragmentForOrigin } from './formula-range-cache';
+import type { WideRange } from './formula-transitive-deps';
+import { detectErrorFromValue } from './validation';
 
 export type SnapshotSheet = {
   id: string;
@@ -25,6 +35,10 @@ export type SnapshotFormulaResult = {
   spe?: unknown;
   deps: string[];
   isError: boolean;
+  /** The message of the cell's error, as the main thread sets it; absent when it has none. */
+  errorMessage?: string;
+  /** Ranges over the dependency cap, which give no cell dependencies. */
+  wideRanges?: WideRange[];
   /** Read a sheet name that doesn't exist; the main thread keeps it on every commit's run list (C8). */
   unresolvedSheetRef?: boolean;
 };
@@ -47,36 +61,6 @@ export type SnapshotEvalOutput = {
   execFunctionGlobalData: Record<string, { v: unknown; f: unknown }>;
   results: SnapshotFormulaResult[];
 };
-
-function tryGetCellAsNumber(cell: Cell | null | undefined) {
-  const rawV = cell?.v;
-  const normalizedV =
-    typeof rawV === 'string' ? rawV.trim().replace(/,/g, '') : rawV;
-  const isLongIntegerString =
-    typeof normalizedV === 'string' && /^-?\d{16,}$/.test(normalizedV);
-  const isDecimalString =
-    typeof normalizedV === 'string' && /^-?\d+\.\d+$/.test(normalizedV);
-  if (isLongIntegerString) {
-    return normalizedV;
-  }
-  if (isDecimalString) {
-    return Number(normalizedV);
-  }
-  const isCryptoDeno =
-    typeof cell?.m === 'string'
-      ? cell.m.includes('ETH') ||
-      cell.m.includes('SOL') ||
-      cell.m.includes('BTC')
-      : false;
-  if (isCryptoDeno && typeof cell?.m === 'string') {
-    return Number(cell.m.split(' ')[0]);
-  }
-  if (isNumericCellType(cell) && !String(cell?.m).includes('%')) {
-    const n = Number(cell?.v);
-    return Number.isNaN(n) ? cell?.v : n;
-  }
-  return String(cell?.m).includes('%') ? cell?.m : cell?.v;
-}
 
 function getSheetIdByName(
   sheetsByName: Map<string, string>,
@@ -105,6 +89,9 @@ function resolveDefinedName(
   return matches.find((dn) => dn.scope !== 'sheet') ?? matches[0] ?? null;
 }
 
+/** A range over this many cells gives no cell dependencies, as on the main thread. */
+const MAX_RANGE_DEPS = 10_000;
+
 /** Worker-safe formula evaluation against plain sheet snapshots (no React/immer). */
 export function evalFormulasInSnapshot(
   input: SnapshotEvalInput,
@@ -113,7 +100,7 @@ export function evalFormulasInSnapshot(
   const sheetsByName = new Map<string, string>();
   for (const sheet of input.sheets) {
     dataBySheetId.set(sheet.id, sheet.data);
-    if (sheet.name) {
+    if (sheet.name && !sheetsByName.has(sheet.name)) {
       sheetsByName.set(sheet.name, sheet.id);
     }
   }
@@ -122,11 +109,57 @@ export function evalFormulasInSnapshot(
   const parser: any = new Parser();
   let activeDeps: Set<string> | null = null;
   let unresolvedSheetRef = false;
+  let wideRanges: WideRange[] = [];
 
   const toCellKey = (sheetId: string, r: number, c: number) =>
     `${sheetId}:${r}:${c}`;
   const recordDep = (key: string) => {
     activeDeps?.add(key);
+  };
+  // Dependencies as the main thread records them: every cell of a range up to
+  // the cap, the formula's own included (inside its own range it is on a
+  // cycle); for a larger range only the formula's own cell, and the range.
+  const readRange = (
+    sheetId: string,
+    startRow: number,
+    endRow: number,
+    startCol: number,
+    endCol: number,
+    wide: WideRange,
+    options: { row?: number; column?: number },
+  ) => {
+    const flowdata = dataBySheetId.get(sheetId);
+    if ((endRow - startRow + 1) * (endCol - startCol + 1) <= MAX_RANGE_DEPS) {
+      for (let row = startRow; row <= endRow; row += 1) {
+        for (let col = startCol; col <= endCol; col += 1) {
+          recordDep(toCellKey(sheetId, row, col));
+        }
+      }
+    } else {
+      wideRanges.push(wide);
+      const { row, column } = options;
+      if (
+        row != null &&
+        column != null &&
+        row >= startRow &&
+        row <= endRow &&
+        column >= startCol &&
+        column <= endCol
+      ) {
+        recordDep(toCellKey(sheetId, row, column));
+      }
+    }
+    return readRangeForFormula(
+      (row, col) =>
+        (globalData[`${row}_${col}_${sheetId}`] || flowdata?.[row]?.[col]) as
+          | Cell
+          | null
+          | undefined,
+      startRow,
+      endRow,
+      startCol,
+      endCol,
+    );
   };
 
   parser.on('callCellValue', (cellCoord: any, options: any, done: any) => {
@@ -143,7 +176,12 @@ export function evalFormulasInSnapshot(
     const cacheKey = `${cellCoord.row.index}_${cellCoord.column.index}_${sheetId}`;
     const cell =
       globalData[cacheKey] || flowdata?.[cellCoord.row.index]?.[cellCoord.column.index];
-    done(tryGetCellAsNumber(cell as Cell));
+    const unit = cryptoUnitOfCell(cell as Cell);
+    done(
+      cellAsFormulaValue(cell as Cell),
+      unit?.cryptoDenomination,
+      unit?.cryptoDecimal,
+    );
   });
 
   parser.on(
@@ -174,60 +212,36 @@ export function evalFormulasInSnapshot(
       }
       if (emptyRow && emptyCol) throw Error(ERROR_REF);
 
-      const fragment: unknown[][] = [];
-      let cryptoDenomination = '';
-      let cryptoDecimal = 0;
-
-      for (let row = startRow; row <= endRow; row += 1) {
-        const colFragment: unknown[] = [];
-        for (let col = startCol; col <= endCol; col += 1) {
-          if (
-            typeof options === 'object' &&
-            options.sheetId === sheetId &&
-            row === options.row &&
-            col === options.column
-          ) {
-            continue;
-          }
-          recordDep(toCellKey(sheetId, row, col));
-          const cell =
-            globalData[`${row}_${col}_${sheetId}`] || flowdata?.[row]?.[col];
-          const v = tryGetCellAsNumber(cell as Cell);
-          const cellM = (cell as Cell)?.m;
-          if (
-            typeof cellM === 'string' &&
-            (cellM.includes('ETH') ||
-              cellM.includes('SOL') ||
-              cellM.includes('BTC')) &&
-            cryptoDenomination !== 'Error'
-          ) {
-            const visualString = cellM.split(' ');
-            if (
-              cryptoDenomination !== '' &&
-              cryptoDenomination !== visualString[1]
-            ) {
-              cryptoDenomination = 'Error';
-            } else {
-              cryptoDenomination = visualString[1];
-            }
-            cryptoDecimal = visualString[0].includes('.')
-              ? visualString[0].split('.')[1]?.length
-              : 0;
-          }
-          colFragment.push(v);
-        }
-        fragment.push(colFragment);
-      }
-
-      if (cryptoDenomination === 'Error') {
-        cryptoDenomination = '';
-        cryptoDecimal = 0;
-      }
-      done(fragment, cryptoDenomination, cryptoDecimal);
+      const built = readRange(
+        sheetId,
+        startRow,
+        endRow,
+        startCol,
+        endCol,
+        {
+          sheetId,
+          startRow,
+          endRow: emptyRow ? Infinity : endRow,
+          startCol,
+          endCol: emptyCol ? Infinity : endCol,
+        },
+        options,
+      );
+      done(
+        sliceRangeFragmentForOrigin(
+          built.fragment,
+          startRow,
+          startCol,
+          options.sheetId === sheetId ? options.row : null,
+          options.sheetId === sheetId ? options.column : null,
+        ),
+        built.cryptoDenomination,
+        built.cryptoDecimal,
+      );
     },
   );
 
-  parser.on('callVariable', (name: string, done: (value: unknown) => void) => {
+  parser.on('callVariable', (name: string, done: any) => {
     const options = parser.options || {};
     const dn = resolveDefinedName(
       input.definedNames,
@@ -250,30 +264,35 @@ export function evalFormulasInSnapshot(
         globalData[`${startRow}_${startCol}_${sheetId}`] ||
         flowdata?.[startRow]?.[startCol];
       // An empty cell is null: the parser reads undefined as an unknown name.
-      done(tryGetCellAsNumber(cell as Cell) ?? null);
+      const unit = cryptoUnitOfCell(cell as Cell);
+      done(
+        cellAsFormulaValue(cell as Cell) ?? null,
+        unit?.cryptoDenomination,
+        unit?.cryptoDecimal,
+      );
       return;
     }
 
-    const fragment: unknown[][] = [];
-    for (let row = startRow; row <= endRow; row += 1) {
-      const colFragment: unknown[] = [];
-      for (let col = startCol; col <= endCol; col += 1) {
-        if (
-          typeof options === 'object' &&
-          options.sheetId === sheetId &&
-          row === options.row &&
-          col === options.column
-        ) {
-          continue;
-        }
-        recordDep(toCellKey(sheetId, row, col));
-        const cell =
-          globalData[`${row}_${col}_${sheetId}`] || flowdata?.[row]?.[col];
-        colFragment.push(tryGetCellAsNumber(cell as Cell));
-      }
-      fragment.push(colFragment);
-    }
-    done(fragment);
+    const built = readRange(
+      sheetId,
+      startRow,
+      endRow,
+      startCol,
+      endCol,
+      { sheetId, startRow, endRow, startCol, endCol },
+      options,
+    );
+    done(
+      sliceRangeFragmentForOrigin(
+        built.fragment,
+        startRow,
+        startCol,
+        options.sheetId === sheetId ? options.row : null,
+        options.sheetId === sheetId ? options.column : null,
+      ),
+      built.cryptoDenomination,
+      built.cryptoDecimal,
+    );
   });
 
   const results: SnapshotFormulaResult[] = [];
@@ -282,25 +301,48 @@ export function evalFormulasInSnapshot(
     const originKey = `${formula.id}:${formula.r}:${formula.c}`;
     activeDeps = new Set<string>();
     unresolvedSheetRef = false;
-    const expression = formula.calc_funcStr.startsWith('=')
-      ? formula.calc_funcStr.slice(1)
-      : formula.calc_funcStr;
-
-    let parsedResponse: { error: unknown; result: unknown };
-    try {
-      parsedResponse = parser.parse(expression, {
-        sheetId: formula.id,
-        row: formula.r,
-        column: formula.c,
-      });
-    } catch {
-      parsedResponse = { error: '#ERROR', result: '#ERROR' };
+    wideRanges = [];
+    const prepared = prepareFormulaText(
+      formula.calc_funcStr.startsWith('=')
+        ? formula.calc_funcStr
+        : `=${formula.calc_funcStr}`,
+    );
+    let outputValue: unknown = prepared.early;
+    let isError = false;
+    let errorMessage: string | undefined;
+    if (prepared.early === null) {
+      let parsedResponse: { error: unknown; result: unknown };
+      try {
+        parsedResponse = parser.parse(
+          normalizeDateArithmeticForParser(prepared.text.substring(1)),
+          { sheetId: formula.id, row: formula.r, column: formula.c },
+        );
+      } catch {
+        parsedResponse = { error: '#ERROR', result: '#ERROR' };
+      }
+      const output = formulaOutput(
+        parsedResponse.error,
+        parsedResponse.result,
+        {
+          denomination: parser.cryptoDenomination,
+          decimals: parser.cryptoDecimals,
+        },
+      );
+      outputValue = output.value;
+      isError = output.isError;
+      // A plain object lookup: a value such as `constructor` finds a function.
+      const detected: unknown = detectErrorFromValue(String(output.shown));
+      const detectedErrorFromValue =
+        typeof detected === 'string' ? detected : undefined;
+      if (isError || detectedErrorFromValue) {
+        errorMessage =
+          String(parsedResponse.error ?? '') ||
+          detectedErrorFromValue ||
+          'Unknown Error';
+      }
     }
     const deps = Array.from(activeDeps);
     activeDeps = null;
-
-    const isError = parsedResponse.error != null;
-    const outputValue = isError ? parsedResponse.error : parsedResponse.result;
     const f = formula.calc_funcStr;
 
     globalData[`${formula.r}_${formula.c}_${formula.id}`] = {
@@ -316,6 +358,8 @@ export function evalFormulasInSnapshot(
       f,
       deps,
       isError,
+      ...(errorMessage !== undefined ? { errorMessage } : {}),
+      ...(wideRanges.length > 0 ? { wideRanges } : {}),
       ...(unresolvedSheetRef ? { unresolvedSheetRef: true } : {}),
     });
   }

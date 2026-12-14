@@ -23,6 +23,8 @@ export type RefValues = {
 export type SetContextOptions = {
   noHistory?: boolean;
   logPatch?: boolean;
+  /** A change the store binding writes from the store: not recorded, not sent back. */
+  fromStore?: boolean;
 } & PatchOptions;
 
 const defaultRefs = {

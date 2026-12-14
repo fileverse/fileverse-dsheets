@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
   SUPPORTED_FORMAT,
+  formatLockedFor,
   isFormatLocked,
   lockWorkbookReadOnly,
   readFormatVersion,
@@ -50,14 +51,14 @@ describe('format gate', () => {
     off();
   });
 
-  it('locks once on format 2 and then the write helper writes nothing', () => {
+  it('locks once on format 3 and then the write helper writes nothing', () => {
     const doc = seed();
     const onLocked = vi.fn();
     watchFormatGate(doc, ID, onLocked);
-    doc.getMap(`${ID}/meta`).set('format', 2);
     doc.getMap(`${ID}/meta`).set('format', 3);
+    doc.getMap(`${ID}/meta`).set('format', 4);
     expect(onLocked).toHaveBeenCalledTimes(1);
-    expect(onLocked).toHaveBeenCalledWith(2);
+    expect(onLocked).toHaveBeenCalledWith(3);
     expect(isFormatLocked(doc)).toBe(true);
 
     const before = sv(doc);
@@ -65,21 +66,21 @@ describe('format gate', () => {
     expect(sv(doc)).toEqual(before);
   });
 
-  it('locks when meta.format = 2 arrives through Y.applyUpdate', () => {
+  it('locks when meta.format = 3 arrives through Y.applyUpdate', () => {
     const doc = seed();
     const onLocked = vi.fn();
     watchFormatGate(doc, ID, onLocked);
     const other = new Y.Doc();
     Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
-    other.getMap(`${ID}/meta`).set('format', 2);
+    other.getMap(`${ID}/meta`).set('format', 3);
     Y.applyUpdate(doc, Y.encodeStateAsUpdate(other));
-    expect(onLocked).toHaveBeenCalledWith(2);
+    expect(onLocked).toHaveBeenCalledWith(3);
     expect(isFormatLocked(doc)).toBe(true);
   });
 
-  it('locks on open when the doc already has format 2', () => {
+  it('locks on open when the doc already has format 3', () => {
     const doc = seed();
-    doc.getMap(`${ID}/meta`).set('format', 2);
+    doc.getMap(`${ID}/meta`).set('format', 3);
     const onLocked = vi.fn();
     watchFormatGate(doc, ID, onLocked);
     expect(onLocked).toHaveBeenCalledTimes(1);
@@ -100,7 +101,7 @@ describe('format gate', () => {
     const onLocked = vi.fn();
     const off = watchFormatGate(doc, ID, onLocked);
     off();
-    doc.getMap(`${ID}/meta`).set('format', 2);
+    doc.getMap(`${ID}/meta`).set('format', 3);
     expect(onLocked).not.toHaveBeenCalled();
     expect(isFormatLocked(doc)).toBe(false);
   });
@@ -142,7 +143,7 @@ describe('format gate', () => {
 
   it('a lock on sheet A does not lock sheet B on the same doc', () => {
     const doc = seed();
-    doc.getMap('other/meta').set('format', 2);
+    doc.getMap('other/meta').set('format', 3);
     watchFormatGate(doc, 'other', noop);
     expect(isFormatLocked(doc, 'other')).toBe(true);
     expect(isFormatLocked(doc, ID)).toBe(false);
@@ -163,15 +164,15 @@ describe('format gate', () => {
     const doc = seed();
     const first = vi.fn();
     const off = watchFormatGate(doc, ID, first);
-    doc.getMap(`${ID}/meta`).set('format', 2);
+    doc.getMap(`${ID}/meta`).set('format', 3);
     expect(first).toHaveBeenCalledTimes(1);
     off();
 
     const second = vi.fn();
     watchFormatGate(doc, ID, second);
     expect(second).toHaveBeenCalledTimes(1);
-    expect(second).toHaveBeenCalledWith(2);
-    doc.getMap(`${ID}/meta`).set('format', 3);
+    expect(second).toHaveBeenCalledWith(3);
+    doc.getMap(`${ID}/meta`).set('format', 4);
     expect(second).toHaveBeenCalledTimes(1);
     expect(first).toHaveBeenCalledTimes(1);
     expect(isFormatLocked(doc, ID)).toBe(true);
@@ -223,10 +224,37 @@ describe('lockWorkbookReadOnly', () => {
       order.push('state');
     });
     doc.transact(() => {
-      doc.getMap(`${ID}/meta`).set('format', 2);
+      doc.getMap(`${ID}/meta`).set('format', 3);
     });
     unwatch();
     expect(order).toEqual(['read-only', 'state']);
     expect(ctx.isFlvReadOnly).toBe(true);
+  });
+});
+
+describe('formatLockedFor', () => {
+  const docWithFormat = (format?: number) => {
+    const doc = new Y.Doc();
+    if (format !== undefined) doc.getMap('d1/meta').set('format', format);
+    return doc;
+  };
+
+  it('locks nothing up to format 2 and every client above it', () => {
+    expect(formatLockedFor(docWithFormat(), 'd1')).toBe(false);
+    expect(formatLockedFor(docWithFormat(2), 'd1')).toBe(false);
+    expect(formatLockedFor(docWithFormat(3), 'd1')).toBe(true);
+  });
+
+  it('is what the watcher locks at by default', () => {
+    const doc = docWithFormat(2);
+    const onLocked = vi.fn();
+    watchFormatGate(doc, 'd1', onLocked);
+    expect(onLocked).not.toHaveBeenCalled();
+    doc.getMap('d1/meta').set('format', 3);
+    expect(onLocked).toHaveBeenCalledWith(3);
+  });
+
+  it('still stops v1 writers on a v2 sheet', () => {
+    expect(isFormatLocked(docWithFormat(2), 'd1')).toBe(true);
   });
 });

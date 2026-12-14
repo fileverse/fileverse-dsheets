@@ -47,6 +47,7 @@ vi.mock('../../constants', () => ({
   presenceColor: () => '#5298FF',
 }));
 
+import { v2Doc } from '../../content/testing/fixtures';
 import { useEditorSync } from './use-editor-sync';
 
 type EditorSync = ReturnType<typeof useEditorSync>;
@@ -57,6 +58,7 @@ type EditorSync = ReturnType<typeof useEditorSync>;
 const renderEditorSync = (
   dsheetId: string,
   localStoreId?: string,
+  portalContent = '',
 ): EditorSync => {
   const holder: { current: EditorSync | null } = { current: null };
   const Probe = () => {
@@ -64,7 +66,7 @@ const renderEditorSync = (
       dsheetId,
       true,
       false,
-      '',
+      portalContent,
       undefined,
       undefined,
       undefined,
@@ -133,6 +135,22 @@ describe('dSheet editor local store id', () => {
     expect(
       sync.mergeContent(encodeSheetWithOneTab('legacy-sheet-id')).dsheetId,
     ).toBe('legacy-sheet-id');
+  });
+
+  it('merges published v2 content on bootstrap into a doc that already holds v2', async () => {
+    const published = v2Doc('sheet');
+    const before = fromUint8Array(Y.encodeStateAsUpdate(published));
+    published.getMap('sheet/names').set('n1', { name: 'Published' });
+    const sync = renderEditorSync(
+      'sheet',
+      undefined,
+      fromUint8Array(Y.encodeStateAsUpdate(published)),
+    );
+    sync.mergeContent(before);
+
+    await sync.refreshIndexedDB();
+
+    expect(sync.ydocRef.current?.getMap('sheet/names').has('n1')).toBe(true);
   });
 
   it('never opens a database for an empty localStoreId', async () => {

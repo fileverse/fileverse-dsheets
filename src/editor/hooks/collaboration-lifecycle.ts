@@ -30,10 +30,12 @@ export const isQualifyingCollaborationEdit = (
   origin !== "remote" &&
   (indexeddbOrigin == null || origin !== indexeddbOrigin);
 
+// Store mode never fills the v1 array; the workbook waits for the store instead.
 export const shouldRenderBootstrappedWorkbook = (
   collabEnabled: boolean,
   sheetCount: number,
-): boolean => !collabEnabled || sheetCount > 0;
+  storeMode = false,
+): boolean => storeMode || !collabEnabled || sheetCount > 0;
 
 export const shouldInitializeDefaultWorkbook = (
   syncStatus: string | undefined,

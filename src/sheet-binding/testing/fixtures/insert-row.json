@@ -1,0 +1,337 @@
+[
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   2
+  ],
+  "value": [
+   {
+    "ct": {
+     "fa": "General",
+     "t": "g"
+    },
+    "tb": "1"
+   },
+   {
+    "ct": {
+     "fa": "General",
+     "t": "g"
+    },
+    "tb": "1"
+   },
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   3
+  ],
+  "value": [
+   {
+    "ct": {
+     "fa": "General",
+     "t": "g"
+    },
+    "v": "2",
+    "tb": "1",
+    "m": "2"
+   },
+   {
+    "ct": {
+     "fa": "General",
+     "t": "g"
+    },
+    "v": "2",
+    "tb": "1",
+    "m": "2"
+   },
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   4
+  ],
+  "value": [
+   {
+    "ct": {
+     "fa": "General",
+     "t": "g"
+    },
+    "v": "1",
+    "tb": "1",
+    "m": "1"
+   },
+   {
+    "ct": {
+     "fa": "General",
+     "t": "g"
+    },
+    "v": "1",
+    "tb": "1",
+    "m": "1"
+   },
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   5
+  ],
+  "value": [
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   6
+  ],
+  "value": [
+   {
+    "v": 10,
+    "f": "=SUM(A1:A5)",
+    "ct": {
+     "fa": "General",
+     "t": "g"
+    },
+    "tb": "1",
+    "m": "10"
+   },
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   7
+  ],
+  "value": [
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   8
+  ],
+  "value": [
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   9
+  ],
+  "value": [
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   10
+  ],
+  "value": [
+   null,
+   null,
+   null,
+   null,
+   null
+  ]
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "config",
+   "rowhidden_manual"
+  ],
+  "value": {}
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "config",
+   "rowhidden_filter"
+  ],
+  "value": {}
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "config",
+   "rowhidden"
+  ],
+  "value": {}
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "config",
+   "merge"
+  ],
+  "value": {}
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "config",
+   "rowlen"
+  ],
+  "value": {
+   "2": 19
+  }
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "config",
+   "cellFormatRanges"
+  ],
+  "value": [
+   {
+    "row": [
+     2,
+     2
+    ],
+    "column": [
+     0,
+     1
+    ],
+    "tb": "1",
+    "ct": {
+     "fa": "General",
+     "t": "g"
+    }
+   }
+  ]
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "calcChain"
+  ],
+  "value": [
+   {
+    "r": 6,
+    "c": 0,
+    "id": "s1"
+   }
+  ]
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "luckysheet_conditionformat_save"
+  ],
+  "value": []
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "luckysheet_alternateformat_save"
+  ],
+  "value": []
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "dataVerification"
+  ],
+  "value": {}
+ },
+ {
+  "op": "add",
+  "path": [
+   "luckysheetfile",
+   0,
+   "hyperlink"
+  ],
+  "value": {}
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "row"
+  ],
+  "value": 11
+ }
+]

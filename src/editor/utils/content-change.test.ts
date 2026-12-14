@@ -8,6 +8,7 @@ import {
   computeHasContent,
   createContentChangeNotifier,
 } from './content-change';
+import { createSheetStore, initSheet } from '../../sheet-store';
 
 const ID = 'dsheet-1';
 
@@ -225,5 +226,80 @@ describe('createContentChangeNotifier (A1 coalescing)', () => {
       userEdited: false,
       fingerprint: null,
     });
+  });
+});
+
+describe('content signals for a v2 sheet', () => {
+  const v2Doc = () => {
+    const doc = new Y.Doc();
+    initSheet(doc, ID, [
+      { id: 'T', name: 'Sheet1', rows: ['r0'], cols: ['c0'] },
+    ]);
+    return doc;
+  };
+
+  it('a new v2 sheet has no content, a cell or a format gives it content', () => {
+    const doc = v2Doc();
+    expect(computeHasContent(doc, ID)).toBe(false);
+    const store = createSheetStore(doc, ID, { getFingerprint: () => '' });
+    store.apply([
+      {
+        op: 'setFormat',
+        tab: 'T',
+        cells: [{ row: 'r0', col: 'c0', props: { bl: 1 } }],
+      },
+    ]);
+    expect(computeHasContent(doc, ID)).toBe(true);
+    store.apply([
+      {
+        op: 'setFormat',
+        tab: 'T',
+        cells: [{ row: 'r0', col: 'c0', props: { bl: null } }],
+      },
+    ]);
+    expect(computeHasContent(doc, ID)).toBe(false);
+    store.apply([
+      {
+        op: 'setCells',
+        tab: 'T',
+        cells: [{ row: 'r0', col: 'c0', content: { v: 1 } }],
+      },
+    ]);
+    expect(computeHasContent(doc, ID)).toBe(true);
+  });
+
+  it('a second v2 tab is content', () => {
+    const doc = v2Doc();
+    const store = createSheetStore(doc, ID, { getFingerprint: () => '' });
+    store.apply([
+      {
+        op: 'addTab',
+        tab: 'U',
+        name: 'Sheet2',
+        after: 'T',
+        rows: ['r0'],
+        cols: ['c0'],
+      },
+    ]);
+    expect(computeHasContent(doc, ID)).toBe(true);
+  });
+
+  it('store results, clean-up and init are not user edits; a store edit is', () => {
+    const doc = new Y.Doc();
+    const tracker = attachUserEditTracker(doc, () => null);
+    initSheet(doc, ID, [
+      { id: 'T', name: 'Sheet1', rows: ['r0'], cols: ['c0'] },
+    ]);
+    const store = createSheetStore(doc, ID, { getFingerprint: () => '' });
+    store.writeResults('T', [{ row: 'r0', col: 'c0', result: { v: 1 } }]);
+    expect(tracker.userEdited()).toBe(false);
+    store.apply([
+      {
+        op: 'setCells',
+        tab: 'T',
+        cells: [{ row: 'r0', col: 'c0', content: { v: 1 } }],
+      },
+    ]);
+    expect(tracker.userEdited()).toBe(true);
   });
 });

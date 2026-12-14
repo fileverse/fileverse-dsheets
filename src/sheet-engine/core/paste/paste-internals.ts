@@ -1,4 +1,4 @@
-import _, { isObject } from 'lodash';
+import _ from 'lodash';
 import { newRuleId } from '../modules/cf-rule-key';
 import { Context, getFlowdata } from '../context';
 import {
@@ -7,6 +7,7 @@ import {
   insertUpdateFunctionGroup,
 } from '../modules/formula';
 import { getdatabyselection } from '../modules/cell';
+import { storeCryptoResult } from '../modules/formula-common';
 import { update, genarate } from '../modules/format';
 import { normalizeSelection } from '../modules/selection';
 import { Cell, CellMatrix, HyperlinkEntry } from '../types';
@@ -343,7 +344,7 @@ const handleFormulaOnPaste = (ctx: Context, d: any) => {
   for (let r = 0; r < d.length; r += 1) {
     const x = d[r];
     for (let c = 0; c < d[0].length; c += 1) {
-      const value = isObject(d[r][c]) ? d[r][c]?.v : d[r][c];
+      const value = _.isObject(d[r][c]) ? d[r][c]?.v : d[r][c];
       if (value && String(value).startsWith('=')) {
         const cell: Cell = {};
         const [, v, f] = execfunction(
@@ -359,6 +360,7 @@ const handleFormulaOnPaste = (ctx: Context, d: any) => {
         cell.v = v;
         cell.f = f;
         cell.m = v.toString();
+        storeCryptoResult(cell);
         x[c] = cell;
 
         changes.push({
@@ -521,7 +523,7 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
         } else if (
           value &&
           typeof value === 'object' &&
-          !isObject(value.v) &&
+          !_.isObject(value.v) &&
           typeof value.v === 'string'
         ) {
           const generated = genarate(value.v);
@@ -1965,6 +1967,7 @@ export function pasteHandlerOfCopyPaste(
                 } else {
                   value.m = String(funcV[1]);
                   value.v = String(funcV[1]);
+                  storeCryptoResult(value);
                 }
               } else if (funcV[3]) {
                 value.error = funcV[3];
@@ -2262,6 +2265,7 @@ export function handleFormulaStringPaste(ctx: Context, formulaStr: string) {
   d[r][c]!.m = isDataBlockRespose ? 'Loading...' : val.toString();
   d[r][c]!.v = val;
   d[r][c]!.f = formulaStr;
+  storeCryptoResult(d[r][c]);
   // Persist the pasted formula; afterUpdateCell below only runs for data-block
   // results, so ordinary formulas never reached Yjs (B6).
   ctx.hooks.updateCellYdoc?.([

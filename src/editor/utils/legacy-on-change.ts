@@ -31,3 +31,22 @@ export function createLegacyOnChangeThrottle<TData>(
     { leading: false, trailing: true },
   );
 }
+
+const STORE_DATA_WARNING =
+  'dsheet: onChange reports no sheet data for a v2 sheet; use onContentUpdate or onContentChange';
+
+/**
+ * The legacy `onChange` data of a v2 sheet: none. The returned builder warns
+ * the first time it is called, outside production.
+ */
+export function legacyStoreData(onWarn: (message: string) => void) {
+  let warned = false;
+  return (): { data: [] } => {
+    // Left in the library build: the host's bundler decides what production is.
+    if (!warned && process.env.NODE_ENV !== 'production') {
+      warned = true;
+      onWarn(STORE_DATA_WARNING);
+    }
+    return { data: [] };
+  };
+}

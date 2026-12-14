@@ -1,3 +1,4 @@
+import { BroadcastSync } from './broadcast-sync';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { DSheetEditor, CommentAction, remapCommentAnchors } from '../../src/index';
@@ -24,6 +25,7 @@ import { useMediaQuery } from 'usehooks-ts';
 import { crypto as cryptoUtils } from './crypto';
 import { collabStore } from './storage/collab-store';
 import {
+  getInviteURL,
   getKeyFromURLParams,
   getSheetIdFromURL,
   setURLParams,
@@ -86,6 +88,22 @@ function App() {
     },
     [],
   );
+
+  // --- Store mode (?store=1): new sheets are v2. Tabs sync over the collaboration
+  // server when collaboration is on, otherwise over a BroadcastChannel ---
+  const [storeMode] = useState(
+    () => new URLSearchParams(window.location.search).get('store') === '1',
+  );
+  const [createdHere] = useState(() => !getSheetIdFromURL());
+  // Each tab keeps its own local copy of each sheet in store mode, so tabs only share
+  // edits through sync. One database must hold one sheet: v2 tab types carry no sheet ID.
+  const [tabStoreId] = useState(() => {
+    if (!storeMode) return undefined;
+    const saved = sessionStorage.getItem('dsheet-demo-tab');
+    const id = saved ?? crypto.randomUUID().slice(0, 8);
+    sessionStorage.setItem('dsheet-demo-tab', id);
+    return `tab-${id}`;
+  });
 
   // --- Sheet identity ---
   const [dsheetId] = useState<string>(() => {
@@ -211,10 +229,10 @@ function App() {
 
   const isOwnerEdSecretSet = Boolean(import.meta.env.VITE_OWNER_ED_SECRET);
 
-  // Restore saved collab config on mount
+  // Restore saved collab config on mount, only for the sheet it was started on
   useEffect(() => {
     const stored = collabStore.getCollabConf();
-    if (stored) {
+    if (stored && stored.sheetId === dsheetId) {
       setCollabRoomKey(stored.roomKey);
       setCollaborationId(stored.roomId);
       setUsernameState(stored.username);
@@ -226,7 +244,7 @@ function App() {
       });
       setCollabEnabled(true);
     }
-  }, []);
+  }, [dsheetId]);
 
   // Auto-join from URL params (invite link)
   useEffect(() => {
@@ -264,6 +282,7 @@ function App() {
       wsUrl: import.meta.env.VITE_COLLAB_WS_URL,
       isOwner: true,
       username: name,
+      sheetId: dsheetId,
       ...extras,
     });
 
@@ -274,7 +293,12 @@ function App() {
     setCollabExtras(extras);
     setCollabEnabled(true);
 
-    const inviteUrl = `${window.location.origin}${window.location.pathname}?collaborationId=${newCollabId}&sheet=${dsheetId}#key=${privateKeyBase64}`;
+    const inviteUrl = getInviteURL({
+      roomId: newCollabId,
+      roomKey: privateKeyBase64,
+      sheetId: dsheetId,
+      storeMode,
+    });
     await navigator.clipboard.writeText(inviteUrl).catch(() => { });
 
     toast({
@@ -308,6 +332,8 @@ function App() {
         roomId: collaborationId,
         wsUrl: import.meta.env.VITE_COLLAB_WS_URL,
         isOwner: collabIsOwner,
+        // Connect on open: a joining window has no sheet to edit until the room hydrates it.
+        livePresence: true,
         ownerEdSecret: collabExtras.ownerEdSecret,
         contractAddress: collabExtras.contractAddress,
         ownerAddress: collabExtras.ownerAddress,
@@ -347,6 +373,9 @@ function App() {
   const renderNavbar = useCallback((editorValues?: any): JSX.Element => {
     return (
       <>
+        {storeMode && !collabEnabled && (
+          <BroadcastSync ydoc={editorValues?.ydocRef?.current} room={dsheetId} />
+        )}
         <div className="flex items-center gap-[12px]">
           <IconButton variant={'ghost'} icon="Menu" size="md" />
           <div className="relative truncate inline-block xl:!max-w-[300px] !max-w-[108px] color-bg-default text-[14px] font-medium leading-[20px]">
@@ -436,7 +465,12 @@ function App() {
                     <Button
                       variant={'ghost'}
                       onClick={async () => {
-                        const inviteUrl = `${window.location.origin}${window.location.pathname}?collaborationId=${collaborationId}&sheet=${dsheetId}#key=${collabRoomKey}`;
+                        const inviteUrl = getInviteURL({
+                          roomId: collaborationId,
+                          roomKey: collabRoomKey,
+                          sheetId: dsheetId,
+                          storeMode,
+                        });
                         await navigator.clipboard.writeText(inviteUrl).catch(() => { });
                         toast({ title: 'Invite link copied', variant: 'success', toastType: 'mini', iconType: 'icon' });
                       }}
@@ -472,14 +506,15 @@ function App() {
         </div>
       </>
     );
-  }, [title, collabEnabled, collabStatus, collabIsOwner, collaborationId, collabRoomKey, username, isMediaMax1280px, isOwnerEdSecretSet]);
+  }, [title, collabEnabled, collabStatus, collabIsOwner, collaborationId, collabRoomKey, username, isMediaMax1280px, isOwnerEdSecretSet, storeMode, dsheetId]);
 
   const [isNewSheet, setIsNewSheet] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => setIsNewSheet(true), 5000);
+    if (storeMode && !createdHere) return undefined;
+    const timer = setTimeout(() => setIsNewSheet(true), storeMode ? 0 : 5000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [storeMode, createdHere]);
 
   // @ts-expect-error demo proxy
   window.NEXT_PUBLIC_PROXY_BASE_URL = 'https://staging-api-proxy-ca4268d7d581.herokuapp.com';
@@ -504,12 +539,15 @@ function App() {
                 renderNavbar={renderNavbar}
                 {...chromeVisibility}
                 dsheetId={dsheetId}
+                localStoreId={tabStoreId && `${tabStoreId}-${dsheetId}`}
                 onChange={handleSheetChange}
                 sheetEditorRef={setSheetEditorHandle}
                 onCopySheetLink={onCopySheetLink}
                 enableIndexeddbSync={true}
                 isAuthorized={false}
                 isNewSheet={isNewSheet}
+                sheetStore={storeMode}
+                onSheetStoreEvent={(event) => console.info('[sheet-store]', JSON.stringify(event))}
                 collaboration={collaboration}
                 commentsConfig={{
                   commentsData,

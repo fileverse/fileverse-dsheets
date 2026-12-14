@@ -53,6 +53,8 @@ export type FormulaAsyncEvalJob = {
   impactedByCircular: string[];
   cycleNodes: string[];
   workerSnapshotKey: string;
+  /** Its results leave each cell's number format as it is. */
+  keepFormats?: boolean;
   /**
    * Set on a forced full pass: the dependency-graph epoch it started at. The
    * last chunk marks the graph complete if the epoch is unchanged (C8).
@@ -63,6 +65,34 @@ export type FormulaAsyncEvalJob = {
   debug?: FormulaEvalDebug;
 };
 
+/** The job a chunk was read from, and the index it started at. */
+export type FormulaEvalChunkFrom = { jobKey: string; startIndex: number };
+
+/**
+ * Whether a chunk read from `chunkFrom` may be applied to the live job. One
+ * read from a job since replaced, even by a job of the same size, is dropped.
+ */
+export function chunkAppliesToJob(
+  liveJob: Pick<FormulaAsyncEvalJob, 'workerSnapshotKey' | 'nextIndex'>,
+  chunkFrom: FormulaEvalChunkFrom,
+): boolean {
+  return (
+    liveJob.workerSnapshotKey === chunkFrom.jobKey &&
+    liveJob.nextIndex === chunkFrom.startIndex
+  );
+}
+
+/**
+ * Marks the queued values from `from` on, so applying them leaves each cell's
+ * number format as it is.
+ */
+export function keepQueuedFormats(
+  queued: Array<{ keepFormat?: boolean }>,
+  from = 0,
+) {
+  for (let i = from; i < queued.length; i += 1) queued[i].keepFormat = true;
+}
+
 export function isFormulaEvalPending(ctx: {
   isFormulaCalculating?: boolean;
   formulaAsyncEval?: FormulaAsyncEvalJob | null;
@@ -71,7 +101,7 @@ export function isFormulaEvalPending(ctx: {
 }
 
 const WORKER_UNSAFE_FORMULA_RE =
-  /\b(SEQUENCE|FILTER|SORT|SORTBY|UNIQUE|TRANSPOSE|ARRAYFORMULA|INDIRECT|OFFSET|INDEX|SPARKLINE)\s*\(/i;
+  /\b(SEQUENCE|FILTER|SORT|SORTBY|UNIQUE|TRANSPOSE|ARRAYFORMULA|INDIRECT|OFFSET|INDEX|SPARKLINE|EOA|ETHERSCAN|FLVURL)\s*\(/i;
 
 /**
  * The worker snapshot evaluator intentionally handles only scalar formulas that

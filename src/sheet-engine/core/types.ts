@@ -1,4 +1,5 @@
 import { Patch as ImmerPatch } from 'immer';
+import type { CommentAnchorRestore } from './settings';
 import { PatchOptions } from './utils';
 import type { CellFormatRange } from './utils/range-format';
 
@@ -209,6 +210,9 @@ export type LiveQueryData = {
 
 export type Sheet = {
   name: string;
+  /** Row and column IDs of a sheet bound to the sheet store, in grid order. */
+  rowIds?: string[];
+  colIds?: string[];
   config?: SheetConfig;
   order?: number;
   color?: string;
@@ -350,6 +354,8 @@ export type History = {
   patches: ImmerPatch[];
   inversePatches: ImmerPatch[];
   options?: PatchOptions;
+  /** Comment threads are kept outside the patches. */
+  commentAnchorRestores?: CommentAnchorRestore[];
 };
 
 export type Freezen = {

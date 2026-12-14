@@ -18,6 +18,7 @@ import {
   parseDefinedNamesFromXlsxBuffer,
   type ExcelDefinedNameEntry,
 } from './xlsx-defined-names';
+import { normalizeXlsxNamespaces } from './xlsx-normalize-namespaces';
 
 /**
  * Pure xlsx parse/decorate/compact pipeline. No DOM, no React, no Yjs, no UI —
@@ -235,6 +236,26 @@ function buildCellrange(ref: string): unknown[] | null {
       column_select: true,
     };
   });
+}
+
+/**
+ * Give a formula cell with a numeric cached result the shape the engine writes
+ * after a recalc: numeric `v`, and `m` in the cell's number format. luckyexcel
+ * leaves `v` as the raw string and sets no `m`.
+ */
+function applyCachedNumericResult(v: any, isDateFormat: boolean): void {
+  const result = Number(v.v);
+  const fa: string = v.ct?.fa || 'General';
+  if (v.v === '' || !Number.isFinite(result) || fa === '@') return;
+  try {
+    v.m = SSF.format(fa, result);
+  } catch {
+    return; // malformed format string: leave the cell as it was
+  }
+  v.v = result;
+  const type = isDateFormat ? 'd' : fa === 'General' ? 'g' : 'n';
+  v.ct = { ...v.ct, fa, t: type };
+  if (v.ht == null) v.ht = 2;
 }
 
 /** Map ExcelJS dxf style to project format (textColor, cellColor, bold, italic, underline, strikethrough) */
@@ -633,7 +654,13 @@ export async function parseXlsxWorkbook(
   file: File,
   settings?: XlsxParseSettings,
 ): Promise<XlsxParsedWorkbook> {
-  const arrayBuffer = await file.arrayBuffer();
+  const originalBuffer = await file.arrayBuffer();
+  const arrayBuffer = await normalizeXlsxNamespaces(originalBuffer);
+  // luckyexcel reads the File itself, so it needs the rewritten copy too.
+  const parserFile =
+    arrayBuffer === originalBuffer
+      ? file
+      : new File([arrayBuffer], file.name, { type: file.type });
   const transformExcelToLucky = LuckyExcel.transformExcelToLucky;
 
   const warnings: XlsxImportWarning[] = [];
@@ -687,14 +714,16 @@ export async function parseXlsxWorkbook(
       }
     >
   > = {};
+  /** Formula cells whose cached result is a number (a date is one too). */
+  const numericFormulasBySheet: Record<number, Set<string>> = {};
   // Raw image data keyed by 0-based sheet index.
   // Pixel positions are deferred to sheets.map where FortuneSheet
   // column/row dimensions are available.
   const imagesBySheet: Record<number, RawSheetImage[]> = {};
 
-  workbook.eachSheet((ws, sheetIndex) => {
-    const idx = sheetIndex - 1; // exceljs is 1-based
-
+  // Index by tab position, which is the order luckyexcel returns sheets in.
+  // `ws.id` is Excel's sheetId and does not follow tab order.
+  workbook.worksheets.forEach((ws, idx) => {
     // Hyperlinks
     const sheetHyperlinks: Record<
       string,
@@ -737,9 +766,18 @@ export async function parseXlsxWorkbook(
         un?: number;
       }
     > = {};
+    const numericFormulas = new Set<string>();
+    numericFormulasBySheet[idx] = numericFormulas;
     ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
         const key = `${rowNumber - 1}_${colNumber - 1}`;
+
+        // The result type comes from exceljs: luckyexcel reports every cached
+        // value as a string, so text such as "007" would look numeric.
+        const result: unknown = cell.formula ? cell.result : undefined;
+        if (typeof result === 'number' || result instanceof Date) {
+          numericFormulas.add(key);
+        }
 
         if (cell.hyperlink) {
           sheetHyperlinks[key] = [
@@ -884,12 +922,12 @@ export async function parseXlsxWorkbook(
       unsupportedFilterWarningReported = true;
       warnings.push({ code: 'filters-unsupported' });
     }
-  }); // close workbook.eachSheet
+  }); // close workbook.worksheets.forEach
 
   const exportJson = await new Promise<{
     sheets: Sheet[];
     info?: { name?: string };
-  }>((resolve) => transformExcelToLucky(file, resolve));
+  }>((resolve) => transformExcelToLucky(parserFile, resolve));
 
   let sheets = exportJson.sheets;
   sheets.forEach((sheet, sheetIndex) => {
@@ -1076,6 +1114,12 @@ export async function parseXlsxWorkbook(
           if (fa && !isDateCache.has(fa)) {
             isDateCache.set(fa, SSF.is_date(fa));
           }
+          if (cell.v.f && numericFormulasBySheet[sheetIndex]?.has(key)) {
+            applyCachedNumericResult(
+              cell.v,
+              Boolean(fa && isDateCache.get(fa)),
+            );
+          }
 
           if (!cell.v.f && fa && isDateCache.get(fa)) {
             const numV =
@@ -1189,7 +1233,10 @@ export async function parseXlsxWorkbook(
           const fStr = String(v.f);
           if (!fStr.startsWith('=')) v.f = `=${fStr}`;
           if (v.ct?.t !== 'd') {
-            v.ct = { ...(v.ct ?? {}), t: 'str' };
+            // A numeric result was already typed in the celldata pass.
+            if (typeof v.v !== 'number') {
+              v.ct = { ...(v.ct ?? {}), t: 'str' };
+            }
             pushCalcChainOnce(r, c);
           }
         }

@@ -173,6 +173,7 @@ const SheetOverlay: React.FC = () => {
     context.luckysheetCellUpdate.length,
     refs.globalCache.undoList.length,
     refs.globalCache.redoList.length,
+    context.storeHistory,
     flowdataForQuickSearchDeps,
   ]);
   // Rect for the "Specific range" scope border in Find & Replace
@@ -241,6 +242,7 @@ const SheetOverlay: React.FC = () => {
     context.zoomRatio,
     refs.globalCache.undoList.length,
     refs.globalCache.redoList.length,
+    context.storeHistory,
     flowdataForQuickSearchDeps,
   ]);
 

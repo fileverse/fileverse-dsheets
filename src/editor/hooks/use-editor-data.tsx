@@ -11,7 +11,12 @@ import type { DataBlockEvent } from '../types';
 import { readYdocSheetField, ySheetArrayToPlain } from '../utils/update-ydoc';
 import { migrateSheetArrayIfNeeded } from '../utils/migrate-new-yjs';
 import { isFormatLocked } from '../utils/format-gate';
-import { applyCommentMarkers } from '../utils/apply-comment-markers';
+import { readBootstrapSheets } from '../utils/bootstrap-sheets';
+import type { SheetMode } from '../utils/sheet-mode';
+import {
+  applyCommentMarkers,
+  stampLiveCommentMarkers,
+} from '../utils/apply-comment-markers';
 import {
   applyYdocCommentAnchors,
   getCommentAnchorsYMap,
@@ -55,6 +60,7 @@ export const useEditorData = (
   onDataBlockEvent?: (event: DataBlockEvent) => void,
   allowComments?: boolean,
   collabEnabled = false,
+  sheetMode: SheetMode = 'v1',
 ) => {
   const [sheetData, setSheetData] = useState<Sheet[]>([]);
   const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
@@ -112,11 +118,7 @@ export const useEditorData = (
     // Overlay only: mutate `ps` on the live Immer draft. Never replace
     // luckysheetfile / currentDataRef or remount — that rewrites cell data
     // after row/column drag and duplicates or drops values.
-    setContext((ctx: any) => {
-      if (ctx?.luckysheetfile) {
-        applyCommentMarkers(ctx.luckysheetfile, anchored, allow);
-      }
-    });
+    stampLiveCommentMarkers(setContext, anchored, allow);
     return true;
   }, [commentsForMarkers, sheetEditorRef]);
 
@@ -152,27 +154,24 @@ export const useEditorData = (
     if (dataInitialized.current) return;
 
     try {
-      const sheetArray = ydocRef.current.getArray(dsheetId);
-      if (!isFormatLocked(ydocRef.current, dsheetId)) {
-        migrateSheetArrayIfNeeded(ydocRef.current, sheetArray);
-      }
-
-      const plain = ySheetArrayToPlain(
-        // @ts-ignore
-        sheetArray as Y.Array<Y.Map>,
-      );
+      const plain = readBootstrapSheets(ydocRef.current, dsheetId, sheetMode);
+      const isV1 = sheetMode === 'v1';
 
       // A collaboration-only new room may legitimately have no local baseline;
       // wait for its first durable hydration rather than mounting default data.
-      if (!shouldRenderBootstrappedWorkbook(collabEnabled, plain.length)) {
+      if (
+        !shouldRenderBootstrappedWorkbook(collabEnabled, plain.length, !isV1)
+      ) {
         return;
       }
 
       const anchoredCommentData = commentsForMarkers(commentDataRef.current);
       applyCommentMarkers(plain, anchoredCommentData, allowCommentsRef.current);
       currentDataRef.current = plain;
-      initialiseLiveQueryData(plain);
-      syncDataBlockCalcFromPlain(plain);
+      if (isV1) {
+        initialiseLiveQueryData(plain);
+        syncDataBlockCalcFromPlain(plain);
+      }
       dataInitialized.current = true;
       setIsDataLoaded(true);
 
@@ -191,6 +190,7 @@ export const useEditorData = (
     syncDataBlockCalcFromPlain,
     commentsForMarkers,
     ydocRef,
+    sheetMode,
   ]);
 
   // Stamp markers onto the live workbook. Comments often arrive before the
@@ -243,7 +243,7 @@ export const useEditorData = (
 
   // Attach listener for YJS data changes
   useEffect(() => {
-    if (!ydocRef.current || !dsheetId) return;
+    if (!ydocRef.current || !dsheetId || sheetMode !== 'v1') return;
     const sheetArray = ydocRef.current.getArray(dsheetId);
 
     // How many cell changes to handle surgically before falling back to a full remount.
@@ -1237,6 +1237,7 @@ export const useEditorData = (
     sheetEditorRef,
     syncDataBlockCalcFromPlain,
     commentsForMarkers,
+    sheetMode,
   ]);
 
   // Rebuild the full plain snapshot from the current Yjs doc and force a Workbook
@@ -1245,6 +1246,7 @@ export const useEditorData = (
   // state. Returns true when a rebuild was performed.
   const rehydrateWorkbookFromYdoc = useCallback(
     (reason = 'host'): boolean => {
+      if (sheetMode !== 'v1') return true;
       if (!ydocRef.current || !dsheetId) return false;
 
       try {
@@ -1290,6 +1292,7 @@ export const useEditorData = (
       initialiseLiveQueryData,
       setForceSheetRender,
       commentsForMarkers,
+      sheetMode,
     ],
   );
 

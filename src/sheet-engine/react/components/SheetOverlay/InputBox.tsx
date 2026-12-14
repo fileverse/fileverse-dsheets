@@ -83,6 +83,11 @@ import {
 import { matchUndoRedoShortcut } from '@sheet-engine/core/events/keyboard-shortcut-utils';
 import { isFormulaSegmentBoundaryKey } from './formula-segment-boundary';
 import { LucideIcon } from './LucideIcon';
+import {
+  editedCellKey,
+  followCell,
+  followEditedCell,
+} from '../../../../sheet-binding/follow-ids';
 
 /** Extra right padding when content (+ this) is wider than the cell (see .luckysheet-input-box-inner base horizontal padding 2px). */
 const CELL_EDIT_INPUT_EXTRA_RIGHT_PX = 10;
@@ -483,6 +488,9 @@ const InputBox: React.FC = () => {
   const lastKeyDownEventRef = useRef<KeyboardEvent | null>(null);
   const prevCellUpdate = usePrevious<any[]>(context.luckysheetCellUpdate);
   const prevSheetId = usePrevious<string>(context.currentSheetId);
+  // With row and column IDs, the edited cell is the same cell after a collaborator's insert above it.
+  const editorCell = editedCellKey(context);
+  const prevEditorCell = usePrevious<string | null>(editorCell);
   const [isHidenRC, setIsHidenRC] = useState<boolean>(false);
   const [isInputBoxActive, setIsInputBoxActive] = useState(false);
   const [activeCell, setActiveCell] = useState<string>('');
@@ -494,6 +502,7 @@ const InputBox: React.FC = () => {
     top: number;
   } | null>(null);
   const [frozenPosition, setFrozenPosition] = useState({ left: 0, top: 0 });
+  const frozenCellRef = useRef<unknown[] | null>(null);
   const firstSelection = context.luckysheet_select_save?.[0];
   const [firstSelectionActiveCell, setFirstSelectionActiveCell] = useState<any>(
     {},
@@ -701,7 +710,8 @@ const InputBox: React.FC = () => {
       // Same cell as last applied layout pass: never re-hydrate from sheet or move
       // the caret (avoids jump-to-end on every luckysheetfile/selection-driven rerun).
       if (
-        _.isEqual(prevCellUpdate, context.luckysheetCellUpdate) &&
+        (_.isEqual(prevCellUpdate, context.luckysheetCellUpdate) ||
+          (editorCell !== null && editorCell === prevEditorCell)) &&
         prevSheetId === context.currentSheetId
       ) {
         return;
@@ -1004,6 +1014,27 @@ const InputBox: React.FC = () => {
     }
   }, [context.luckysheetCellUpdate, refs.cellInput, startsWithFormula]);
 
+  // A collaborator's rows or columns moved the edited cell: the formula anchor moves with it.
+  useLayoutEffect(() => {
+    if (editorCell === null || editorCell !== prevEditorCell) return;
+    const update = context.luckysheetCellUpdate;
+    formulaAnchorCellRef.current = followCell(
+      formulaAnchorCellRef.current,
+      prevCellUpdate,
+      update,
+    );
+    suppressAnchorSelectionSyncRef.current = followCell(
+      suppressAnchorSelectionSyncRef.current,
+      prevCellUpdate,
+      update,
+    );
+  }, [
+    editorCell,
+    prevEditorCell,
+    prevCellUpdate,
+    context.luckysheetCellUpdate,
+  ]);
+
   // Clear stale formula range visuals/state when editing target cell changes.
   // This prevents previous formula range highlights from leaking into a new
   // input session on a different cell.
@@ -1011,7 +1042,8 @@ const InputBox: React.FC = () => {
     if (
       _.isEmpty(context.luckysheetCellUpdate) ||
       _.isEmpty(prevCellUpdate) ||
-      _.isEqual(prevCellUpdate, context.luckysheetCellUpdate)
+      _.isEqual(prevCellUpdate, context.luckysheetCellUpdate) ||
+      (editorCell !== null && editorCell === prevEditorCell)
     ) {
       return;
     }
@@ -1026,7 +1058,13 @@ const InputBox: React.FC = () => {
       ctx.formulaCache.rangedrag_row_start = false;
       ctx.formulaCache.rangechangeindex = undefined;
     });
-  }, [context.luckysheetCellUpdate, prevCellUpdate, setContext]);
+  }, [
+    context.luckysheetCellUpdate,
+    prevCellUpdate,
+    setContext,
+    editorCell,
+    prevEditorCell,
+  ]);
 
   // 当选中行列是处于隐藏状态的话则不允许编辑
   useEffect(() => {
@@ -1602,16 +1640,24 @@ const InputBox: React.FC = () => {
           !!context.formulaCache.rangetosheet &&
           context.formulaCache.rangetosheet !== context.currentSheetId;
         suppressAnchorSelectionSyncRef.current = [anchorRow, anchorCol];
+        const editedKey = editedCellKey(context);
+        const editedAt = context.luckysheetCellUpdate;
         setTimeout(() => {
           setContext((draftCtx) => {
-            draftCtx.luckysheetCellUpdate = [anchorRow, anchorCol];
+            const [row, col] = followEditedCell(
+              draftCtx,
+              [anchorRow, anchorCol],
+              editedKey,
+              editedAt,
+            );
+            draftCtx.luckysheetCellUpdate = [row, col];
             // On a foreign sheet, keep the pick selection — do not snap yellow to
             // the origin cell's row/col (that would select the wrong sheet's cell).
             if (!onForeignSheet) {
               snapSheetSelectionFocusToCellPreserveMultiRange(
                 draftCtx,
-                anchorRow,
-                anchorCol,
+                row,
+                col,
               );
             }
             // Reference before delimiter is complete; clear the active range-select
@@ -1762,14 +1808,22 @@ const InputBox: React.FC = () => {
             !!context.formulaCache.rangetosheet &&
             context.formulaCache.rangetosheet !== context.currentSheetId;
           suppressAnchorSelectionSyncRef.current = [anchorRow, anchorCol];
+          const editedKey = editedCellKey(context);
+          const editedAt = context.luckysheetCellUpdate;
           setTimeout(() => {
             setContext((draftCtx) => {
-              draftCtx.luckysheetCellUpdate = [anchorRow, anchorCol];
+              const [row, col] = followEditedCell(
+                draftCtx,
+                [anchorRow, anchorCol],
+                editedKey,
+                editedAt,
+              );
+              draftCtx.luckysheetCellUpdate = [row, col];
               if (!onForeignSheet) {
                 snapSheetSelectionFocusToCellPreserveMultiRange(
                   draftCtx,
-                  anchorRow,
-                  anchorCol,
+                  row,
+                  col,
                 );
               }
               // Same as segment boundary: avoid rangeSetValue effect inserting the
@@ -2491,12 +2545,42 @@ const InputBox: React.FC = () => {
         const initialTop =
           containerRect.top + (firstSelection.top || 0) - context.scrollTop;
         setFrozenPosition({ left: initialLeft, top: initialTop });
+        frozenCellRef.current = context.luckysheetCellUpdate;
         setIsInputBoxActive(true);
       }
     }
   }, [
     firstSelection,
     context.rangeDialog?.show,
+    context.luckysheetCellUpdate,
+    isInputBoxActive,
+    context.scrollLeft,
+    context.scrollTop,
+    refs.cellArea,
+  ]);
+
+  // A collaborator's insert or delete can move the edited cell; follow it once the selection is drawn there.
+  useEffect(() => {
+    const update = context.luckysheetCellUpdate;
+    if (!isInputBoxActive || !firstSelection || update.length !== 2) return;
+    if (_.isEqual(frozenCellRef.current, update)) return;
+    if (
+      firstSelection.row_focus !== update[0] ||
+      firstSelection.column_focus !== update[1] ||
+      firstSelection.top == null
+    )
+      return;
+    const canvasContainer = refs.cellArea.current;
+    if (!canvasContainer) return;
+    const containerRect = canvasContainer.getBoundingClientRect();
+    frozenCellRef.current = update;
+    setFrozenPosition({
+      left:
+        containerRect.left + (firstSelection.left || 0) - context.scrollLeft,
+      top: containerRect.top + (firstSelection.top || 0) - context.scrollTop,
+    });
+  }, [
+    firstSelection,
     context.luckysheetCellUpdate,
     isInputBoxActive,
     context.scrollLeft,

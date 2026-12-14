@@ -10,7 +10,7 @@ import {
   unavailableDsheetContentSnapshot,
 } from '../../persistence-utils';
 import { migrateSheetArrayIfNeeded } from '../utils/migrate-new-yjs';
-import { isFormatLocked } from '../utils/format-gate';
+import { formatLockedFor, isFormatLocked } from '../utils/format-gate';
 import {
   PersistenceSupersededError,
   waitForBootstrapOrAbandon,
@@ -38,6 +38,8 @@ export const useEditorSync = (
   onRemoteApplied?: (update: Uint8Array) => void,
   onIndexedDbError?: (error: Error) => void,
   localStoreId?: string,
+  /** The `sheetStore` prop: a failed local store is reported, never seeded over. */
+  storeMode = false,
 ) => {
   // Names the local database and labels snapshots; dsheetId stays the root key.
   const storeId = localStoreId ?? dsheetId;
@@ -121,7 +123,7 @@ export const useEditorSync = (
     (generation: number) => {
       // dDoc parity: host/published state is present in the one Y.Doc before
       // SyncManager is allowed to connect.
-      if (!isFormatLocked(ydoc, dsheetId)) {
+      if (!formatLockedFor(ydoc, dsheetId)) {
         mergePublishedContentIntoYdoc(ydoc, portalContent);
       }
 
@@ -217,13 +219,13 @@ export const useEditorSync = (
             persistenceRef.current = null;
             indexeddbSyncedRef.current = false;
           }
-          if (failedPersistence) {
-            try {
-              await failedPersistence.destroy();
-            } catch {
-              // The provider is already unusable; local persistence is optional.
-            }
-          }
+          // The provider is already unusable; local persistence is optional.
+          // destroy() stops listening to the doc at once, but its promise never
+          // settles when the database never opens. Store mode does not wait for
+          // it. Without the store the wait stays: going on would seed a default
+          // sheet over one that could not be read.
+          const closed = failedPersistence?.destroy().catch(() => {});
+          if (!storeMode) await closed;
           if (generation !== bootstrapGenerationRef.current) return;
           onIndexedDbErrorRef.current?.(indexedDbError);
           // Match dDoc: keep the merged Y.Doc and continue without IndexedDB.
@@ -244,6 +246,7 @@ export const useEditorSync = (
     storeId,
     enableIndexeddbSync,
     isReadOnly,
+    storeMode,
     ydoc,
   ]);
 
@@ -370,6 +373,20 @@ export const useEditorSync = (
         ? fingerprint.getFingerprint()
         : null,
     [fingerprint],
+  );
+
+  /**
+   * True once IndexedDB, when this editor attaches it, has replayed into the
+   * doc; always true when it attaches none (read-only, sync off, no id). A
+   * bootstrap whose IndexedDB failed or timed out still ends 'synced'.
+   */
+  const isLocalStoreSynced = useCallback(
+    () =>
+      isReadOnly ||
+      !enableIndexeddbSync ||
+      !storeId ||
+      indexeddbSyncedRef.current,
+    [isReadOnly, enableIndexeddbSync, storeId],
   );
 
   /** A1 change signal, built on demand from the live doc (no encode). */
@@ -517,6 +534,7 @@ export const useEditorSync = (
     rebuildLocalStore,
     getContentSnapshot,
     getContentFingerprint,
+    isLocalStoreSynced,
     getContentChange,
     mergeContent,
     // collab

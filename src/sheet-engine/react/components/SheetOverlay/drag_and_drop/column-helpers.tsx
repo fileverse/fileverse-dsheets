@@ -24,6 +24,7 @@ import {
   remapCellFormatRanges,
 } from '../../../../core/utils/range-format';
 import { remapBorderInfo } from '../../../../core/utils/border-config-utils';
+import { moveIds } from '../../../../core/utils/axis-ids';
 import {
   buildBlockMoveIndexMap,
   getSheetCommentKeyPrefixes,
@@ -446,6 +447,13 @@ export const useColumnDragAndDrop = (
             const moved = row.splice(selectedStart, moveCount);
             row.splice(targetIndex, 0, ...moved);
           }
+          if (_sheet.colIds)
+            _sheet.colIds = moveIds(
+              _sheet.colIds,
+              selectedStart,
+              moveCount,
+              targetIndex,
+            );
 
           _sheet.data = rows;
           updateContextWithSheetData(draft, _sheet.data);

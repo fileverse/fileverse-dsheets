@@ -1,9 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type React from 'react';
+import type { SheetBinding } from '../../sheet-binding/binding';
 import * as Y from 'yjs';
 import { Sheet, WorkbookInstance } from '@sheet-engine/react';
 import { migrateSheetFactoryForImport } from '../utils/migrate-new-yjs';
-import { isFormatLocked } from '../utils/format-gate';
+import { importTarget } from '../utils/import-target';
+import { markImportFailureShown } from '../utils/import-failure';
 import { ySheetArrayToPlain } from '../utils/update-ydoc';
 import {
   parseXlsxWorkbook,
@@ -103,6 +105,8 @@ export type XlsxImportRuntimeDeps = {
   filterToastShown: boolean;
   setFilterToastShown: React.Dispatch<React.SetStateAction<boolean>>;
   handleContentPortal?: () => void;
+  /** In store mode, imports go to the sheet store as one undo step. */
+  storeBinding?: SheetBinding | null;
 };
 
 export type XlsxImportOptions = {
@@ -190,6 +194,7 @@ export async function runXlsxFileUpload(
     filterToastShown,
     setFilterToastShown,
     handleContentPortal,
+    storeBinding,
   }: XlsxImportRuntimeDeps,
   event: React.ChangeEvent<HTMLInputElement> | undefined,
   fileArg: File,
@@ -201,6 +206,17 @@ export async function runXlsxFileUpload(
     return;
   }
   const file = input?.files?.[0] || fileArg;
+
+  /** Throws when the sheet cannot be written. */
+  const findTarget = (doc: Y.Doc) =>
+    importTarget({
+      handle: sheetEditorRef.current,
+      explicit: storeBinding,
+      doc,
+      dsheetId,
+    });
+  // Refuse before the seconds spent parsing; the write asks again.
+  if (ydocRef.current) findTarget(ydocRef.current);
 
   const workbookSettings = sheetEditorRef.current?.getSettings?.();
   const parseSettings: XlsxParseSettings = {
@@ -237,6 +253,7 @@ export async function runXlsxFileUpload(
       alert(
         'Error loading the workbook. Please ensure it is a valid .xlsx file.',
       );
+      markImportFailureShown(error);
     }
     throw error;
   }
@@ -250,6 +267,35 @@ export async function runXlsxFileUpload(
 
   const sheets = parsed.sheets;
   const needsFormulaRecalc = sheetsNeedPostImportFormulaRecalc;
+
+  const target = ydocRef.current ? findTarget(ydocRef.current) : null;
+  const binding = target?.kind === 'store' ? target.binding : storeBinding;
+  if (binding) {
+    const replace = importType !== 'merge-current-dsheet';
+    if (!replace) {
+      const usedNames = new Set<string>(
+        (sheetEditorRef.current?.getAllSheets() ?? []).map((s) => s.name),
+      );
+      sheets.forEach((sheet) => {
+        sheet.name = makeUniqueSheetName(sheet.name ?? '', usedNames);
+        usedNames.add(sheet.name);
+      });
+    }
+    const [added] = binding.importSheets(sheets as never, {
+      replace,
+      names: excelEntriesToDefinedNames(
+        parsed.definedNameEntries ?? [],
+        sheets,
+      ) as never,
+    });
+    await binding.idle();
+    if (added) sheetEditorRef.current?.activateSheet({ id: added });
+    setTimeout(() => {
+      handleContentPortal?.();
+    }, 200);
+    updateDocumentTitle?.(removeFileExtension(parsed.workbookName));
+    return;
+  }
 
   if (!ydocRef.current) {
     console.error('ydocRef.current is null');
@@ -285,7 +331,6 @@ export async function runXlsxFileUpload(
   });
 
   const ydoc = ydocRef.current;
-  if (isFormatLocked(ydoc, dsheetId)) return;
   ydoc.transact(() => {
     if (importType !== 'merge-current-dsheet') {
       sheetArray.delete(0, sheetArray.length);

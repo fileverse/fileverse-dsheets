@@ -43,6 +43,7 @@ import {
   updateContextWithSheetData,
   jfrefreshgrid,
 } from '@sheet-engine/core';
+import type { History } from '@sheet-engine/core/types';
 import { clearMeasureTextCache } from '@sheet-engine/core/modules/text';
 import {
   applyCellFormatRangesToData,
@@ -73,8 +74,10 @@ import {
   FORMULA_ASYNC_CHUNK_SIZE,
   FORMULA_WORKER_CHUNK_SIZE,
   FORMULA_WORKER_THRESHOLD,
+  chunkAppliesToJob,
   isFormulaExecutionDebugEnabled,
   isFormulaWorkerUnsafe,
+  keepQueuedFormats,
 } from '@sheet-engine/core/modules/formula-async-eval';
 import {
   buildWorkerEvalInput,
@@ -83,9 +86,22 @@ import {
   invalidateFormulaWorkerSnapshot,
 } from '@sheet-engine/core/modules/formula-worker-bridge';
 import { scheduleFormulaWarmup } from '@sheet-engine/core/modules/formula-warmup';
-import { syncAndDemoteInactiveFlowdata } from '@sheet-engine/core/api/sheet-flowdata-lifecycle';
+import {
+  gridNewSheets,
+  syncAndDemoteInactiveFlowdata,
+} from '@sheet-engine/core/api/sheet-flowdata-lifecycle';
 import { ensureSheetFlowdata } from '@sheet-engine/core/api/sheet';
 import { setActiveDraftContext } from '@sheet-engine/core/utils/active-draft-context';
+import {
+  fitAxisIds,
+  setActiveAxisIds,
+} from '@sheet-engine/core/utils/axis-ids';
+import {
+  type AnchorAction,
+  runWithAnchorMoves,
+  setAnchorMoveLog,
+} from '@sheet-engine/core/utils/comment-anchor-move';
+import type { CommentAnchorMove } from '@sheet-engine/core/settings';
 import { clearRangeValuePassCache } from '@sheet-engine/core/modules/formula-range-cache';
 import { selectionCache } from '@sheet-engine/core/modules/selection';
 import {
@@ -133,6 +149,7 @@ import ContextMenu from '../ContextMenu';
 import SVGDefines from '../SVGDefines';
 import SheetTabContextMenu from '../ContextMenu/SheetTab';
 import { generateAPIs } from './api';
+import { recordedUpdater, type StoreBinding } from './store-binding';
 import { createStableHandle } from './stable-handle';
 import { applyDenominationBanner, hasDenominatedCell } from './denomination-scan';
 import { ModalProvider } from '../../context/modal';
@@ -172,6 +189,7 @@ export type WorkbookInstance = ReturnType<typeof generateAPIs>;
 
 type AdditionalProps = {
   onOp?: (op: Op[]) => void;
+  storeBinding?: StoreBinding;
   sidebarActivePanel?: string | null;
   sidebarPortalRegistry?: SidebarPortalRegistryHandle | null;
   sidebarPortalRenderers?: Record<string, SidebarPortalRenderer>;
@@ -247,6 +265,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
   (
     {
       onOp,
+      storeBinding,
       data: originalData,
       isFlvReadOnly,
       sidebarActivePanel = null,
@@ -645,17 +664,79 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
     }
 
     const setContextWithProduce = useCallback(
-      (recipe: (ctx: Context) => void, options: SetContextOptions = {}) => {
-        setContext((ctx_) => {
-          const runWithDraft = (draft: Context) => {
-            setActiveDraftContext(draft);
-            try {
-              recipe(draft);
-              triggerGroupValuesRefresh(draft);
-            } finally {
-              setActiveDraftContext(null);
+      (
+        recipe: (ctx: Context) => void,
+        // `record` with `fromStore`: a binding's recipe the store must get.
+        options: SetContextOptions & { record?: boolean } = {},
+      ) => {
+        const record =
+          storeBinding && (!options.fromStore || options.record)
+            ? storeBinding.reserve()
+            : null;
+        const axisIds = record && storeBinding ? storeBinding.idPool() : null;
+        const anchorMoves: CommentAnchorMove[] = [];
+        // Store mode undoes anchors through the store.
+        const anchors: AnchorAction | null = storeBinding
+          ? null
+          : { restores: [], done: false };
+        let historyEntry: History | undefined;
+        const runWithDraft = (draft: Context) => {
+          setActiveDraftContext(draft);
+          axisIds?.rewind();
+          setActiveAxisIds(axisIds);
+          anchorMoves.length = 0;
+          if (record) setAnchorMoveLog(anchorMoves);
+          try {
+            runWithAnchorMoves(anchors, () => recipe(draft));
+            if (axisIds) {
+              gridNewSheets(draft);
+              fitAxisIds(draft.luckysheetfile);
             }
-          };
+            triggerGroupValuesRefresh(draft);
+          } finally {
+            setActiveDraftContext(null);
+            setActiveAxisIds(null);
+            setAnchorMoveLog(null);
+          }
+        };
+        const recorded = record
+          ? recordedUpdater(
+              (base) => produceWithPatches(base, runWithDraft),
+              (base, next, patches) =>
+                record({
+                  before: base.luckysheetfile,
+                  after: next.luckysheetfile,
+                  patches: filterPatch(patches),
+                  options,
+                  selection: {
+                    sheetId: base.currentSheetId,
+                    ranges: base.luckysheet_select_save ?? [],
+                  },
+                  anchorMoves: [...anchorMoves],
+                  ...(base.definedNames === next.definedNames
+                    ? {}
+                    : {
+                        names: {
+                          before: base.definedNames ?? [],
+                          after: next.definedNames ?? [],
+                        },
+                      }),
+                }),
+            )
+          : null;
+        setContext((ctx_) => {
+          if (storeBinding && options.fromStore) {
+            // A store change the engine cannot take leaves the state as it
+            // was; the binding draws the sheets again from the store.
+            try {
+              return recorded ? recorded(ctx_) : produce(ctx_, runWithDraft);
+            } catch (error) {
+              storeBinding.recipeFailed(error);
+              return ctx_;
+            }
+          }
+          if (storeBinding)
+            return recorded ? recorded(ctx_) : produce(ctx_, runWithDraft);
 
           if (options.noHistory) {
             return produce(ctx_, runWithDraft);
@@ -669,13 +750,15 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
             ctx_,
             runWithDraft,
           );
-          if (patches.length > 0) {
+          // A move over cells that hold nothing can still move a thread.
+          const movedThreads = !!anchors?.restores.length;
+          if (patches.length > 0 || movedThreads) {
             if (options.logPatch) {
               console.info('patch', patches);
             }
             const filteredPatches = filterPatch(patches);
             let filteredInversePatches = filterPatch(inversePatches);
-            if (filteredInversePatches.length > 0) {
+            if (filteredInversePatches.length > 0 || movedThreads) {
               options.id = ctx_.currentSheetId;
               if (options.deleteSheetOp) {
                 const target = ctx_.luckysheetfile.filter(
@@ -709,11 +792,22 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
                 options.addSheet!.id =
                   result.luckysheetfile[result.luckysheetfile.length - 1].id;
               }
-              globalCache.current.undoList.push({
+              const entry: History = {
                 patches: filteredPatches,
                 inversePatches: filteredInversePatches,
                 options,
-              });
+                commentAnchorRestores: [...(anchors?.restores ?? [])],
+              };
+              // A recipe React ran again is still one step to undo.
+              if (
+                historyEntry &&
+                globalCache.current.undoList.includes(historyEntry)
+              ) {
+                Object.assign(historyEntry, entry);
+              } else {
+                historyEntry = entry;
+                globalCache.current.undoList.push(entry);
+              }
               globalCache.current.redoList = [];
               emitOp(result, filteredPatches, options);
             }
@@ -725,10 +819,36 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
           return result;
         });
       },
-      [emitOp],
+      [emitOp, storeBinding],
+    );
+
+    useLayoutEffect(() => {
+      storeBinding?.flush();
+    });
+
+    // One apply for the life of this Workbook: the binding tells a new
+    // Workbook from this one connecting again by it.
+    const setContextWithProduceRef = useRef(setContextWithProduce);
+    setContextWithProduceRef.current = setContextWithProduce;
+    const applyFromStore = useCallback(
+      (recipe: (ctx: Context) => void, record?: boolean) =>
+        setContextWithProduceRef.current(recipe, { fromStore: true, record }),
+      [],
+    );
+
+    // The binding connects once the sheets are loaded (an async init puts
+    // them in): its batches and view recipes wait for the sheets until then.
+    const sheetsLoaded = context.luckysheetfile.length > 0;
+    useEffect(
+      () => (sheetsLoaded ? storeBinding?.connect(applyFromStore) : undefined),
+      [storeBinding, applyFromStore, sheetsLoaded],
     );
 
     const handleUndo = useCallback(() => {
+      if (storeBinding) {
+        storeBinding.undo();
+        return;
+      }
       const history = globalCache.current.undoList.pop();
       if (history) {
         setContext((ctx_) => {
@@ -827,12 +947,21 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
               },
             };
           }
+          // Last made, first undone: a later move starts where an earlier
+          // one ended.
+          [...(history.commentAnchorRestores ?? [])]
+            .reverse()
+            .forEach((restore) => restore('undo'));
           return nw;
         });
       }
-    }, [emitOp, globalCache]);
+    }, [emitOp, globalCache, storeBinding]);
 
     const handleRedo = useCallback(() => {
+      if (storeBinding) {
+        storeBinding.redo();
+        return;
+      }
       const history = globalCache.current.redoList.pop();
       if (history) {
         setContext((ctx_) => {
@@ -896,10 +1025,11 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
               };
             }
           }
+          history.commentAnchorRestores?.forEach((restore) => restore('redo'));
           return nw;
         });
       }
-    }, [emitOp, globalCache]);
+    }, [emitOp, globalCache, storeBinding]);
 
     useEffect(() => {
       mergedSettings.hooks?.afterActivateSheet?.(context.currentSheetId);
@@ -1261,6 +1391,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
                   draftCtx,
                   activeSheetId,
                   previousSheetId,
+                  !!storeBinding,
                 );
                 if (previousSheetId) {
                   invalidateFormulaWorkerSnapshot();
@@ -1343,7 +1474,8 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
               updateContextWithSheetData(draftCtx, finalData);
             }
           },
-          { noHistory: true },
+          // With a store binding the loaded sheets came from the store.
+          { noHistory: true, fromStore: true },
         );
       };
       init();
@@ -1360,6 +1492,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
       mergedSettings.lang,
       mergedSettings.dateBaseLocale,
       mergedSettings.allowEdit,
+      isFlvReadOnly,
       mergedSettings.hooks,
       mergedSettings.generateSheetId,
       setContextWithProduce,
@@ -1921,6 +2054,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
           if (!contextRef.current.isFormulaCalculating || !job) return;
 
           const startIndex = job.nextIndex;
+          const chunkFrom = { jobKey: job.workerSnapshotKey, startIndex };
           if (startIndex >= job.total) {
             setContextWithProduce(
               (draft) => {
@@ -1978,12 +2112,9 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
               setContextWithProduce(
                 (draft) => {
                   const liveJob = draft.formulaAsyncEval;
-                  if (
-                    !liveJob ||
-                    liveJob.nextIndex !== startIndex ||
-                    liveJob.workerSnapshotKey !== job.workerSnapshotKey
-                  )
+                  if (!liveJob || !chunkAppliesToJob(liveJob, chunkFrom))
                     return;
+                  const queuedFrom = draft.groupValuesRefreshData.length;
                   applyWorkerFormulaChunkResults(
                     draft,
                     output,
@@ -1992,6 +2123,8 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
                     liveJob.calcChainKeys,
                     getFlowdata(draft),
                   );
+                  if (liveJob.keepFormats)
+                    keepQueuedFormats(draft.groupValuesRefreshData, queuedFrom);
                   const elapsed = performance.now() - startedAt;
                   liveJob.nextIndex = chunkEnd;
                   liveJob.debug = {
@@ -2022,11 +2155,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
               setContextWithProduce(
                 (draft) => {
                   const liveJob = draft.formulaAsyncEval;
-                  if (
-                    !liveJob ||
-                    liveJob.nextIndex !== startIndex ||
-                    liveJob.workerSnapshotKey !== job.workerSnapshotKey
-                  )
+                  if (!liveJob || !chunkAppliesToJob(liveJob, chunkFrom))
                     return;
                   const fallbackChunkSize = Math.min(
                     FORMULA_ASYNC_CHUNK_SIZE,
@@ -2060,12 +2189,7 @@ const Workbook = React.forwardRef<WorkbookInstance, Settings & AdditionalProps>(
             setContextWithProduce(
               (draft) => {
                 const liveJob = draft.formulaAsyncEval;
-                if (
-                  !liveJob ||
-                  liveJob.nextIndex !== startIndex ||
-                  liveJob.workerSnapshotKey !== job.workerSnapshotKey
-                )
-                  return;
+                if (!liveJob || !chunkAppliesToJob(liveJob, chunkFrom)) return;
                 runFormulaEvalChunk(
                   draft,
                   liveJob,

@@ -210,7 +210,8 @@ function generateCopySheetName(ctx: Context, sheetId: string) {
   return sheetCopyName;
 }
 
-export function copySheet(ctx: Context, sheetId: string) {
+/** Copies a sheet after itself; the copy's ID is `copyId`, or a uuid. */
+export function copySheet(ctx: Context, sheetId: string, copyId?: string) {
   const index = getSheetIndex(ctx, sheetId) as number;
   const order = ctx.luckysheetfile[index].order! + 1;
   const sheetName = generateCopySheetName(ctx, sheetId);
@@ -219,12 +220,14 @@ export function copySheet(ctx: Context, sheetId: string) {
   ctx.formulaCache.markDepGraphIncomplete();
   delete sheetData.id;
   delete sheetData.status;
+  delete sheetData.rowIds;
+  delete sheetData.colIds;
   sheetData.celldata = dataToCelldata(sheetData.data);
   delete sheetData.data;
   api.addSheet(
     ctx,
     undefined,
-    uuidv4(),
+    copyId ?? uuidv4(),
     ctx.luckysheetfile[index].isPivotTable,
     sheetName,
     sheetData,

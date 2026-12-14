@@ -1,0 +1,166 @@
+[
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   0,
+   0
+  ],
+  "value": {
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "v": "1",
+   "tb": "1",
+   "m": "1"
+  }
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   0,
+   1
+  ],
+  "value": {
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "v": "1",
+   "tb": "1",
+   "m": "1"
+  }
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   1,
+   0
+  ],
+  "value": {
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "v": "2",
+   "tb": "1",
+   "m": "2"
+  }
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   1,
+   1
+  ],
+  "value": {
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "v": "2",
+   "tb": "1",
+   "m": "2"
+  }
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   2,
+   0
+  ],
+  "value": {
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "v": "3",
+   "tb": "1",
+   "m": "3"
+  }
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   2,
+   1
+  ],
+  "value": {
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "v": "3",
+   "tb": "1",
+   "m": "3"
+  }
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   3,
+   0
+  ],
+  "value": {
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "v": "4",
+   "tb": "1",
+   "m": "4"
+  }
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   3,
+   1
+  ],
+  "value": {
+   "ct": {
+    "fa": "General",
+    "t": "g"
+   },
+   "v": "4",
+   "tb": "1",
+   "m": "4"
+  }
+ },
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "data",
+   5,
+   0,
+   "f"
+  ],
+  "value": "=SUM(A4:A1)"
+ }
+]

@@ -1,0 +1,19 @@
+[
+ {
+  "op": "replace",
+  "path": [
+   "luckysheetfile",
+   0,
+   "config"
+  ],
+  "value": {
+   "rowhidden_manual": {
+    "2": 0
+   },
+   "rowhidden_filter": {},
+   "rowhidden": {
+    "2": 0
+   }
+  }
+ }
+]

@@ -90,6 +90,8 @@ export {
   handleExportToXLSX,
   handleExportToODS,
   exportToXLSXBytes,
+  exportContentToXLSX,
+  exportContentToXLSXBytes,
 } from './editor/utils/xlsx-export';
 export { handleExportToCSV } from './editor/utils/csv-export';
 export { handleExportToJSON } from './editor/utils/json-export';

@@ -152,3 +152,25 @@ export const applyCommentMarkers = <T>(
 
   return sheets;
 };
+
+/**
+ * Stamps markers on the live workbook. They are a view overlay, so they stay
+ * off the undo stack: an entry there costs an undo press and drops redo.
+ */
+export const stampLiveCommentMarkers = (
+  setContext: (
+    recipe: (ctx: { luckysheetfile?: unknown }) => void,
+    options: { noHistory: true },
+  ) => void,
+  commentData: CommentData,
+  allowComments: boolean | undefined,
+): void => {
+  setContext(
+    (ctx) => {
+      if (ctx?.luckysheetfile) {
+        applyCommentMarkers(ctx.luckysheetfile, commentData, allowComments);
+      }
+    },
+    { noHistory: true },
+  );
+};

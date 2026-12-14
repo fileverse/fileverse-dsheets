@@ -10,6 +10,19 @@ export const getKeyFromURLParams = (searchParams: URLSearchParams) => {
   return params.get('key');
 };
 
+export const getInviteURL = ({
+  roomId,
+  roomKey,
+  sheetId,
+  storeMode,
+}: {
+  roomId: string;
+  roomKey: string;
+  sheetId: string;
+  storeMode: boolean;
+}) =>
+  `${window.location.origin}${window.location.pathname}?${storeMode ? 'store=1&' : ''}collaborationId=${roomId}&sheet=${sheetId}#key=${roomKey}`;
+
 export function getSheetIdFromURL(): string | null {
   const params = new URLSearchParams(window.location.search);
   return params.get('sheet');

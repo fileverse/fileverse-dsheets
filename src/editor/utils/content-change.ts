@@ -1,5 +1,8 @@
 import * as Y from 'yjs';
 import throttle from 'lodash/throttle';
+import { NON_USER_STORE_ORIGINS } from '../../sheet-store';
+
+export { computeHasContent } from '../../content/has-content';
 
 /**
  * Cheap change signal for hosts (Stabilize A1). Built from the live Y.Doc
@@ -30,38 +33,8 @@ const NON_USER_ORIGINS: ReadonlySet<unknown> = new Set([
   INIT_ORIGIN,
   COMPACTION_ORIGIN,
   'dsheet-package-ingress',
+  ...NON_USER_STORE_ORIGINS,
 ]);
-
-// Y.Map#size walks every entry; keys() is lazy, so this stops at the first.
-const hasAnyEntry = (value: unknown): boolean => {
-  if (value instanceof Y.Map) return !value.keys().next().done;
-  if (value instanceof Y.Array) return value.length > 0;
-  if (Array.isArray(value)) return value.length > 0;
-  if (value && typeof value === 'object') {
-    for (const key in value) {
-      if (Object.prototype.hasOwnProperty.call(value, key)) return true;
-    }
-  }
-  return false;
-};
-
-/**
- * Mirrors dsheets.new `isEmptySheet` (components/dsheet-editor/editor-utils.ts):
- * no sheets → empty; more than one sheet → content; otherwise content when
- * sheet 0 has any config key or any celldata entry. Stops at the first live
- * entry, so it does not walk the sheet.
- */
-export function computeHasContent(doc: Y.Doc, dsheetId: string): boolean {
-  const sheets = doc.getArray<unknown>(dsheetId);
-  if (sheets.length === 0) return false;
-  if (sheets.length > 1) return true;
-  const sheet = sheets.get(0);
-  const read = (key: string): unknown =>
-    sheet instanceof Y.Map
-      ? sheet.get(key)
-      : (sheet as Record<string, unknown> | null)?.[key];
-  return hasAnyEntry(read('config')) || hasAnyEntry(read('celldata'));
-}
 
 const changedDocument = (tr: Y.Transaction) => {
   if (tr.deleteSet.clients.size > 0) return true;
