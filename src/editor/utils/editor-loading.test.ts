@@ -7,6 +7,7 @@ const ready = {
   isReadOnly: false,
   v1SheetCount: 0,
   storeLoaded: false,
+  hasLoaded: false,
 };
 
 describe('the editor loading state', () => {
@@ -32,5 +33,18 @@ describe('the editor loading state', () => {
       isEditorLoading({ ...ready, isDataLoaded: false, storeLoaded: true }),
     ).toBe(true);
     expect(isEditorLoading(ready)).toBe(false);
+  });
+
+  it('stays loaded while the bootstrap runs again over a loaded sheet', () => {
+    for (const syncStatus of ['initializing', 'syncing'] as const)
+      expect(isEditorLoading({ ...ready, hasLoaded: true, syncStatus })).toBe(
+        false,
+      );
+  });
+
+  it('waits again when the loaded data is dropped, as for another sheet', () => {
+    expect(
+      isEditorLoading({ ...ready, hasLoaded: true, isDataLoaded: false }),
+    ).toBe(true);
   });
 });

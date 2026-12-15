@@ -344,3 +344,93 @@ describe('v1 to v2', () => {
     expect(new Set(forward)).toEqual(new Set(backward));
   });
 });
+
+describe('v1 to v2: a sheet with no row or column count', () => {
+  it('gets the default grid, not one cell', () => {
+    const { refs } = convert([{ id: 'A', name: 'A' }]);
+    expect([refs[0].rows, refs[0].cols]).toEqual([84, 60]);
+  });
+
+  it('grows past the default to hold its content', () => {
+    const { refs } = convert([
+      { id: 'A', name: 'A', cells: [[100, 70, { v: 1 }]] },
+    ]);
+    expect([refs[0].rows, refs[0].cols]).toEqual([101, 71]);
+  });
+
+  it('stores a whole-column or whole-row rule as such, without growing the grid', () => {
+    const { refs, tabs } = convert([
+      {
+        id: 'A',
+        name: 'A',
+        row: 10,
+        column: 4,
+        luckysheet_conditionformat_save: [
+          {
+            type: 'default',
+            cellrange: [{ row: [0, 1048575], column: [1, 2] }],
+            conditionRange: [{ row: [0, 1048575], column: [3, 3] }],
+          },
+          {
+            type: 'default',
+            cellrange: [{ row: [2, 3], column: [0, 16383] }],
+          },
+          {
+            type: 'default',
+            cellrange: [{ row: [0, 1048575], column: [0, 16383] }],
+          },
+        ],
+      },
+    ]);
+    expect([refs[0].rows, refs[0].cols]).toEqual([10, 4]);
+    const [a, b, c] = ['v1cf0', 'v1cf1', 'v1cf2'].map((id) => tabs[0].cf[id]);
+    expect(a.ranges).toEqual([{ kind: 'cols', c1: 'm_1', c2: 'm_2' }]);
+    expect((a.rule as { conditionRange: unknown }).conditionRange).toEqual([
+      { kind: 'cols', c1: 'm_3', c2: 'm_3' },
+    ]);
+    expect(b.ranges).toEqual([{ kind: 'rows', r1: 'm_2', r2: 'm_3' }]);
+    expect(c.ranges).toEqual([{ kind: 'all' }]);
+  });
+
+  it('cuts a rule that runs to the end of an XLSX sheet at the last row or column', () => {
+    const { refs, tabs } = convert([
+      {
+        id: 'A',
+        name: 'A',
+        row: 10,
+        column: 4,
+        luckysheet_conditionformat_save: [
+          {
+            type: 'default',
+            cellrange: [{ row: [1, 1048575], column: [0, 0] }],
+          },
+          {
+            type: 'default',
+            cellrange: [{ row: [0, 0], column: [2, 16383] }],
+          },
+          {
+            type: 'default',
+            cellrange: [{ row: [20, 1048575], column: [0, 0] }],
+          },
+        ],
+      },
+    ]);
+    // The grid still reaches the first row of a rule that starts past it.
+    expect([refs[0].rows, refs[0].cols]).toEqual([21, 4]);
+    const [a, b, c] = ['v1cf0', 'v1cf1', 'v1cf2'].map(
+      (id) => tabs[0].cf[id].ranges,
+    );
+    const cells = (r1: number, r2: number, c1: number, c2: number) => [
+      {
+        kind: 'cells',
+        r1: `m_${r1}`,
+        r2: `m_${r2}`,
+        c1: `m_${c1}`,
+        c2: `m_${c2}`,
+      },
+    ];
+    expect(a).toEqual(cells(1, 20, 0, 0));
+    expect(b).toEqual(cells(0, 0, 2, 3));
+    expect(c).toEqual(cells(20, 20, 0, 0));
+  });
+});

@@ -3,6 +3,7 @@ import { produce } from 'immer';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { updateCell } from '../sheet-engine/core/modules/cell';
 import { insertRowCol } from '../sheet-engine/core/modules/rowcol';
+import { deleteSheet } from '../sheet-engine/core/modules/sheet';
 import { syncAndDemoteInactiveFlowdata } from '../sheet-engine/core/api/sheet-flowdata-lifecycle';
 import type { Context } from '../sheet-engine/core/context';
 import { initSheet } from '../sheet-store';
@@ -105,5 +106,30 @@ describe('tabs not shown', () => {
       a.ctx.luckysheetfile[0].rowIds,
     );
     expect(cellOn(b, 0, 105, 0)).toMatchObject({ v: 'far down' });
+  });
+});
+
+describe('undoing a tab delete', () => {
+  it('leaves no error type on the formulas that read the tab', async () => {
+    const { a, b, sync } = await twoTabPair();
+    showTab(a, 's1');
+    a.edit(onTab('s2', (d) => updateCell(d, 0, 0, null, '5')));
+    a.edit((d) => updateCell(d, 0, 0, null, '=Other!A1'));
+    await a.binding.idle();
+    sync();
+    await b.binding.idle();
+    a.edit((d) => deleteSheet(d, 's2'));
+    await a.binding.idle();
+    sync();
+    await b.binding.idle();
+    expect(cellOn(a, 0, 0, 0)?.ct?.t).toBe('e');
+    a.binding.undo();
+    await a.binding.idle();
+    sync();
+    await b.binding.idle();
+    for (const engine of [a, b]) {
+      expect(cellOn(engine, 0, 0, 0)?.v).toBe(5);
+      expect(cellOn(engine, 0, 0, 0)?.ct?.t).not.toBe('e');
+    }
   });
 });

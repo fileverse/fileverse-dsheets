@@ -53,6 +53,7 @@ import {
   FORMULA_ASYNC_CHUNK_SIZE,
   FORMULA_ASYNC_EVAL_THRESHOLD,
   type FormulaAsyncEvalJob,
+  keepQueuedFormats,
 } from './formula-async-eval';
 import { ensureSheetFlowdata } from '../api/sheet';
 import { invalidateSheetsRequiredDenseCache } from '../api/sheet-flowdata-lifecycle';
@@ -807,11 +808,6 @@ export class FormulaCache {
           cryptoDecimal = built.cryptoDecimal;
         }
 
-        if (cryptoDenomination === 'Error') {
-          cryptoDenomination = '';
-          cryptoDecimal = 0;
-        }
-
         if (fragment) {
           done(fragment, cryptoDenomination, cryptoDecimal);
         }
@@ -819,7 +815,7 @@ export class FormulaCache {
     );
 
     // Named ranges: `=Custom` / `=SUM(Custom)` parse as VARIABLE → callVariable.
-    this.parser.on('callVariable', (name: string, done: (value: any) => void) => {
+    this.parser.on('callVariable', (name: string, done: any) => {
       const context = that.parser.context as Context;
       const options = that.parser.options || {};
       const dn = resolveDefinedNameForFormula(
@@ -881,7 +877,12 @@ export class FormulaCache {
           flowdata?.[startRow]?.[startCol];
         // The parser reads `undefined` as "no such name" (#NAME?), so an
         // empty cell is given as null, the empty value.
-        done(that.tryGetCellAsNumber(cell) ?? null);
+        const unit = cryptoUnitOfCell(cell);
+        done(
+          that.tryGetCellAsNumber(cell) ?? null,
+          unit?.cryptoDenomination,
+          unit?.cryptoDecimal,
+        );
         return;
       }
 
@@ -911,14 +912,7 @@ export class FormulaCache {
         skippedOrigin ? originRow : null,
         skippedOrigin ? originCol : null,
       );
-      if (
-        built.cryptoDenomination &&
-        built.cryptoDenomination !== 'Error'
-      ) {
-        that.parser.cryptoDenomination = built.cryptoDenomination;
-        that.parser.cryptoDecimals = built.cryptoDecimal;
-      }
-      done(fragment);
+      done(fragment, built.cryptoDenomination, built.cryptoDecimal);
     });
   }
 
@@ -2245,7 +2239,7 @@ export function groupValuesRefresh(ctx: Context) {
       }
       updateValue.v = item.v;
       updateValue.f = item.f;
-      setCellValue(ctx, item.r, item.c, data, updateValue);
+      setCellValue(ctx, item.r, item.c, data, updateValue, item.keepFormat);
 
       const cellValue = data?.[item.r]?.[item.c] ?? null;
       const mapKey = `${item.r}_${item.c}`;
@@ -2560,6 +2554,7 @@ export function runFormulaEvalChunk(
   const cycleNodes = new Set(job.cycleNodes);
   const data = getFlowdata(ctx);
   const end = Math.min(job.nextIndex + chunkSize, job.formulaRunList.length);
+  const queuedFrom = ctx.groupValuesRefreshData.length;
 
   for (let i = job.nextIndex; i < end; i += 1) {
     const formulaCell = job.formulaRunList[i];
@@ -2572,6 +2567,9 @@ export function runFormulaEvalChunk(
       cycleNodes,
     );
   }
+
+  if (job.keepFormats)
+    keepQueuedFormats(ctx.groupValuesRefreshData, queuedFrom);
 
   job.nextIndex = end;
   const complete = end >= job.formulaRunList.length;

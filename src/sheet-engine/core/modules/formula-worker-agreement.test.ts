@@ -41,6 +41,14 @@ const fixtures = () => {
 
 const definedNames = [
   {
+    name: 'Rate',
+    sheetId: 's1',
+    range: {
+      row: [0, 0] as [number, number],
+      column: [0, 0] as [number, number],
+    },
+  },
+  {
     name: 'Coins',
     sheetId: 's1',
     range: {
@@ -157,11 +165,90 @@ describe('a single-cell reference to a crypto cell carries its unit', () => {
       expect(workerResults([formula])).toEqual([expected]);
     });
 
+  for (const [what, formula, expected] of [
+    ['a condition on a crypto cell', '=IF(A1>0,1,0)', 1],
+    ['a count over crypto cells', '=COUNT(A1:A2)', 2],
+    ['a ratio of two crypto cells', '=A1/A2', 1],
+    ['a division keeps two decimals', '=A1/4', '1.50 ETH'],
+    ['a range then a reference', '=SUM(A4:A4)+A1', '10.00 ETH'],
+    ['a reference then a range', '=A1+SUM(A4:A4)', '10.00 ETH'],
+    ['a single-cell name', '=Rate*2', '12.00 ETH'],
+  ] as const)
+    it(`${what}: both evaluators show ${JSON.stringify(expected)}`, () => {
+      expect(mainResults([formula])).toEqual([expected]);
+      expect(workerResults([formula])).toEqual([expected]);
+    });
+
+  // D1 shows BTC, D2 ETH, D3 is ordinary text that holds "SOL".
+  const mixedFixtures = () => {
+    const data = fixtures();
+    data[0][3] = { v: 1, m: '1.00 BTC', ct: { fa: 'General', t: 'n' } };
+    data[1][3] = { v: 1, m: '1.00 ETH', ct: { fa: 'General', t: 'n' } };
+    data[2][3] = { v: 'SOLD OUT', m: 'SOLD OUT', ct: { fa: '@', t: 's' } };
+    return data;
+  };
+
+  for (const [what, formula, expected] of [
+    ['text holding a ticker is read as text', '=LEN(D3)', 8],
+    ['two units added', '=A1+D1', 7],
+    ['a mixed range then a reference', '=SUM(D1:D2)+A1', 8],
+  ] as const)
+    it(`${what}: both evaluators show ${JSON.stringify(expected)}`, () => {
+      const main = execfunction(
+        makeCtx(mixedFixtures()),
+        formula,
+        8,
+        5,
+        's1',
+        undefined,
+        false,
+        true,
+      )[1];
+      const worker = evalFormulasInSnapshot({
+        sheets: [{ id: 's1', name: 'Sheet1', data: mixedFixtures() } as any],
+        execFunctionGlobalData: {},
+        definedNames,
+        formulas: [{ r: 8, c: 5, id: 's1', calc_funcStr: formula } as any],
+      }).results[0].v;
+      expect(main).toBe(expected);
+      expect(worker).toBe(expected);
+    });
+
   it('the unit does not leak into the next formula, on either evaluator', () => {
     const formulas = ['=A1*2', '=A4*2+1', '=A1+A4', '=C1+C2'];
     const expected = ['12.00 ETH', 9, '10.00 ETH', 11];
     expect(mainResults(formulas)).toEqual(expected);
     expect(workerResults(formulas)).toEqual(expected);
+  });
+});
+
+describe('a crypto result keeps up to 8 decimals', () => {
+  // A1 shows "6.00 ETH".
+  for (const [what, formula, expected] of [
+    ['a long division is cut at 8', '=A1/9', '0.66666667 ETH'],
+    ['only the decimals needed are shown', '=A1/16', '0.375 ETH'],
+    ['an exact result keeps the usual two', '=A1/4', '1.50 ETH'],
+    ['floating point noise is dropped', '=A1*0.1', '0.60 ETH'],
+  ] as const)
+    it(`${what}: both evaluators show ${expected}`, () => {
+      expect(mainResults([formula])).toEqual([expected]);
+      expect(workerResults([formula])).toEqual([expected]);
+    });
+});
+
+describe('a crypto result read by a formula in the same pass', () => {
+  it('is an amount with its unit in the worker', () => {
+    // C6 reads C7, evaluated just before it, from the pass's own results.
+    const results = evalFormulasInSnapshot({
+      sheets: [{ id: 's1', name: 'Sheet1', data: fixtures() } as any],
+      execFunctionGlobalData: {},
+      definedNames,
+      formulas: [
+        { r: 6, c: 2, id: 's1', calc_funcStr: '=A1*2' } as any,
+        { r: 5, c: 2, id: 's1', calc_funcStr: '=C7*3' } as any,
+      ],
+    }).results.map((result) => result.v);
+    expect(results).toEqual(['12.00 ETH', '36.00 ETH']);
   });
 });
 
@@ -272,9 +359,9 @@ describe('a crypto sum typed into a cell that has a dependent', () => {
     settle(ctx);
     updateCell(ctx, 6, 0, null, '=SUM(A1:A2)');
     settle(ctx);
-    expect(data[6][0]?.v).toBe('12.00 ETH');
+    expect(data[6][0]).toMatchObject({ v: 12, m: '12.00 ETH' });
     // A single-cell reference to a crypto cell sets the unit (TEC-3416).
-    expect(data[0][1]?.v).toBe('24.00 ETH');
+    expect(data[0][1]).toMatchObject({ v: 24, m: '24.00 ETH' });
   });
 });
 

@@ -1,4 +1,5 @@
 import * as Y from 'yjs';
+import { STORE_FORMAT } from '../sheet-store/layout';
 import { readStoreFormat, storeHasContent } from '../sheet-store/store';
 
 // Y.Map#size walks every entry; keys() is lazy, so this stops at the first.
@@ -21,8 +22,10 @@ const hasAnyEntry = (value: unknown): boolean => {
  * entry, so it does not walk the sheet.
  */
 export function computeHasContent(doc: Y.Doc, dsheetId: string): boolean {
-  if (readStoreFormat(doc, dsheetId) === 2)
-    return storeHasContent(doc, dsheetId);
+  const format = readStoreFormat(doc, dsheetId);
+  if (format === STORE_FORMAT) return storeHasContent(doc, dsheetId);
+  // A newer format cannot be read here, so it is never reported as empty.
+  if (format > STORE_FORMAT) return true;
   const sheets = doc.getArray<unknown>(dsheetId);
   if (sheets.length === 0) return false;
   if (sheets.length > 1) return true;

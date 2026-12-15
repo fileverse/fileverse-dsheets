@@ -10,6 +10,7 @@ import { importTarget, type ImportTarget } from './import-target';
 import { ySheetArrayToPlain } from '../utils/update-ydoc';
 import type { SheetBinding } from '../../sheet-binding/binding';
 import { writeCsvIntoSheet } from './csv-store-import';
+import { markImportFailureShown } from './import-failure';
 
 export const handleCSVUpload = (
   event: React.ChangeEventHandler<HTMLInputElement> | undefined,
@@ -56,10 +57,12 @@ export const handleCSVUpload = (
           complete: (results) => {
             if (results.errors.length > 0 && results.data.length === 0) {
               console.error('CSV Parsing errors:', results.errors);
+              const failure = new Error('Error parsing CSV file');
               if (!options?.suppressUiWarnings && typeof alert !== 'undefined') {
-                alert('Error parsing CSV file');
+                alert(failure.message);
+                markImportFailureShown(failure);
               }
-              reject(new Error('Error parsing CSV file'));
+              reject(failure);
               return;
             }
 

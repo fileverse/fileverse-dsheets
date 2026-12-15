@@ -398,6 +398,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     onRemoteApplied,
     onIndexedDbError,
     localStoreId,
+    !!sheetStore,
   );
 
   const sheetFormat = useSheetFormat(ydocRef.current, dsheetId);
@@ -774,13 +775,17 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   ]);
 
   // Loading state is based on data loading, sync status, and data availability in read-only mode
+  const hasLoadedRef = useRef(false);
   const loading = isEditorLoading({
     isDataLoaded,
     syncStatus,
     isReadOnly,
     v1SheetCount: currentDataRef.current?.length ?? 0,
     storeLoaded: !!sheetStoreState,
+    hasLoaded: hasLoadedRef.current,
   });
+  // Dropped data (another sheet) starts over.
+  hasLoadedRef.current = !loading;
 
   const collabIsOwner = useMemo(() => {
     if (collaboration?.enabled !== true) return true;

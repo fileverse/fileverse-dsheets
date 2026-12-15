@@ -5,9 +5,9 @@ import {
   createSheetStore,
   type BatchOrigin,
   type SheetStore,
+  type SheetStoreOptions,
 } from '../../sheet-store';
 import {
-  DEFAULT_SELF_CHECK_DELAY_MS,
   SheetBinding,
   errorName,
   type SheetStoreEvent,
@@ -105,11 +105,37 @@ export async function loadSheetBinding(
   }
 }
 
-/** The self-check's idle delay a host asked for, or the default for none or a value that is not a positive number. */
-export function selfCheckDelayFor(ms: number | undefined): number {
-  return typeof ms === 'number' && Number.isFinite(ms) && ms > 0
-    ? ms
-    : DEFAULT_SELF_CHECK_DELAY_MS;
+/** The doc and sheet a store was first ready for. */
+export type OpenedSheet = { ydoc: Y.Doc; dsheetId: string };
+
+/**
+ * Which sheet the store stays open for. The bootstrap runs again over the same
+ * doc (a local store refresh, a read-only change) and is not ready meanwhile;
+ * rebuilding the store then would mount a new Workbook, losing the selection
+ * and any open editor. What the new run reads reaches the store as updates.
+ */
+export function openedSheet(
+  previous: OpenedSheet | null,
+  ready: boolean,
+  ydoc: Y.Doc | null,
+  dsheetId: string,
+): OpenedSheet | null {
+  const same = previous?.ydoc === ydoc && previous?.dsheetId === dsheetId;
+  if (same) return previous;
+  return ready && ydoc ? { ydoc, dsheetId } : null;
+}
+
+/** Store options whose read-only flag is read on every write. */
+export function storeOptions(
+  readOnly: () => boolean,
+  getFingerprint: () => string,
+): SheetStoreOptions {
+  return {
+    getFingerprint,
+    get readOnly() {
+      return readOnly();
+    },
+  };
 }
 
 /**
@@ -125,7 +151,6 @@ export function useSheetStore({
   getFingerprint,
   onEvent,
   onUserEdit,
-  selfCheckDelayMs,
 }: {
   /** The sheet's stored format. */
   format: number;
@@ -140,27 +165,26 @@ export function useSheetStore({
   selfCheckDelayMs?: number;
 }): SheetStoreState | null {
   const [state, setState] = useState<SheetStoreState | null>(null);
-  const callbacks = useRef({
-    getFingerprint,
-    onEvent,
-    onUserEdit,
-    selfCheckDelayMs,
-  });
-  callbacks.current = { getFingerprint, onEvent, onUserEdit, selfCheckDelayMs };
+  const callbacks = useRef({ getFingerprint, onEvent, onUserEdit });
+  callbacks.current = { getFingerprint, onEvent, onUserEdit };
+  const readOnlyRef = useRef(readOnly);
+  readOnlyRef.current = readOnly;
+  const openedRef = useRef<OpenedSheet | null>(null);
+  openedRef.current = openedSheet(openedRef.current, ready, ydoc, dsheetId);
+  const opened = openedRef.current;
 
   useEffect(() => {
-    if (!ready || !ydoc || format !== 2) return undefined;
-    const store = createSheetStore(ydoc, dsheetId, {
-      getFingerprint: () => callbacks.current.getFingerprint() ?? '',
-      readOnly,
-    });
-    const binding = new SheetBinding(
-      store,
-      (event) => callbacks.current.onEvent?.(event),
-      {
-        selfCheckDelay: () =>
-          selfCheckDelayFor(callbacks.current.selfCheckDelayMs),
-      },
+    if (!opened || format !== 2) return undefined;
+    const store = createSheetStore(
+      opened.ydoc,
+      opened.dsheetId,
+      storeOptions(
+        () => readOnlyRef.current,
+        () => callbacks.current.getFingerprint() ?? '',
+      ),
+    );
+    const binding = new SheetBinding(store, (event) =>
+      callbacks.current.onEvent?.(event),
     );
     const stopEdits = watchUserEdits(store, () =>
       callbacks.current.onUserEdit?.(),
@@ -178,7 +202,7 @@ export function useSheetStore({
       store.destroy();
       setState(null);
     };
-  }, [ready, ydoc, dsheetId, format, readOnly]);
+  }, [opened, format]);
 
   return state;
 }

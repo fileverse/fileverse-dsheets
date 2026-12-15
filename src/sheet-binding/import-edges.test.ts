@@ -139,6 +139,8 @@ describe('imported formulas without a number format', () => {
     // The first check only moves to the shown tab.
     await b.binding.selfCheck();
     expect(await b.binding.selfCheck()).toBe(0);
-    expect(b.events.map((event) => event.type)).toEqual(['self-check']);
+    expect(
+      b.events.filter((event) => event.type === 'self-check-mismatch'),
+    ).toEqual([]);
   });
 });

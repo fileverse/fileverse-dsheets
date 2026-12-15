@@ -8,6 +8,7 @@ import {
 import {
   FORMULA_ASYNC_EVAL_THRESHOLD,
   isFormulaEvalPending,
+  keepQueuedFormats,
   type FormulaAsyncEvalJob,
 } from '../sheet-engine/core/modules/formula-async-eval';
 import { clearRangeValuePassCache } from '../sheet-engine/core/modules/formula-range-cache';
@@ -262,6 +263,12 @@ export function recalculate(
     r: item.r,
     c: item.c,
   }));
+  // Only the store's own recalculation: the author's engine has already given
+  // the formula whatever format its inputs call for. The pass may have left
+  // the work to a background job.
+  keepQueuedFormats(ctx.groupValuesRefreshData);
+  const left = ctx.formulaAsyncEval as FormulaAsyncEvalJob | null | undefined;
+  if (left) left.keepFormats = true;
   if (done.length > 0) groupValuesRefresh(ctx);
   const out: Recomputed[] = [];
   const seen = new Set<string>();

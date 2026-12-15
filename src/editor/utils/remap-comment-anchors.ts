@@ -3,7 +3,7 @@ import { parseCellKey } from './comment-key-utils';
 
 const matchesSheet = (
   parsedSheetId: string | undefined,
-  move: CommentAnchorMove,
+  move: Exclude<CommentAnchorMove, { type: 'restore' }>,
 ): boolean => {
   if (parsedSheetId == null) return false;
   if (move.sheetKeys?.length) {
@@ -56,7 +56,7 @@ type NextCoord = (
 
 function remapByPosition<T extends { key?: string; id?: string }>(
   commentsData: Record<string, T>,
-  move: CommentAnchorMove,
+  move: Exclude<CommentAnchorMove, { type: 'restore' }>,
   nextCoord: NextCoord,
   detachPrefix: string,
 ): Record<string, T> {
@@ -90,6 +90,32 @@ function remapByPosition<T extends { key?: string; id?: string }>(
   return changed ? next : commentsData;
 }
 
+/** Puts threads on named cells; one already on such a cell is detached. */
+function restoreKeys<
+  T extends { key?: string; id?: string; contentHash?: string },
+>(
+  commentsData: Record<string, T>,
+  keys: Record<string, string>,
+): Record<string, T> {
+  const next: Record<string, T> = {};
+  const moved: Array<[string, T]> = [];
+  for (const [key, comment] of Object.entries(commentsData)) {
+    const to = keys[comment.id ?? ''] ?? keys[comment.contentHash ?? ''];
+    if (to && to !== key) moved.push([to, comment]);
+    else next[key] = comment;
+  }
+  if (moved.length === 0) return commentsData;
+  for (const [to, comment] of moved) {
+    const other = next[to];
+    if (other) {
+      const without = `WITHOUT_CELL_${other.id || to}`;
+      next[without] = { ...other, key: without };
+    }
+    next[to] = { ...comment, key: to };
+  }
+  return next;
+}
+
 /**
  * Remap in-memory comment keys after a row/column drag, cell-range move,
  * or insert/delete of rows/columns.
@@ -101,11 +127,12 @@ function remapByPosition<T extends { key?: string; id?: string }>(
  * - Insert: comments at/after the insertion point shift by `count`.
  * - Delete: comments on removed rows/cols are detached; later ones shift up/left.
  */
-export function remapCommentAnchors<T extends { key?: string; id?: string }>(
-  commentsData: Record<string, T>,
-  move: CommentAnchorMove,
-): Record<string, T> {
+export function remapCommentAnchors<
+  T extends { key?: string; id?: string; contentHash?: string },
+>(commentsData: Record<string, T>, move: CommentAnchorMove): Record<string, T> {
   if (Object.keys(commentsData).length === 0) return commentsData;
+
+  if (move.type === 'restore') return restoreKeys(commentsData, move.keys);
 
   if (move.type === 'insert') {
     if (move.count <= 0) return commentsData;
@@ -115,12 +142,9 @@ export function remapCommentAnchors<T extends { key?: string; id?: string }>(
       commentsData,
       move,
       (row, col) => ({
-        row:
-          move.axis === 'row' && row >= shiftStart ? row + move.count : row,
+        row: move.axis === 'row' && row >= shiftStart ? row + move.count : row,
         col:
-          move.axis === 'column' && col >= shiftStart
-            ? col + move.count
-            : col,
+          move.axis === 'column' && col >= shiftStart ? col + move.count : col,
       }),
       'deleted',
     );

@@ -10,6 +10,7 @@ import errorParser, {
   ERROR_VALUE,
 } from "./error";
 import { extractLabel, toLabel } from "./helper/cell";
+import { cryptoResultUnit } from "./helper/crypto-unit";
 
 function normalizeQuotes(text) {
   return text
@@ -26,6 +27,7 @@ class Parser extends Emitter {
     this.parser = new GrammarParser();
     this.cryptoDenomination = "";
     this.cryptoDecimals = 0;
+    this.cryptoReads = [];
 
     this.parser.yy = {
       toNumber,
@@ -63,6 +65,7 @@ class Parser extends Emitter {
     this.options = options;
     this.cryptoDenomination = '';
     this.cryptoDecimals = 0;
+    this.cryptoReads = [];
 
     try {
       if (expression === "") {
@@ -83,6 +86,12 @@ class Parser extends Emitter {
     if (result instanceof Error) {
       error = errorParser(result.message) || errorParser(ERROR);
       result = null;
+    }
+
+    const unit = error ? null : cryptoResultUnit(expression, this.cryptoReads);
+    if (unit) {
+      this.cryptoDenomination = unit.denomination;
+      this.cryptoDecimals = unit.decimals;
     }
 
     return {
@@ -114,6 +123,17 @@ class Parser extends Emitter {
     return this.variables[name];
   }
 
+  /** Records the crypto unit one reference read, in evaluation order. */
+  _noteCryptoRead(denomination, decimals) {
+    this.cryptoReads.push(
+      denomination === "Error"
+        ? "mixed"
+        : denomination
+          ? { denomination, decimals: decimals || 0 }
+          : null,
+    );
+  }
+
   /**
    * Retrieve variable value by its name.
    *
@@ -124,11 +144,16 @@ class Parser extends Emitter {
   _callVariable(name) {
     let value = this.getVariable(name);
 
-    this.emit("callVariable", name, (newValue) => {
+    let denomination;
+    let decimals;
+    this.emit("callVariable", name, (newValue, _denomination, _decimals) => {
       if (newValue !== void 0) {
         value = newValue;
       }
+      denomination = _denomination;
+      decimals = _decimals;
     });
+    this._noteCryptoRead(denomination, decimals);
 
     if (value === void 0) {
       throw Error(ERROR_NAME);
@@ -211,6 +236,8 @@ class Parser extends Emitter {
       return this._callVariable(varName);
     }
     let value = void 0;
+    let denomination;
+    let decimals;
 
     this.emit(
       "callCellValue",
@@ -218,14 +245,11 @@ class Parser extends Emitter {
       this.options,
       (_value, _cryptoDenomination, _cryptoDecimals) => {
         value = _value;
-        // A reference to a crypto cell sets the result's unit; a plain cell
-        // leaves a unit an earlier reference set.
-        if (_cryptoDenomination) {
-          this.cryptoDenomination = _cryptoDenomination;
-          this.cryptoDecimals = _cryptoDecimals || 0;
-        }
+        denomination = _cryptoDenomination;
+        decimals = _cryptoDecimals;
       }
     );
+    this._noteCryptoRead(denomination, decimals);
 
     return value;
   }
@@ -268,6 +292,8 @@ class Parser extends Emitter {
     endCell.label = toLabel(endCell.row, endCell.column);
 
     let value = [];
+    let denomination;
+    let decimals;
 
     this.emit(
       "callRangeValue",
@@ -276,10 +302,11 @@ class Parser extends Emitter {
       this.options,
       (_value = [], _cryptoDenomination, _cryptoDecimals) => {
         value = _value;
-        this.cryptoDenomination = _cryptoDenomination;
-        this.cryptoDecimals = _cryptoDecimals;
+        denomination = _cryptoDenomination;
+        decimals = _cryptoDecimals;
       }
     );
+    this._noteCryptoRead(denomination, decimals);
     return value;
   }
 

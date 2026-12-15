@@ -1,4 +1,6 @@
+import * as Y from 'yjs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { createSheetStore, initSheet } from '../../sheet-store';
 import { updateCell } from '../../sheet-engine/core/modules/cell';
 import type { DataBlock } from '../../sheet-binding/queries';
 import { loadEngineLocale } from '../../sheet-binding/testing/engine-harness';
@@ -7,7 +9,8 @@ import { createContentChangeNotifier } from '../utils/content-change';
 import {
   bindingMountKey,
   loadSheetBinding,
-  selfCheckDelayFor,
+  openedSheet,
+  storeOptions,
   syncEditorDataBlocks,
   watchUserEdits,
 } from './use-sheet-store';
@@ -199,13 +202,46 @@ describe('a v2 sheet that fails to load', () => {
   });
 });
 
-describe('the self-check delay a host sets', () => {
-  it('uses a positive number as given and the default otherwise', () => {
-    expect(selfCheckDelayFor(2000)).toBe(2000);
-    expect(selfCheckDelayFor(undefined)).toBe(30_000);
-    expect(selfCheckDelayFor(0)).toBe(30_000);
-    expect(selfCheckDelayFor(-5)).toBe(30_000);
-    expect(selfCheckDelayFor(Number.NaN)).toBe(30_000);
-    expect(selfCheckDelayFor(Number.POSITIVE_INFINITY)).toBe(30_000);
+describe('a store kept open across a bootstrap that runs again', () => {
+  const doc = new Y.Doc();
+
+  it('stays open while the same doc and sheet are not ready', () => {
+    const first = openedSheet(null, true, doc, 'a');
+    expect(first).toEqual({ ydoc: doc, dsheetId: 'a' });
+    expect(openedSheet(first, false, doc, 'a')).toBe(first);
+    expect(openedSheet(first, true, doc, 'a')).toBe(first);
+  });
+
+  it('does not open before the first ready, or carry to another doc or sheet', () => {
+    expect(openedSheet(null, false, doc, 'a')).toBeNull();
+    const first = openedSheet(null, true, doc, 'a');
+    expect(openedSheet(first, false, doc, 'b')).toBeNull();
+    expect(openedSheet(first, false, new Y.Doc(), 'a')).toBeNull();
+    expect(openedSheet(first, false, null, 'a')).toBeNull();
+  });
+});
+
+describe('a store whose editor turns read-only and back', () => {
+  it('refuses and takes writes as the flag says, without being rebuilt', async () => {
+    const doc = new Y.Doc();
+    initSheet(doc, 'sheet1', [{ id: 's1', rows: ['r0'], cols: ['c0'] }]);
+    let readOnly = true;
+    const store = createSheetStore(
+      doc,
+      'sheet1',
+      storeOptions(
+        () => readOnly,
+        () => '',
+      ),
+    );
+    const rename = () =>
+      store.apply([{ op: 'setTabProps', tab: 's1', props: { name: 'New' } }]);
+    const name = async () => (await store.open()).tabs[0].props.name;
+
+    rename();
+    expect(await name()).not.toBe('New');
+    readOnly = false;
+    rename();
+    expect(await name()).toBe('New');
   });
 });

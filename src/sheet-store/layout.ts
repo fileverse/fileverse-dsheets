@@ -7,6 +7,7 @@ export const WORKBOOK_MAPS: readonly WorkbookMapName[] = [
   'deletedTabs',
   'names',
   'commentAnchors',
+  'removed',
 ];
 export const WORKBOOK_ARRAYS = ['tabOrder'] as const;
 
@@ -109,5 +110,12 @@ export const formatKey = (row: string, col: string, prop: string) =>
   `${row}:${col}:${prop}`;
 export const tabPropKey = (tab: TabId, prop: string) => `${tab}:${prop}`;
 export const axisPropKey = (id: string, prop: string) => `${id}:${prop}`;
+
+/** Key in `removed` of an entry of a tab's map, or of a workbook map with no tab. */
+export const removedKey = (
+  tab: TabId | null,
+  map: TabMapName | WorkbookMapName,
+  key: string,
+) => `${tab ?? ''}|${map}|${key}`;
 
 export const splitKey = (key: string): string[] => key.split(':');

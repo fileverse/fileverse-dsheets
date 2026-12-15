@@ -167,6 +167,52 @@ describe('XLSX import into a mounted v2 editor, called without a binding', () =>
   });
 });
 
+describe('a file that cannot be parsed', () => {
+  const importBroken = (notify: () => void) =>
+    catchImportFailure(
+      () =>
+        runXlsxFileUpload(
+          {
+            sheetEditorRef: { current: null },
+            ydocRef: { current: docOfFormat(1) },
+            setForceSheetRender: () => {},
+            dsheetId: ROOT,
+            currentDataRef: { current: null },
+            filterToastShown: true,
+            setFilterToastShown: () => {},
+          },
+          undefined,
+          new File(['not a workbook'], 'x.xlsx'),
+          'new-current-dsheet',
+        ),
+      notify,
+    );
+
+  it('tells the user once', async () => {
+    parse.mockRejectedValue(new Error('bad zip'));
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    const notify = vi.fn();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await importBroken(notify);
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(notify).not.toHaveBeenCalled();
+    log.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('still tells the user where there is no alert', async () => {
+    parse.mockRejectedValue(new Error('bad zip'));
+    vi.stubGlobal('alert', undefined);
+    const notify = vi.fn();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await importBroken(notify);
+    expect(notify).toHaveBeenCalledTimes(1);
+    log.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('catchImportFailure', () => {
   it('tells the user when an import rejects, and resolves', async () => {
     const notify = vi.fn();
@@ -180,5 +226,22 @@ describe('catchImportFailure', () => {
     const notify = vi.fn();
     await catchImportFailure(() => Promise.resolve(), notify);
     expect(notify).not.toHaveBeenCalled();
+  });
+});
+
+describe('an import that runs across a store rebuild', () => {
+  it('writes through the binding registered now, not a destroyed one', () => {
+    const handle = {};
+    const old = { readOnly: false, destroyed: true } as SheetBinding;
+    const now = { readOnly: false } as SheetBinding;
+    registerStoreBinding(handle, () => now);
+    const target = importTarget({
+      handle,
+      explicit: old,
+      doc: docOfFormat(2),
+      dsheetId: ROOT,
+    });
+    expect(target).toMatchObject({ kind: 'store' });
+    expect(target.kind === 'store' && target.binding).toBe(now);
   });
 });

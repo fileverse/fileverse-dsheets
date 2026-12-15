@@ -43,7 +43,12 @@ export type RefToken =
   | { t: 'ref-error' };
 
 /** Formula text split into literal segments and indexes into `refs`. */
-export type StoredFormula = { s: Array<string | number>; refs: RefToken[] };
+export type StoredFormula = {
+  s: Array<string | number>;
+  refs: RefToken[];
+  /** See `Moved`. */
+  moved?: 1;
+};
 
 /**
  * Saved content of one cell. `f` is A1 text kept as typed when the formula
@@ -64,15 +69,25 @@ export type CellResult = {
   m?: string | number;
 };
 
-export type RangeEntry = {
+/**
+ * Set on an entry the store rewrote for a delete or sort: if the entry was
+ * removed meanwhile, that rewrite does not bring it back.
+ */
+export type Moved = { moved?: 1 };
+
+export type RangeEntry = Moved & {
   range: RangeRef;
   kind: 'format' | 'border';
   props: JsonObject;
   seq: number;
 };
 
-export type MergeEntry = { range: RangeRef };
-export type RuleEntry = { ranges: RangeRef[]; rule: Json; seq?: number };
+export type MergeEntry = Moved & { range: RangeRef };
+export type RuleEntry = Moved & {
+  ranges: RangeRef[];
+  rule: Json;
+  seq?: number;
+};
 
 export type DeletedMark = { at: number; prev: string | null };
 
@@ -97,7 +112,8 @@ export type WorkbookMapName =
   | 'tabs'
   | 'deletedTabs'
   | 'names'
-  | 'commentAnchors';
+  | 'commentAnchors'
+  | 'removed';
 
 export type Command =
   | {

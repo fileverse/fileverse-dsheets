@@ -8,7 +8,18 @@ const showImportFailed = () =>
     showCloseButton: true,
   });
 
-/** Runs an import the user started in the editor; a failed one tells them. */
+const announced = new WeakSet<object>();
+
+/** An importer that has shown its own message marks the error it throws. */
+export function markImportFailureShown<T>(error: T): T {
+  if (typeof error === 'object' && error !== null) announced.add(error);
+  return error;
+}
+
+/**
+ * Runs an import the user started in the editor; a failed one tells them,
+ * unless the importer already has.
+ */
 export async function catchImportFailure(
   run: () => unknown,
   notify: () => void = showImportFailed,
@@ -17,6 +28,6 @@ export async function catchImportFailure(
     await run();
   } catch (error) {
     console.error('[dsheet] import failed', errorName(error));
-    notify();
+    if (!announced.has(error as object)) notify();
   }
 }

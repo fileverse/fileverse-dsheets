@@ -27,3 +27,5 @@ dist-ssr
 e2e/node_modules/
 e2e/.targets/
 e2e/results/
+# local agent notes and internal docs
+.superpowers/

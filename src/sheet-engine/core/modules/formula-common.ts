@@ -1,4 +1,5 @@
 import _ from 'lodash';
+import { parseCryptoShown } from '../../formula-parser/helper/crypto-unit';
 import type { Cell } from '../types';
 import { error, isNumericCellType } from './validation';
 
@@ -17,6 +18,13 @@ export function definedNamePattern(name: string): RegExp {
     'i',
   );
 }
+
+/**
+ * A cell's shown text. A formula's result handed on within a recalculation
+ * pass has no `m` yet: its value is the text.
+ */
+const shownText = (cell: Cell | null | undefined): unknown =>
+  cell?.m ?? (cell?.f ? cell.v : undefined);
 
 /** The value a formula reads from a cell. */
 export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
@@ -45,14 +53,9 @@ export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
   }
 
   // FLV crypto denomination --START--
-  const isCryptoDeno =
-    typeof cell?.m === 'string'
-      ? cell.m.includes('ETH') ||
-        cell.m.includes('SOL') ||
-        cell.m.includes('BTC')
-      : false;
-  if (isCryptoDeno && typeof cell?.m === 'string') {
-    return Number(cell.m.split(' ')[0]);
+  const crypto = parseCryptoShown(shownText(cell));
+  if (crypto) {
+    return crypto.amount;
   }
   // FLV crypto denomination --END--
   if (isNumericCellType(cell as Cell) && !String(cell?.m).includes('%')) {
@@ -64,28 +67,41 @@ export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
 
 /**
  * The crypto unit and decimals a cell shows ("9.00 ETH" is ETH with 2), or
- * null when its shown text carries none. A formula that reads a single cell
- * takes its result's unit from this, as a range does from its cells.
+ * null when it shows no amount. A formula that reads a single cell takes its
+ * result's unit from this, as a range does from its cells. A formula's own
+ * result asks for no decimals: it already shows only the ones it needs.
  */
 export function cryptoUnitOfCell(
   cell: Cell | null | undefined,
 ): { cryptoDenomination: string; cryptoDecimal: number } | null {
-  const shown = (cell as { m?: unknown } | null | undefined)?.m;
-  if (typeof shown !== 'string') return null;
-  if (!['ETH', 'SOL', 'BTC'].some((unit) => shown.includes(unit))) return null;
-  const [amount, unit] = shown.split(' ');
-  if (!unit) return null;
-  return {
-    cryptoDenomination: unit,
-    cryptoDecimal: amount.includes('.')
-      ? (amount.split('.')[1]?.length ?? 0)
-      : 0,
-  };
+  const shown = parseCryptoShown(shownText(cell));
+  return shown
+    ? {
+      cryptoDenomination: shown.denomination,
+      cryptoDecimal: cell?.f ? 0 : shown.decimals,
+    }
+    : null;
+}
+
+/**
+ * Stores a formula's "24.00 ETH" as the number 24 that shows that text, so it
+ * sorts and adds as a number. Returns false for any other cell.
+ */
+export function storeCryptoResult(cell: Cell | null | undefined): boolean {
+  if (!cell?.f || cell.qp === 1) return false;
+  const shown = parseCryptoShown(cell.v);
+  if (!shown) return false;
+  cell.m = String(cell.v);
+  cell.v = shown.amount;
+  // Fill writes a text result with the text format "@"; it is a number now.
+  const fa = cell.ct?.fa;
+  cell.ct = { ...cell.ct, fa: fa && fa !== '@' ? fa : 'General', t: 'n' };
+  return true;
 }
 
 /**
  * A range's values as a formula reads them, and the crypto denomination its
- * cells share ('' when they have none or mix two).
+ * cells share: '' when they have none, 'Error' when they mix two.
  */
 export function readRangeForFormula(
   readCell: (row: number, col: number) => Cell | null | undefined,
@@ -105,39 +121,23 @@ export function readRangeForFormula(
   for (let row = startRow; row <= endRow; row += 1) {
     const colFragment: unknown[] = [];
     for (let col = startCol; col <= endCol; col += 1) {
-      // `m` is not checked for a string: a number there fails the formula.
-      const cell = readCell(row, col) as
-        | (Cell & { m?: string })
-        | null
-        | undefined;
-      const v = cellAsFormulaValue(cell);
-      if (
-        (cell?.m?.includes('ETH') ||
-          cell?.m?.includes('SOL') ||
-          cell?.m?.includes('BTC')) &&
-        cryptoDenomination !== 'Error'
-      ) {
-        const visualString = (cell?.m as string).split(' ');
+      const cell = readCell(row, col);
+      const unit = cryptoUnitOfCell(cell);
+      if (unit && cryptoDenomination !== 'Error') {
         if (
           cryptoDenomination !== '' &&
-          cryptoDenomination !== visualString[1]
+          cryptoDenomination !== unit.cryptoDenomination
         ) {
           cryptoDenomination = 'Error';
+          cryptoDecimal = 0;
         } else {
-          cryptoDenomination = visualString[1];
+          cryptoDenomination = unit.cryptoDenomination;
+          cryptoDecimal = Math.max(cryptoDecimal, unit.cryptoDecimal);
         }
-        cryptoDecimal = visualString[0].includes('.')
-          ? visualString[0].split('.')[1]?.length
-          : 0;
       }
-      colFragment.push(v);
+      colFragment.push(cellAsFormulaValue(cell));
     }
     fragment.push(colFragment);
-  }
-
-  if (cryptoDenomination === 'Error') {
-    cryptoDenomination = '';
-    cryptoDecimal = 0;
   }
 
   return { fragment, cryptoDenomination, cryptoDecimal };
@@ -260,6 +260,18 @@ const isAmount = (result: unknown): boolean =>
     (typeof result === 'string' && result.trim() !== '')) &&
   Number.isFinite(Number(result));
 
+/** A result is read back from its text, so this is the precision it keeps. */
+const CRYPTO_RESULT_DECIMALS = 8;
+
+/** The amount with the decimals it needs: at least `decimals`, at most 8. */
+const cryptoAmountText = (amount: number, decimals: number): string => {
+  const text = amount.toFixed(Math.max(decimals, CRYPTO_RESULT_DECIMALS));
+  const point = text.indexOf('.');
+  let end = text.length;
+  while (end > point + 1 + decimals && text[end - 1] === '0') end -= 1;
+  return text.slice(0, text[end - 1] === '.' ? end - 1 : end);
+};
+
 /**
  * The value a formula shows from the parser's error and result: a date as
  * text, a crypto denomination appended, and any error but a circular
@@ -278,7 +290,7 @@ export function formulaOutput<T>(
   }
   let shown: T | string = result;
   if (crypto.denomination && isAmount(result)) {
-    shown = `${Number(result).toFixed(crypto.decimals)} ${crypto.denomination}`;
+    shown = `${cryptoAmountText(Number(result), crypto.decimals ?? 0)} ${crypto.denomination}`;
   }
   const isError = !_.isNil(formulaError);
   const value = !isError

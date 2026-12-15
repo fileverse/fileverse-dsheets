@@ -2,6 +2,7 @@ import { fromUint8Array } from 'js-base64';
 import * as Y from 'yjs';
 import { describe, expect, it } from 'vitest';
 import { inspectDsheetContent } from '../content';
+import { computeHasContent } from './has-content';
 import {
   V1_ROOT,
   emptyDocBytes,
@@ -106,5 +107,13 @@ describe('inspectDsheetContent', () => {
     const copy = input.slice();
     inspect(input);
     expect(input).toEqual(copy);
+  });
+});
+
+describe('computeHasContent on a format this build cannot read', () => {
+  it('reports content, so the sheet is not taken for empty', () => {
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, format3());
+    expect(computeHasContent(doc, V1_ROOT)).toBe(true);
   });
 });

@@ -109,3 +109,31 @@ describe('formulas that name a tab', () => {
     expect(a1(b)).toMatchObject({ f: '=Sheet2!A1', v: 5 });
   });
 });
+
+describe('the same tab name added on two devices', () => {
+  const names = (e: BoundEngine) => e.ctx.luckysheetfile.map((s) => s.name);
+  const settle = async (p: Awaited<ReturnType<typeof makeBoundPair>>) => {
+    for (let i = 0; i < 3; i += 1) {
+      await p.a.binding.idle();
+      await p.b.binding.idle();
+      p.sync();
+    }
+    await p.a.binding.idle();
+    await p.b.binding.idle();
+  };
+
+  it('renames the later tab on both, and a formula keeps reading its own tab', async () => {
+    const p = await makeBoundPair();
+    p.a.edit(addTab('tA'));
+    p.b.edit(addTab('tB'));
+    p.b.edit(onTab('tB', (d) => updateCell(d, 0, 0, null, '9')));
+    p.b.edit((d) => updateCell(d, 0, 0, null, '=Sheet2!A1'));
+    await settle(p);
+    expect(names(p.a)).toEqual(['Sheet1', 'Sheet2', 'Sheet2 (2)']);
+    expect(names(p.b)).toEqual(names(p.a));
+    for (const engine of [p.a, p.b, await reopened(p.a)]) {
+      expect(a1(engine)?.v).toBe(9);
+      expect(a1(engine)?.f).toBe("='Sheet2 (2)'!A1");
+    }
+  });
+});

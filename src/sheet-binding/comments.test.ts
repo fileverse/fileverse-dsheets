@@ -1,5 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  deleteCellsShift,
+  insertCellsShift,
+} from '../sheet-engine/core/modules/cell-shift';
+import {
   deleteRowCol,
   insertRowCol,
 } from '../sheet-engine/core/modules/rowcol';
@@ -131,6 +135,63 @@ describe('comment anchors', () => {
         c2: `${TAB}_6_3`,
       });
   });
+
+  // A sheet of 10 rows and 5 columns. The last two cases leave fewer cells
+  // after the selection than it holds.
+  it.each([
+    {
+      name: 'insert, shift right',
+      run: (d: Context) =>
+        insertCellsShift(d, 'right', { row: [1, 1], column: [1, 1] }),
+      from: ['1_1', '1_4'],
+      to: [`${TAB}_1_2`, 'WITHOUT_CELL_c1'],
+    },
+    {
+      name: 'insert, shift down',
+      run: (d: Context) =>
+        insertCellsShift(d, 'down', { row: [1, 2], column: [0, 0] }),
+      from: ['1_0', '5_0'],
+      to: [`${TAB}_3_0`, `${TAB}_7_0`],
+    },
+    {
+      name: 'delete, shift up',
+      run: (d: Context) =>
+        deleteCellsShift(d, 'up', { row: [1, 2], column: [0, 0] }),
+      from: ['2_0', '5_0'],
+      to: ['WITHOUT_CELL_c0', `${TAB}_3_0`],
+    },
+    {
+      name: 'delete, shift left, near the last column',
+      run: (d: Context) =>
+        deleteCellsShift(d, 'left', { row: [0, 0], column: [1, 3] }),
+      from: ['0_2', '0_4'],
+      to: ['WITHOUT_CELL_c0', `${TAB}_0_1`],
+    },
+  ])(
+    '$name: threads follow their cells in the same undo step, on both engines',
+    async ({ run, from, to }) => {
+      const { a, b, sync } = await makeBoundPair();
+      a.binding.anchorComments(
+        from.map((cell, i) => ({ aliases: [`c${i}`], key: `${TAB}_${cell}` })),
+      );
+      const settle = async () => {
+        await a.binding.idle();
+        sync();
+        await b.binding.idle();
+      };
+      a.edit(run);
+      await settle();
+      for (const engine of [a, b])
+        expect(engine.binding.commentKeys()).toEqual({ c0: to[0], c1: to[1] });
+      a.binding.undo();
+      await settle();
+      for (const engine of [a, b])
+        expect(engine.binding.commentKeys()).toEqual({
+          c0: `${TAB}_${from[0]}`,
+          c1: `${TAB}_${from[1]}`,
+        });
+    },
+  );
 
   it('the anchors listener hears anchor writes and order changes, its own echoes included', async () => {
     const { a, b, sync } = await makeBoundPair();

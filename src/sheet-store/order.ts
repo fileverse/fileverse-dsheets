@@ -5,7 +5,7 @@ export type VisibleOrder = { ids: string[]; index: Map<string, number> };
 
 /** Display order: the first occurrence of each ID that is not marked deleted. */
 export function visibleOrder(
-  raw: Y.Array<string>,
+  raw: { forEach(callback: (id: string, i: number) => void): void },
   deleted: Y.Map<unknown> | null,
 ): VisibleOrder {
   const ids: string[] = [];
@@ -38,7 +38,13 @@ export function hiddenRawPositions(
 
 export function deleteRawPositions(raw: Y.Array<string>, positions: number[]) {
   const sorted = [...positions].sort((a, b) => b - a);
-  for (const p of sorted) raw.delete(p, 1);
+  for (let i = 0; i < sorted.length; ) {
+    // Neighbouring positions go in one call: each call searches the array.
+    let length = 1;
+    while (sorted[i + length] === sorted[i] - length) length += 1;
+    raw.delete(sorted[i] - length + 1, length);
+    i += length;
+  }
 }
 
 export const firstRawPosition = (raw: Y.Array<string>, id: string): number => {
@@ -73,6 +79,30 @@ export function insertPosition(
   return { position: firstRawPosition(raw, anchor) + 1, anchorMissing: false };
 }
 
+/**
+ * Inserts each of `ids` after the nearest ID before it in `previous` that is
+ * still there: first when none is, last when `previous` does not hold it.
+ */
+export function putBack(
+  raw: Y.Array<string>,
+  previous: VisibleOrder,
+  ids: readonly string[],
+) {
+  const present = new Set(raw.toArray());
+  for (const id of ids) {
+    const i = previous.index.get(id);
+    let at = i === undefined ? raw.length : 0;
+    for (let j = (i ?? 0) - 1; j >= 0; j -= 1) {
+      if (present.has(previous.ids[j])) {
+        at = firstRawPosition(raw, previous.ids[j]) + 1;
+        break;
+      }
+    }
+    raw.insert(at, [id]);
+    present.add(id);
+  }
+}
+
 export function rawPositionsOf(
   raw: Y.Array<string>,
   ids: ReadonlySet<string>,
@@ -84,18 +114,21 @@ export function rawPositionsOf(
   return positions;
 }
 
-/** Nearest shown ID before `id` that is not in `removing`, or null. */
-export function previousSurvivor(
+/**
+ * For each ID of `removing` that is shown: the nearest shown ID before it that
+ * stays, or null. One pass over the order, however many are removed.
+ */
+export function previousSurvivors(
   visible: VisibleOrder,
-  id: string,
   removing: ReadonlySet<string>,
-): string | null {
-  const i = visible.index.get(id);
-  if (i === undefined) return null;
-  for (let j = i - 1; j >= 0; j -= 1) {
-    if (!removing.has(visible.ids[j])) return visible.ids[j];
+): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  let survivor: string | null = null;
+  for (const id of visible.ids) {
+    if (removing.has(id)) out.set(id, survivor);
+    else survivor = id;
   }
-  return null;
+  return out;
 }
 
 /**
@@ -216,4 +249,22 @@ export function insertedNextToRepeats(
     groups.set(group, entry);
   }
   return [...groups.values()];
+}
+
+/** The order array as clean-up would leave it after making `moves`, worked out without writing. */
+export function reanchored(
+  raw: Y.Array<string>,
+  moves: readonly Reanchor[],
+): string[] {
+  let ids = raw.toArray();
+  for (const move of moves) {
+    const moving = new Set(move.ids);
+    ids = ids.filter((id) => !moving.has(id));
+    ids.splice(
+      ids.indexOf(move.anchor) + (move.before ? 0 : 1),
+      0,
+      ...move.ids,
+    );
+  }
+  return ids;
 }

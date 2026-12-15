@@ -450,7 +450,9 @@ describe("a collaborator's formula whose new result is not a plain number, read 
     pair.a.edit(set(0, 2, '=B1*2'));
     await settle(pair);
     pair.a.edit(set(0, 1, '=SUM(A1:A2)'));
-    expect(String(await agree(pair, 0, 1))).toBe('12.00 ETH');
+    expect(await agree(pair, 0, 1)).toBe(12);
+    for (const engine of [pair.a, pair.b])
+      expect(engine.ctx.luckysheetfile[0].data![0][1]?.m).toBe('12.00 ETH');
     await agree(pair, 0, 2);
   });
 });

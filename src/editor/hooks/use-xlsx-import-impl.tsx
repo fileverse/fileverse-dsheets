@@ -5,6 +5,7 @@ import * as Y from 'yjs';
 import { Sheet, WorkbookInstance } from '@sheet-engine/react';
 import { migrateSheetFactoryForImport } from '../utils/migrate-new-yjs';
 import { importTarget } from '../utils/import-target';
+import { markImportFailureShown } from '../utils/import-failure';
 import { ySheetArrayToPlain } from '../utils/update-ydoc';
 import {
   parseXlsxWorkbook,
@@ -252,6 +253,7 @@ export async function runXlsxFileUpload(
       alert(
         'Error loading the workbook. Please ensure it is a valid .xlsx file.',
       );
+      markImportFailureShown(error);
     }
     throw error;
   }

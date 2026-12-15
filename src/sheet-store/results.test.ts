@@ -13,6 +13,14 @@ describe('results', () => {
     expect(resultsEqual({ v: true }, { v: 1 })).toBe(false);
     expect(resultsEqual(null, undefined)).toBe(true);
   });
+
+  it('compares a crypto unit, which the number alone does not hold', () => {
+    const eth = { v: 12, m: '12.00 ETH' };
+    expect(resultsEqual(eth, { v: 12, m: '12.00 ETH' })).toBe(true);
+    expect(resultsEqual(eth, { v: 12, m: '12.00 BTC' })).toBe(false);
+    expect(resultsEqual(eth, { v: 12, m: '12' })).toBe(false);
+    expect(resultsEqual(eth, { v: 12 })).toBe(false);
+  });
 });
 
 describe('resolveFormat', () => {

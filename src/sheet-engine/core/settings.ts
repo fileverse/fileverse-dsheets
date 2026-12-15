@@ -171,10 +171,21 @@ export type Hooks = {
    * Fired after row/column drag-drop, cell-range move, or insert/delete
    * so host apps can remap comment keys (`${sheetId}_${row}_${col}`).
    */
-  afterCommentAnchorMove?: (move: CommentAnchorMove) => void;
+  /** May return how to take its effect back and forth on undo and redo. */
+  afterCommentAnchorMove?: (
+    move: CommentAnchorMove,
+  ) => CommentAnchorRestore | void;
 };
 
+export type CommentAnchorRestore = (direction: 'undo' | 'redo') => void;
+
 export type CommentAnchorMove =
+  | {
+      /** Undo or redo put these threads back: comment id or hash → cell key. */
+      type: 'restore';
+      sheetId: string;
+      keys: Record<string, string>;
+    }
   | {
       type: 'row' | 'column';
       sheetId: string;

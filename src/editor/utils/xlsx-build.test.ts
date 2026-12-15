@@ -90,6 +90,34 @@ describe('the XLSX builder', () => {
     expect(cells.B2.font).toMatchObject({ bold: true });
   });
 
+  it('gives plain and formatted cells held only in data the same font size', async () => {
+    const sheet = {
+      id: 's1',
+      name: 'Sheet1',
+      data: [
+        [
+          { v: 1, m: '1' },
+          { v: 'text', m: 'text' },
+          { v: 2, m: '2', bl: 1 },
+          { v: 3, m: '3', fs: 14 },
+        ],
+      ],
+    };
+    const out = await dumpXlsx(
+      await exportToXLSXBytes(
+        workbookRef([sheet]),
+        { current: v2Doc(V1_ROOT, true) },
+        V1_ROOT,
+      ),
+    );
+    const { cells } = out.sheets[0];
+    expect(
+      ['A1', 'B1', 'C1', 'D1'].map(
+        (ref) => (cells[ref]?.font as { size?: number })?.size,
+      ),
+    ).toEqual([10, 10, 10, 14]);
+  });
+
   it('still reads the v1 name key of a v1 sheet', async () => {
     const out = await exported(load(filledV1()), V1_ROOT);
     expect(out.names).toEqual([expect.objectContaining({ name: 'Total' })]);
@@ -111,5 +139,29 @@ describe('the XLSX builder', () => {
     const before = [...doc.share.keys()];
     await exported(doc, V1_ROOT);
     expect([...doc.share.keys()]).toEqual(before);
+  });
+});
+
+describe('overlapping merges', () => {
+  it('keeps the first and exports', async () => {
+    const sheet = {
+      id: 's',
+      name: 'S',
+      celldata: [{ r: 0, c: 0, v: { v: 1, m: '1' } }],
+      config: {
+        merge: {
+          '0_0': { r: 0, c: 0, rs: 2, cs: 2 },
+          '1_1': { r: 1, c: 1, rs: 2, cs: 2 },
+          '4_0': { r: 4, c: 0, rs: 1, cs: 2 },
+        },
+      },
+    };
+    const doc = new Y.Doc();
+    const out = await exportToXLSXBytes(
+      workbookRef([sheet]),
+      { current: doc },
+      'root',
+    );
+    expect(JSON.stringify(await dumpXlsx(out))).toContain('A5:B5');
   });
 });

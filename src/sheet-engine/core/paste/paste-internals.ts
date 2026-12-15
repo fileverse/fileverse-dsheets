@@ -7,6 +7,7 @@ import {
   insertUpdateFunctionGroup,
 } from '../modules/formula';
 import { getdatabyselection } from '../modules/cell';
+import { storeCryptoResult } from '../modules/formula-common';
 import { update, genarate } from '../modules/format';
 import { normalizeSelection } from '../modules/selection';
 import { Cell, CellMatrix, HyperlinkEntry } from '../types';
@@ -359,6 +360,7 @@ const handleFormulaOnPaste = (ctx: Context, d: any) => {
         cell.v = v;
         cell.f = f;
         cell.m = v.toString();
+        storeCryptoResult(cell);
         x[c] = cell;
 
         changes.push({
@@ -1965,6 +1967,7 @@ export function pasteHandlerOfCopyPaste(
                 } else {
                   value.m = String(funcV[1]);
                   value.v = String(funcV[1]);
+                  storeCryptoResult(value);
                 }
               } else if (funcV[3]) {
                 value.error = funcV[3];
@@ -2262,6 +2265,7 @@ export function handleFormulaStringPaste(ctx: Context, formulaStr: string) {
   d[r][c]!.m = isDataBlockRespose ? 'Loading...' : val.toString();
   d[r][c]!.v = val;
   d[r][c]!.f = formulaStr;
+  storeCryptoResult(d[r][c]);
   // Persist the pasted formula; afterUpdateCell below only runs for data-block
   // results, so ordinary formulas never reached Yjs (B6).
   ctx.hooks.updateCellYdoc?.([

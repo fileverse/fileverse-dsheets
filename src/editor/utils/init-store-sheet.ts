@@ -13,6 +13,24 @@ export const NEW_SHEET_COLS = 60;
  */
 const seedAxisId = (_: unknown, index: number): string => `s_${index}`;
 
+export const NEW_SHEET_BLOCKED_MESSAGE =
+  'Local storage could not be read, so the new sheet was not created. Reload to try again.';
+
+/** True when the doc holds no sheet at all: the v1 array is empty and meta has no format. */
+const holdsNoSheet = (doc: Y.Doc, dsheetId: string): boolean =>
+  (!doc.share.has(dsheetId) || doc.getArray(dsheetId).length === 0) &&
+  readStoreFormat(doc, dsheetId) === 1;
+
+/**
+ * True when a new sheet is waiting on a local store that did not sync: nothing
+ * will create it, so the editor has to say so.
+ */
+export const isNewStoreSheetBlocked = (
+  doc: Y.Doc,
+  dsheetId: string,
+  localStoreSynced: boolean,
+): boolean => !localStoreSynced && holdsNoSheet(doc, dsheetId);
+
 /**
  * Creates a new sheet as v2, only when the doc holds no sheet at all: the v1
  * array is empty and meta has no format. Until IndexedDB has replayed
@@ -24,10 +42,7 @@ export function initNewStoreSheet(
   dsheetId: string,
   localStoreSynced = true,
 ): boolean {
-  if (!localStoreSynced) return false;
-  const v1Empty =
-    !doc.share.has(dsheetId) || doc.getArray(dsheetId).length === 0;
-  if (!v1Empty || readStoreFormat(doc, dsheetId) !== 1) return false;
+  if (!localStoreSynced || !holdsNoSheet(doc, dsheetId)) return false;
   initSheet(
     doc,
     dsheetId,

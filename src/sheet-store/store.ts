@@ -22,18 +22,23 @@ import {
   isSeedKey,
   SEED_TAB_ID,
   SEED_TAB_NAME,
+  removedKey,
 } from './layout';
+import { nameRepairs, tabRenames } from './duplicate-names';
 import {
   deleteRawPositions,
   firstRawPosition,
   hiddenRawPositions,
   insertedNextToRepeats,
+  reanchored,
   insertPosition,
-  previousSurvivor,
+  previousSurvivors,
   rawPositionsOf,
   runOf,
   visibleOrder,
   type VisibleOrder,
+  putBack,
+  orderFromIds,
 } from './order';
 import { STORE_ORIGINS } from './origins';
 import {
@@ -99,9 +104,17 @@ export type SheetStore = {
   readCells(tab: TabId, axis: Axis, ids: string[]): Promise<ChunkCell[]>;
   snapshot(): Promise<Snapshot>;
   apply(commands: Command[], meta?: StepMeta): void;
+  /**
+   * Stores computed results outside undo history, skipping those that match.
+   * `exactText` is for results of this client's own edit, which may change
+   * only the shown text, as a number format does; a recalculation after a
+   * collaborator's change must not set it, since clients can format one value
+   * differently.
+   */
   writeResults(
     tab: TabId,
     results: Array<CellRef & { result: CellResult | null }>,
+    options?: { exactText?: boolean },
   ): void;
   /** Writes comment anchors (null removes one) outside undo history: placing a thread is not an edit to undo. */
   writeAnchors(anchors: Record<string, Json | null>): void;
@@ -135,6 +148,17 @@ type WorkbookTypes = Record<WorkbookMapName, Y.Map<unknown>> & {
 };
 
 const UNDO_EXCLUDED: ReadonlySet<TabMapName> = new Set(['results']);
+
+/** The maps whose entries a delete or sort can rewrite. */
+const REWRITTEN: ReadonlySet<string> = new Set([
+  'cells',
+  'ranges',
+  'merges',
+  'dv',
+  'cf',
+  'props',
+  'names',
+]);
 
 const isRange = (value: unknown): value is RangeRef =>
   value !== null &&
@@ -262,8 +286,12 @@ class Store implements SheetStore {
   private pendingMeta: StepMeta | null = null;
   private replaying: 'undo' | 'redo' | null = null;
   private warnings: StoreWarning[] = [];
+  /** Set while the commands being applied delete or sort rows or columns. */
+  private restructuring = false;
   private rangeEnds = new RangeEndIndex();
   private ordersToEmit = new Set<TabState>();
+  /** Order arrays shown with strays placed, which the doc does not have yet: see `shownOrder`. */
+  private unplaced = new Set<Y.Array<string>>();
   /** Deleted marks already compacted in this session, so later compactions skip them. */
   private compacted = new Set<string>();
   private now: () => number;
@@ -287,6 +315,7 @@ class Store implements SheetStore {
         this.wb.deletedTabs,
         this.wb.names,
         this.wb.commentAnchors,
+        this.wb.removed,
       ],
       { trackedOrigins: new Set([STORE_ORIGINS.local]), captureTimeout: 0 },
     );
@@ -297,9 +326,12 @@ class Store implements SheetStore {
         if (meta) event.stackItem.meta.set(STEP_META, meta);
       },
     );
+    this.restoreTabsOnOpen();
     for (const id of this.tabOrder.ids) this.loadTab(id);
+    this.dropRevivedOnOpen();
     this.placeSeedStrays();
     doc.on('afterTransaction', this.onAfterTransaction);
+    this.repairNames();
   }
 
   get readOnly(): boolean {
@@ -384,12 +416,17 @@ class Store implements SheetStore {
       return;
     }
     this.pendingMeta = meta ?? null;
+    this.restructuring = commands.some(
+      ({ op }) => op === 'delete' || op === 'sort',
+    );
     try {
+      this.placeUnplaced();
       this.doc.transact(() => {
         for (const command of commands) this.run(command);
       }, STORE_ORIGINS.local);
     } finally {
       this.pendingMeta = null;
+      this.restructuring = false;
     }
   }
 
@@ -424,6 +461,7 @@ class Store implements SheetStore {
   writeResults(
     tab: TabId,
     results: Array<CellRef & { result: CellResult | null }>,
+    { exactText = false }: { exactText?: boolean } = {},
   ): void {
     if (this.options.readOnly) return;
     const state = this.tabs.get(tab);
@@ -434,7 +472,7 @@ class Store implements SheetStore {
         const stored = state.maps.results.get(key) as CellResult | undefined;
         if (result === null) {
           if (stored !== undefined) state.maps.results.delete(key);
-        } else if (!resultsEqual(stored, result)) {
+        } else if (!resultsEqual(stored, result, exactText)) {
           state.maps.results.set(key, withoutUndefined(result));
         }
       }
@@ -564,11 +602,25 @@ class Store implements SheetStore {
         if (!state) return;
         for (const { row, col, content } of command.cells) {
           if (!this.validCell(row, col)) continue;
-          this.setValue(
-            state.maps.cells,
-            cellKey(row, col),
-            content === null ? null : withoutUndefined(content),
-          );
+          const key = cellKey(row, col);
+          const next = content === null ? null : withoutUndefined(content);
+          // Only a formula's content is rewritten by a delete.
+          const stored = state.maps.cells.get(key) as CellContent | undefined;
+          // A sort sends the formulas it rewrote as cell writes.
+          const written =
+            this.restructuring && stored?.fx && next?.fx
+              ? { ...next, fx: { ...next.fx, moved: 1 as const } }
+              : next;
+          if (written === null && !stored?.fx)
+            this.setValue(state.maps.cells, key, written);
+          else
+            this.setRemovable(
+              command.tab,
+              'cells',
+              state.maps.cells,
+              key,
+              written,
+            );
         }
         return;
       }
@@ -597,7 +649,14 @@ class Store implements SheetStore {
         );
       case 'deleteRange': {
         const state = this.tabState(command.tab);
-        if (state) this.setValue(state.maps.ranges, command.id, null);
+        if (state)
+          this.setRemovable(
+            command.tab,
+            'ranges',
+            state.maps.ranges,
+            command.id,
+            null,
+          );
         return;
       }
       case 'setLinks': {
@@ -623,19 +682,42 @@ class Store implements SheetStore {
       case 'setEntry': {
         const state = this.tabState(command.tab);
         if (state && isValidAxisId(command.id)) {
-          this.setValue(state.maps[command.type], command.id, command.value);
+          const map = state.maps[command.type];
+          if (command.type === 'entries')
+            this.setValue(map, command.id, command.value);
+          else
+            this.setRemovable(
+              command.tab,
+              command.type,
+              map,
+              command.id,
+              command.value,
+            );
         }
         return;
       }
       case 'setTabValue': {
         const state = this.tabState(command.tab);
-        if (state) this.setValue(state.maps.props, command.key, command.value);
+        if (!state) return;
+        if (command.key === 'filterRange')
+          this.setRemovable(
+            command.tab,
+            'props',
+            state.maps.props,
+            command.key,
+            command.value,
+          );
+        else this.setValue(state.maps.props, command.key, command.value);
         return;
       }
-      case 'setWorkbookEntry':
-        if (isValidAxisId(command.id))
-          this.setValue(this.wb[command.type], command.id, command.value);
+      case 'setWorkbookEntry': {
+        if (!isValidAxisId(command.id)) return;
+        const map = this.wb[command.type];
+        if (command.type === 'names')
+          this.setRemovable(null, 'names', map, command.id, command.value);
+        else this.setValue(map, command.id, command.value);
         return;
+      }
     }
   }
 
@@ -675,7 +757,7 @@ class Store implements SheetStore {
     const removing = new Set([tab]);
     const mark: DeletedMark = {
       at: this.now(),
-      prev: previousSurvivor(this.tabOrder, tab, removing),
+      prev: previousSurvivors(this.tabOrder, removing).get(tab) ?? null,
     };
     this.wb.deletedTabs.set(tab, mark);
     deleteRawPositions(
@@ -736,10 +818,11 @@ class Store implements SheetStore {
     if (removing.size !== ids.length)
       this.warn('unknown-id', `delete from ${tab}`);
     const at = this.now();
+    const survivors = previousSurvivors(before, removing);
     for (const id of removing) {
       const mark: DeletedMark = {
         at,
-        prev: previousSurvivor(before, id, removing),
+        prev: survivors.get(id) ?? null,
       };
       this.deletedMarks(state, axis).set(id, mark);
     }
@@ -779,7 +862,7 @@ class Store implements SheetStore {
         withCells,
       );
       if (!fx) continue;
-      const next = { ...content, fx };
+      const next = { ...content, fx: { ...fx, moved: 1 as const } };
       cells.set(cell.key, next);
       this.rangeEnds.set(cell.tab, cell.key, next);
     }
@@ -805,19 +888,21 @@ class Store implements SheetStore {
     if (isRange(filter)) {
       const next = updateOne(filter);
       if (next === null) state.maps.props.delete('filterRange');
-      else if (next) state.maps.props.set('filterRange', next);
+      else if (next) state.maps.props.set('filterRange', { ...next, moved: 1 });
     }
     state.maps.ranges.forEach((value, id) => {
       const entry = value as RangeEntry;
       const next = updateOne(entry.range);
       if (next === null) state.maps.ranges.delete(id);
-      else if (next) state.maps.ranges.set(id, { ...entry, range: next });
+      else if (next)
+        state.maps.ranges.set(id, { ...entry, range: next, moved: 1 });
     });
     state.maps.merges.forEach((value, id) => {
       const entry = value as MergeEntry;
       const next = updateOne(entry.range);
       if (next === null) state.maps.merges.delete(id);
-      else if (next) state.maps.merges.set(id, { ...entry, range: next });
+      else if (next)
+        state.maps.merges.set(id, { ...entry, range: next, moved: 1 });
     });
     for (const name of ['dv', 'cf'] as const) {
       const map = state.maps[name];
@@ -837,7 +922,11 @@ class Store implements SheetStore {
           map.delete(id);
           return;
         }
-        const next: RuleEntry = { ...entry, ranges: ranges ?? entry.ranges };
+        const next: RuleEntry = {
+          ...entry,
+          ranges: ranges ?? entry.ranges,
+          moved: 1,
+        };
         if (condition) next.rule = { ...rule, conditionRange: condition };
         map.set(id, next);
       });
@@ -864,7 +953,7 @@ class Store implements SheetStore {
         update,
         cells,
       );
-      if (fx) this.wb.names.set(id, { ...entry, ref: fx.refs[0] });
+      if (fx) this.wb.names.set(id, { ...entry, ref: fx.refs[0], moved: 1 });
     });
   }
 
@@ -976,6 +1065,63 @@ class Store implements SheetStore {
     if (!sameJson(map.get(key), value)) map.set(key, value);
   }
 
+  /**
+   * `setValue` for an entry a delete or sort can rewrite. A removal is also
+   * recorded, and writing the entry again forgets it.
+   */
+  private setRemovable(
+    tab: TabId | null,
+    name: TabMapName | WorkbookMapName,
+    map: Y.Map<unknown>,
+    key: string,
+    value: unknown,
+  ) {
+    const mark = removedKey(tab, name, key);
+    if (value === null || value === undefined) {
+      if (map.has(key)) this.wb.removed.set(mark, 1);
+    } else if (this.wb.removed.has(mark)) this.wb.removed.delete(mark);
+    this.setValue(map, key, value);
+  }
+
+  /**
+   * Whether the removed entry `mark` names is there again only because a
+   * collaborator's delete or sort rewrote it at the same time. Any other
+   * write of it, such as an edit, is kept.
+   */
+  private revived(mark: string): boolean {
+    const [tab, name, key] = mark.split('|');
+    const map = this.mapOf(tab, name);
+    const value = map?.get(key) as
+      | { moved?: 1; fx?: { moved?: 1 } }
+      | undefined;
+    return !!(name === 'cells' ? value?.fx?.moved : value?.moved);
+  }
+
+  private mapOf(tab: string, name: string): Y.Map<unknown> | undefined {
+    return tab === ''
+      ? this.wb[name as WorkbookMapName]
+      : this.tabs.get(tab)?.maps[name as TabMapName];
+  }
+
+  private dropRevived(marks: Iterable<string>) {
+    for (const mark of marks) {
+      const [tab, name, key] = mark.split('|');
+      this.mapOf(tab, name)?.delete(key);
+    }
+  }
+
+  /** For docs that merged while no store was open, as `placeSeedStrays` is. */
+  private dropRevivedOnOpen() {
+    if (this.options.readOnly) return;
+    const marks = [...this.wb.removed.keys()].filter((m) => this.revived(m));
+    if (marks.length === 0) return;
+    this.doc.transact(() => this.dropRevived(marks), STORE_ORIGINS.cleanup);
+    for (const mark of marks) {
+      const [tab, name, key] = mark.split('|');
+      if (name === 'cells') this.rangeEnds.set(tab, key, undefined);
+    }
+  }
+
   private knownTab(tab: TabId): boolean {
     if (this.tabOrder.index.has(tab)) return true;
     this.warn('unknown-tab', tab);
@@ -1053,8 +1199,8 @@ class Store implements SheetStore {
   private refreshOrder(state: TabState, axis: Axis) {
     const raw = axis === 'rows' ? state.rows : state.cols;
     if (axis === 'rows')
-      state.rowOrder = visibleOrder(state.rows, state.maps.deletedRows);
-    else state.colOrder = visibleOrder(state.cols, state.maps.deletedCols);
+      state.rowOrder = this.shownOrder(state.rows, state.maps.deletedRows);
+    else state.colOrder = this.shownOrder(state.cols, state.maps.deletedCols);
     const visible = this.order(state, axis);
     if (raw.length > visible.ids.length) {
       const seen = new Set<string>();
@@ -1081,21 +1227,48 @@ class Store implements SheetStore {
       ids: string[];
     }>,
   ) {
-    for (const { state, axis, prev, ids } of lost) {
-      const raw = axis === 'rows' ? state.rows : state.cols;
-      const present = new Set(raw.toArray());
-      for (const id of ids) {
-        let at = 0;
-        for (let j = (prev.index.get(id) ?? 0) - 1; j >= 0; j -= 1) {
-          if (present.has(prev.ids[j])) {
-            at = firstRawPosition(raw, prev.ids[j]) + 1;
-            break;
-          }
-        }
-        raw.insert(at, [id]);
-        present.add(id);
-      }
-    }
+    for (const { state, axis, prev, ids } of lost)
+      putBack(axis === 'rows' ? state.rows : state.cols, prev, ids);
+  }
+
+  /**
+   * Tabs missing from the order that still hold rows and columns and have no
+   * deleted mark: concurrent clean-ups of moved tabs can each delete the copy
+   * the other keeps. Unlike `restoreLost` it needs no copy seen repeated, so
+   * it also finds a tab lost while no store was open. Undoing a new tab
+   * removes its rows and columns with it, so that tab stays gone.
+   */
+  private lostTabs(): TabId[] {
+    const known = new Set([SEED_TAB_ID]);
+    for (const key of this.wb.tabs.keys())
+      known.add(key.slice(0, key.indexOf(':')));
+    return [...known]
+      .filter(
+        (tab) =>
+          !this.tabOrder.index.has(tab) &&
+          !this.wb.deletedTabs.has(tab) &&
+          TAB_ARRAYS.every((name) => {
+            const full = tabTypeName(tab, name);
+            // Not getArray alone: it would add the type to a doc without it.
+            return (
+              this.doc.share.has(full) && this.doc.getArray(full).length > 0
+            );
+          }),
+      )
+      .sort();
+  }
+
+  /** Puts lost tabs back before the store listens, as `placeSeedStrays` does. */
+  private restoreTabsOnOpen() {
+    if (this.options.readOnly) return;
+    const lost = this.lostTabs();
+    if (lost.length === 0) return;
+    this.doc.transact(
+      () => putBack(this.wb.tabOrder, this.tabOrder, lost),
+      STORE_ORIGINS.cleanup,
+    );
+    this.tabOrder = visibleOrder(this.wb.tabOrder, this.wb.deletedTabs);
+    this.emittedTabOrder = this.tabOrder.ids;
   }
 
   private formatIndex(state: TabState): FormatIndex {
@@ -1135,8 +1308,8 @@ class Store implements SheetStore {
       this.names.set(array, full);
       return array;
     });
-    const rowOrder = visibleOrder(rows, maps.deletedRows);
-    const colOrder = visibleOrder(cols, maps.deletedCols);
+    const rowOrder = this.shownOrder(rows, maps.deletedRows);
+    const colOrder = this.shownOrder(cols, maps.deletedCols);
     const state: TabState = {
       id: tab,
       maps,
@@ -1233,6 +1406,7 @@ class Store implements SheetStore {
         : origin === 'undo' || origin === 'redo'
           ? this.replayedMeta()
           : null;
+    const tabsBefore = this.emittedTabOrder;
     let tabOrderChanged = false;
     const orderTouched = new Set<TabState>();
     const mergeTabs = new Set<TabState>();
@@ -1376,16 +1550,50 @@ class Store implements SheetStore {
       !this.options.readOnly &&
       (origin === 'remote' || origin === 'undo' || origin === 'redo')
     ) {
+      const namesTouched =
+        tabOrderChanged ||
+        mapChanges.some(
+          ({ tab, name }) =>
+            tab === null && (name === 'tabs' || name === 'names'),
+        );
+      const lostTabs = tabOrderChanged ? this.lostTabs() : [];
+      const revived = new Set<string>();
+      // An undo or redo that brings an entry back without lifting its removal
+      // is replaying a write from before the removal arrived.
+      const replayed = origin === 'undo' || origin === 'redo';
+      const marksChanged = mapChanges.find(({ name }) => name === 'removed');
+      for (const { tab, name, keys } of this.wb.removed.size
+        ? mapChanges
+        : []) {
+        if (name !== 'removed' && !REWRITTEN.has(name)) continue;
+        for (const key of keys) {
+          if (key === null) continue;
+          const mark =
+            name === 'removed' ? key : removedKey(tab, name as TabMapName, key);
+          if (!this.wb.removed.has(mark)) continue;
+          const restored =
+            replayed &&
+            name !== 'removed' &&
+            !marksChanged?.keys.has(mark) &&
+            !!this.mapOf(tab ?? '', name)?.has(key);
+          if (restored || this.revived(mark)) revived.add(mark);
+        }
+      }
       if (
         lost.length > 0 ||
+        lostTabs.length > 0 ||
+        revived.size > 0 ||
         this.needsCleanup(orderTouched, tabOrderChanged, mergeTabs)
       ) {
         const states = new Set([...orderTouched, ...mergeTabs]);
         this.doc.transact(() => {
+          putBack(this.wb.tabOrder, orderFromIds(tabsBefore), lostTabs);
           this.restoreLost(lost);
+          this.dropRevived(revived);
           this.cleanOrders(states);
         }, STORE_ORIGINS.cleanup);
       }
+      if (namesTouched) this.repairNames();
     }
   };
 
@@ -1430,6 +1638,27 @@ class Store implements SheetStore {
         return true;
     }
     return false;
+  }
+
+  /** Renames or removes what two devices added under one name. */
+  private repairNames() {
+    if (this.options.readOnly) return;
+    const tabs = tabRenames(
+      this.tabOrder.ids
+        .map((id) => ({
+          id,
+          name: String(this.tabProps(id).name ?? ''),
+        }))
+        .filter((tab) => tab.name !== ''),
+    );
+    const names = nameRepairs([...this.wb.names.entries()]);
+    if (tabs.length === 0 && names.length === 0) return;
+    this.doc.transact(() => {
+      for (const { id, name } of tabs)
+        this.wb.tabs.set(tabPropKey(id as TabId, 'name'), name);
+      for (const [id, value] of names)
+        this.setValue(this.wb.names, id, value as Json);
+    }, STORE_ORIGINS.cleanup);
   }
 
   /**
@@ -1488,15 +1717,45 @@ class Store implements SheetStore {
     this.ordersToEmit.clear();
   }
 
+  /** Rows inserted next to a migrated or seeded copy that clean-up removes, and where they go. */
+  private strays(raw: Y.Array<string>) {
+    return insertedNextToRepeats(
+      raw,
+      (client, clock) =>
+        writtenByMigration(this.wb.meta, client, clock) ||
+        writtenBySeed(this.wb.meta, client, clock),
+    );
+  }
+
+  /**
+   * The order shown. A read-only store cannot run clean-up, so it works out
+   * where clean-up would put the strays.
+   */
+  private shownOrder(
+    raw: Y.Array<string>,
+    deleted: Y.Map<unknown>,
+  ): VisibleOrder {
+    const order = visibleOrder(raw, deleted);
+    if (!this.options.readOnly || raw.length === order.ids.length) return order;
+    const moves = this.strays(raw);
+    if (moves.length === 0) return order;
+    this.unplaced.add(raw);
+    return visibleOrder(reanchored(raw, moves), deleted);
+  }
+
+  /** A store that became writable cleans what it was only showing cleaned, so edits land where they appear. */
+  private placeUnplaced() {
+    if (this.unplaced.size === 0) return;
+    const states = [...this.tabs.values()].filter(
+      ({ rows, cols }) => this.unplaced.has(rows) || this.unplaced.has(cols),
+    );
+    this.unplaced.clear();
+    this.doc.transact(() => this.cleanOrders(states), STORE_ORIGINS.cleanup);
+  }
+
   /** Moves rows inserted next to a migrated or seeded copy that clean-up is about to remove to the same side of the copy readers keep. */
   private reanchor(raw: Y.Array<string>) {
-    const sharedRun = (client: number, clock: number) =>
-      writtenByMigration(this.wb.meta, client, clock) ||
-      writtenBySeed(this.wb.meta, client, clock);
-    for (const { anchor, before, ids } of insertedNextToRepeats(
-      raw,
-      sharedRun,
-    )) {
+    for (const { anchor, before, ids } of this.strays(raw)) {
       deleteRawPositions(raw, rawPositionsOf(raw, new Set(ids)));
       raw.insert(firstRawPosition(raw, anchor) + (before ? 0 : 1), ids);
     }
