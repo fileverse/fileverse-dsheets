@@ -1,0 +1,39 @@
+export type ParityStep =
+  | { do: 'type'; at: string; text: string; drive?: 'api' | 'ui' }
+  | {
+      do: 'format';
+      at: string;
+      kind:
+        | 'percent'
+        | 'currency'
+        | 'decimal+'
+        | 'decimal-'
+        | 'number'
+        | 'plain'
+        | 'date'
+        | 'clear-format';
+    }
+  | { do: 'fill'; from: string; to: string }
+  | { do: 'copy'; at: string }
+  | { do: 'paste'; at: string; mode?: 'normal' | 'values' }
+  | {
+      do: 'cross-paste';
+      from: 'dsheet' | 'gsheets';
+      range: string;
+      to: string;
+    }
+  | { do: 'edit'; at: string }; // enter edit mode, read the editor text
+
+export type ParityCase = {
+  id: string;
+  title: string;
+  ticket: string;
+  phase: 'create' | 'modify' | 'reuse'; // the TEC-2121 structure
+  steps: ParityStep[];
+  read: string[]; // cell ranges to compare
+  tolerance?: number; // floating-point cases only
+};
+
+export const parityCase = (
+  p: Omit<ParityCase, 'phase'> & { phase?: ParityCase['phase'] },
+): ParityCase => ({ ...p, phase: p.phase ?? 'create' });
