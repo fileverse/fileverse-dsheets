@@ -128,3 +128,18 @@ export const undo = (page: Page) =>
 
 export const redo = (page: Page) =>
   mustChange(page, 'redo', () => toolbarButton(page, 'redo'));
+
+export const applyPercent = (page: Page) =>
+  mustChange(page, 'percent', () => toolbarButton(page, 'percentage-format'));
+
+export const decimalMore = (page: Page) =>
+  mustChange(page, 'more decimals', () =>
+    toolbarButton(page, 'number-increase'),
+  );
+
+export const decimalLess = (page: Page) =>
+  mustChange(page, 'fewer decimals', () =>
+    toolbarButton(page, 'number-decrease'),
+  );
+
+export const setDateFormat = (page: Page) => setNumberFormat(page, 'Date');

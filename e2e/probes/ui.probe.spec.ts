@@ -16,11 +16,15 @@ import {
   GREEN,
   RED,
   alignH,
+  applyPercent,
+  decimalLess,
+  decimalMore,
   mergeCells,
   pickColor,
   redo,
   setBorder,
   setFont,
+  setDateFormat,
   setFontSize,
   setNumberFormat,
   setWrap,
@@ -49,6 +53,7 @@ import {
   pasteAt,
 } from '../ui/edit';
 import { importFile } from '../ui/files';
+import { readDsheet, runDsheetSteps } from '../parity/dsheet-steps';
 import { readExport } from '../read/export';
 import { richWorkbook, writeCsv } from '../fixtures/workbooks';
 import { CONTEXT } from '../fixtures/context';
@@ -290,3 +295,87 @@ for (const [target, store] of sides)
       );
     });
   });
+
+// Helpers the parity suite needs (percent, decimals, date format). Only the
+// branch build with the store on is the parity side, so only it is probed.
+test.describe('parity toolbar helpers branch store=true', () => {
+  test.beforeEach(() => test.setTimeout(240_000));
+  const open = async (browser: Browser) => {
+    const page = await (await browser.newContext(CONTEXT)).newPage();
+    await openNewSheet(page, 'branch', { store: true });
+    return page;
+  };
+  const cell = async (page: Page, ref: string) => (await tab(page)).cells[ref];
+
+  test('percent changes a typed 5', async ({ browser }) => {
+    const page = await open(browser);
+    await typeAt(page, 'A1', '5');
+    await selectRange(page, 'A1');
+    await applyPercent(page);
+    const c = await cell(page, 'A1');
+    console.log('percent on 5 ->', JSON.stringify(c));
+    expect(c.text).not.toBe('5');
+    expect(c.text).toContain('%');
+  });
+
+  test('decimal more and less change the shown text', async ({ browser }) => {
+    const page = await open(browser);
+    await typeAt(page, 'A1', '1.5');
+    await selectRange(page, 'A1');
+    await decimalMore(page);
+    const more = (await cell(page, 'A1')).text;
+    console.log('1.5 after more ->', more);
+    expect(more).not.toBe('1.5');
+    await decimalLess(page);
+    const less = (await cell(page, 'A1')).text;
+    console.log('after less ->', less);
+    expect(less).not.toBe(more);
+  });
+
+  test('date format shows a serial number as a date', async ({ browser }) => {
+    const page = await open(browser);
+    await typeAt(page, 'A1', '46043');
+    await selectRange(page, 'A1');
+    await setDateFormat(page);
+    const c = await cell(page, 'A1');
+    console.log('46043 as date ->', JSON.stringify(c));
+    expect(c.text).toMatch(/^21\/0?1\/2026$/);
+  });
+
+  test('align reads back as left, center and right', async ({ browser }) => {
+    const page = await open(browser);
+    await typeAt(page, 'A1', '5');
+    for (const where of ['left', 'center', 'right'] as const) {
+      await selectRange(page, 'A1');
+      await alignH(page, where);
+      expect((await cell(page, 'A1')).align).toBe(where);
+    }
+  });
+
+  test('the step driver runs a case and reads only its ranges', async ({
+    browser,
+  }) => {
+    const page = await open(browser);
+    await typeAt(page, 'Z9', 'outside');
+    const edits = await runDsheetSteps(page, [
+      { do: 'type', at: 'A1', text: '5' },
+      { do: 'format', at: 'A1', kind: 'percent' },
+      { do: 'type', at: 'A3', text: '1' },
+      { do: 'type', at: 'A4', text: '2' },
+      { do: 'fill', from: 'A3:A4', to: 'A6' },
+      { do: 'type', at: 'C1', text: '5%' },
+      { do: 'edit', at: 'C1' },
+    ]);
+    console.log('editor text ->', JSON.stringify(edits));
+    const snap = await readDsheet(page, ['A1:C6']);
+    const cells = snap.tabs[0].cells;
+    expect(Object.keys(cells).sort()).toEqual(
+      ['A1', 'A3', 'A4', 'A5', 'A6', 'C1'].sort(),
+    );
+    expect(cells.A1.text).toBe('500.00%');
+    expect(cells.A5.text).toBe('3');
+    expect(cells.A6.text).toBe('4');
+    expect(typeof edits.C1).toBe('string');
+    expect(edits.C1.length).toBeGreaterThan(0);
+  });
+});

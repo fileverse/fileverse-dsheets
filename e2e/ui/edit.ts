@@ -71,3 +71,16 @@ export async function addRowsAtBottom(page: Page) {
   }
   await gotoCell(page, 'A1');
 }
+
+// The text the cell editor holds while a cell is being edited: what the user
+// sees in edit mode, which can differ from the shown text.
+export async function editText(page: Page, ref: string): Promise<string> {
+  await gotoCell(page, ref);
+  await page.keyboard.press('F2');
+  const editor = page.locator('#luckysheet-rich-text-editor');
+  await editor.waitFor({ state: 'visible', timeout: 5000 });
+  const text = await editor.innerText();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  return text;
+}
