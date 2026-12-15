@@ -37,6 +37,11 @@ export default defineConfig({
     },
     { name: 'collab', testMatch: /scenarios\/.*\.collab\.spec\.ts$/ },
     { name: 'probe', testMatch: /probes\/.*\.probe\.spec\.ts$/, retries: 0 },
+    {
+      name: 'gsheets',
+      testMatch: /gsheets\/.*\.gsheets\.spec\.ts$/,
+      retries: 0,
+    },
   ],
   webServer: process.env.E2E_NO_SERVERS ? [] : webServers(),
 });
