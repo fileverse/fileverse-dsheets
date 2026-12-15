@@ -37,7 +37,27 @@ const LAYOUT: (keyof TabSnap)[] = [
   'hyperlinks',
 ];
 
-export function diffSnapshots(a: Snapshot, b: Snapshot): DiffEntry[] {
+export type CellField =
+  | 'text'
+  | 'formula'
+  | 'value'
+  | 'style'
+  | 'align'
+  | 'numberFormat';
+
+const DEFAULT_FIELDS: readonly CellField[] = [
+  'text',
+  'formula',
+  'value',
+  'style',
+];
+
+export function diffSnapshots(
+  a: Snapshot,
+  b: Snapshot,
+  opts: { cellFields?: readonly CellField[] } = {},
+): DiffEntry[] {
+  const fields = opts.cellFields ?? DEFAULT_FIELDS;
   const out: DiffEntry[] = [];
   const left = a.tabs.map((t) => t.name);
   const right = b.tabs.map((t) => t.name);
@@ -50,7 +70,7 @@ export function diffSnapshots(a: Snapshot, b: Snapshot): DiffEntry[] {
       ...new Set([...Object.keys(ta.cells), ...Object.keys(tb.cells)]),
     ].sort(byRef);
     for (const ref of refs)
-      for (const field of ['text', 'formula', 'value', 'style'] as const) {
+      for (const field of fields) {
         const l = ta.cells[ref]?.[field] ?? null;
         const r = tb.cells[ref]?.[field] ?? null;
         if (l !== r)

@@ -53,6 +53,8 @@ export type CellSnap = {
   formula: string | null;
   value: string | number | boolean | null;
   style?: string;
+  align?: 'left' | 'center' | 'right';
+  numberFormat?: string;
 };
 
 export type TabSnap = {

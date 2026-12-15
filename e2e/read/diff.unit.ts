@@ -104,3 +104,25 @@ test('named ranges that differ are reported once, for the workbook', () => {
     },
   ]);
 });
+
+test('align differences are ignored by default and found when asked', () => {
+  const a = snap({
+    A1: { text: '5', formula: null, value: 5, align: 'right' },
+  });
+  const b = snap({
+    A1: { text: '5', formula: null, value: 5, align: 'left' },
+  });
+  expect(diffSnapshots(a, b)).toEqual([]);
+  expect(diffSnapshots(a, b, { cellFields: ['align'] })).toEqual([
+    { tab: 'Sheet1', cell: 'A1', field: 'align', left: 'right', right: 'left' },
+  ]);
+});
+
+test('numberFormat differences are found when asked', () => {
+  const a = snap({
+    A1: { text: '5%', formula: null, value: 0.05, numberFormat: '0.00%' },
+  });
+  const b = snap({ A1: { text: '5%', formula: null, value: 0.05 } });
+  expect(diffSnapshots(a, b)).toEqual([]);
+  expect(diffSnapshots(a, b, { cellFields: ['numberFormat'] })).toHaveLength(1);
+});

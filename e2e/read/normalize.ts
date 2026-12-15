@@ -37,6 +37,18 @@ export function styleOf(obj: RawCellObject): string | undefined {
   return Object.keys(s).length ? JSON.stringify(s) : undefined;
 }
 
+const ALIGN = { 0: 'center', 1: 'left', 2: 'right' } as const;
+
+function extras(obj: RawCellObject): Pick<CellSnap, 'align' | 'numberFormat'> {
+  const out: Pick<CellSnap, 'align' | 'numberFormat'> = {};
+  const ht = obj.ht == null || obj.ht === '' ? NaN : Number(obj.ht);
+  if (ht in ALIGN) out.align = ALIGN[ht as keyof typeof ALIGN];
+  const fa = obj.ct?.fa;
+  if (fa != null && fa !== '' && fa !== 'General')
+    out.numberFormat = String(fa);
+  return out;
+}
+
 export const VOLATILE = /\b(NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY)\s*\(/i;
 
 export function colName(c: number): string {
@@ -62,8 +74,12 @@ export function cellSnap(raw: RawCell): CellSnap | null {
   if (raw == null) return null;
   const obj: RawCellObject = typeof raw === 'object' ? raw : { v: raw };
   const style = styleOf(obj);
-  const withStyle = (snap: CellSnap): CellSnap =>
-    style ? { ...snap, style } : snap;
+  const more = extras(obj);
+  const withStyle = (snap: CellSnap): CellSnap => ({
+    ...snap,
+    ...more,
+    ...(style ? { style } : {}),
+  });
   const formula = typeof obj.f === 'string' && obj.f !== '' ? obj.f : null;
   if (formula && VOLATILE.test(formula))
     return withStyle({ text: null, formula, value: null });

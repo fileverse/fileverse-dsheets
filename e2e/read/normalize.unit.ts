@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { a1, snapshotOf } from './normalize';
+import { a1, cellSnap, snapshotOf } from './normalize';
 import type { RawSheet } from './types';
 
 const sheet = (over: Partial<RawSheet>): RawSheet => ({
@@ -113,4 +113,22 @@ test('a cell with no value and an empty shown text is empty', () => {
   expect(
     snapshotOf([sheet({ data: [[{ v: '', m: '' }]] })]).tabs[0].cells,
   ).toEqual({});
+});
+
+test('horizontal alignment is read from ht', () => {
+  expect(cellSnap({ v: 5, m: '5', ht: 2 })?.align).toBe('right');
+  expect(cellSnap({ v: 5, m: '5', ht: 1 })?.align).toBe('left');
+  expect(cellSnap({ v: 5, m: '5', ht: 0 })?.align).toBe('center');
+  expect(cellSnap({ v: 5, m: '5' })?.align).toBeUndefined();
+});
+
+test('number format is read from ct.fa, General is none', () => {
+  const pct = cellSnap({
+    v: 0.05,
+    m: '5.00%',
+    ct: { fa: '0.00%', t: 'n' },
+  });
+  expect(pct?.numberFormat).toBe('0.00%');
+  const gen = cellSnap({ v: 5, m: '5', ct: { fa: 'General', t: 'n' } });
+  expect(gen?.numberFormat).toBeUndefined();
 });
