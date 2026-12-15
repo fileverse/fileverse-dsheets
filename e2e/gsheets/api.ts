@@ -2,6 +2,8 @@ import { accessToken, redact } from './auth';
 
 export const LOCALE = 'en_GB';
 export const TIME_ZONE = 'UTC';
+// Google reports the zone we ask for as UTC under its tz database name.
+const UTC_NAMES = new Set(['UTC', 'Etc/UTC']);
 
 export type CellData = {
   formattedValue?: string;
@@ -125,7 +127,7 @@ export async function createSheet(
     properties: { locale: string; timeZone: string };
   };
   const { locale, timeZone } = r.properties;
-  if (locale !== LOCALE || timeZone !== TIME_ZONE)
+  if (locale !== LOCALE || !UTC_NAMES.has(timeZone))
     throw new Error(
       `Google created "${title}" with locale ${locale} and time zone ${timeZone}, ` +
         `expected ${LOCALE} and ${TIME_ZONE}. Stopping: results would not be comparable.`,

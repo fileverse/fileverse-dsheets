@@ -136,6 +136,14 @@ test('a sheet that comes back in another locale or time zone stops the run', asy
   expect((err as Error).message).not.toContain(SHEET_ID);
 });
 
+test('Etc/UTC is accepted as UTC', async () => {
+  const f = fakeFetch(200, {
+    spreadsheetId: SHEET_ID,
+    properties: { locale: 'en_GB', timeZone: 'Etc/UTC' },
+  });
+  expect((await createSheet('t', deps(f))).timeZone).toBe('Etc/UTC');
+});
+
 test('typeValues, getGrid and trash call the right endpoints', async () => {
   const calls: Call[] = [];
   const f = fakeFetch(200, { sheets: [] }, calls);

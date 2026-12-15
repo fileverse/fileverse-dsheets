@@ -10,6 +10,7 @@
     "test:collab": "playwright test --project=collab --workers=1",
     "probe": "playwright test --project=probe --workers=1",
     "gsheets:chrome": "tsx gsheets/launch-chrome.ts",
+    "gsheets:consent": "tsx gsheets/consent.ts",
     "gsheets:check": "E2E_NO_SERVERS=1 playwright test --project=gsheets",
     "summary": "tsx report/summary-cli.ts",
     "compare": "tsx report/compare-cli.ts"
