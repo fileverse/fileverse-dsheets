@@ -1,8 +1,16 @@
 import type { Page } from '@playwright/test';
 import { readSettled } from '../read/page';
 import type { Snapshot } from '../read/types';
-import { writeClipboard } from '../ui/clipboard';
-import { clearCells, copySelection, editText, pasteAt } from '../ui/edit';
+import { readClipboard, writeClipboard } from '../ui/clipboard';
+import { clipboardKeys } from './clipboard-shape';
+import {
+  clearCells,
+  copySelection,
+  editText,
+  pasteAt,
+  pasteInEditor,
+  pasteValuesAt,
+} from '../ui/edit';
 import { dragFillTo, dragMoveTo, selectRange } from '../ui/grid';
 import { parseRef, typeAt } from '../ui/sheet';
 import {
@@ -37,8 +45,15 @@ export type DsheetAction =
   | { kind: 'move'; from: string; to: string }
   | { kind: 'clear'; at: string }
   | { kind: 'copy'; at: string }
-  | { kind: 'paste'; at: string }
-  | { kind: 'paste-text'; at: string; text: string }
+  | { kind: 'paste'; at: string; mode: 'normal' | 'values' | 'edit' }
+  | {
+      kind: 'paste-text';
+      at: string;
+      text: string;
+      html?: string;
+      edit?: boolean;
+    }
+  | { kind: 'clipboard'; at: string }
   | { kind: 'edit'; at: string };
 
 // Pure: what the dSheet driver does for one step. A step with no dSheet
@@ -65,21 +80,30 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
     case 'clear':
       return [{ kind: 'clear', at: step.at }];
     case 'paste-text':
-      return [{ kind: 'paste-text', at: step.at, text: step.text }];
+      return [
+        {
+          kind: 'paste-text',
+          at: step.at,
+          text: step.text,
+          ...(step.html && { html: step.html }),
+          ...(step.edit && { edit: true }),
+        },
+      ];
+    case 'clipboard':
+      return [{ kind: 'clipboard', at: step.at }];
     case 'copy':
       return [{ kind: 'copy', at: step.at }];
     case 'paste':
-      if (step.mode === 'values')
-        throw new Error(
-          'paste values has no dSheet driver yet (needed by PST-02): find its control first',
-        );
-      return [{ kind: 'paste', at: step.at }];
+      return [{ kind: 'paste', at: step.at, mode: step.mode ?? 'normal' }];
     case 'cross-paste':
       // The runner carries the clipboard between the two browsers; each side
       // does only its own half.
       return step.from === 'dsheet'
-        ? [{ kind: 'copy', at: step.range }]
-        : [{ kind: 'paste', at: step.to }];
+        ? [
+            { kind: 'copy', at: step.range },
+            { kind: 'paste', at: step.to, mode: 'normal' },
+          ]
+        : [{ kind: 'paste', at: step.to, mode: 'normal' }];
     case 'edit':
       return [{ kind: 'edit', at: step.at }];
   }
@@ -148,11 +172,19 @@ export async function runDsheetSteps(
         await dragMoveTo(page, a.to);
       } else if (a.kind === 'clear') await clearCells(page, a.at);
       else if (a.kind === 'paste-text') {
-        await writeClipboard(page, { text: a.text });
-        await pasteAt(page, a.at);
+        await writeClipboard(page, { text: a.text, html: a.html });
+        await (a.edit ? pasteInEditor : pasteAt)(page, a.at);
       } else if (a.kind === 'copy') await copySelection(page, a.at);
-      else if (a.kind === 'paste') await pasteAt(page, a.at);
-      else edits[a.at] = await editText(page, a.at);
+      else if (a.kind === 'paste')
+        await {
+          normal: pasteAt,
+          values: pasteValuesAt,
+          edit: pasteInEditor,
+        }[a.mode](page, a.at);
+      else if (a.kind === 'clipboard') {
+        await copySelection(page, a.at);
+        Object.assign(edits, clipboardKeys(a.at, await readClipboard(page)));
+      } else edits[a.at] = await editText(page, a.at);
     }
   return edits;
 }

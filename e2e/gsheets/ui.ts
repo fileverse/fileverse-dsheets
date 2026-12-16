@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { pressPastePlain } from '../ui/clipboard';
 
 // Every Google Sheets selector lives in this file, so a toolbar change in
 // Google is fixed in one place. The probe in probe.gsheets.spec.ts checks them.
@@ -178,13 +179,17 @@ export async function copyG(page: Page, range: string) {
 export async function pasteG(
   page: Page,
   at: string,
-  mode: 'normal' | 'values' = 'normal',
+  mode: 'normal' | 'values' | 'edit' = 'normal',
 ) {
   await gotoCellG(page, at);
-  await page.keyboard.press(
-    mode === 'values' ? 'ControlOrMeta+Shift+V' : 'ControlOrMeta+V',
-  );
+  if (mode === 'edit') await page.keyboard.press('F2');
+  if (mode === 'values') await pressPastePlain(page);
+  else await page.keyboard.press('ControlOrMeta+V');
   await page.waitForTimeout(600);
+  if (mode === 'edit') {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+  }
 }
 
 // What the cell editor holds in edit mode, which can differ from the shown text.
@@ -198,23 +203,4 @@ export async function editTextG(page: Page, ref: string): Promise<string> {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   return text;
-}
-
-export async function readClipboard(
-  page: Page,
-): Promise<{ text: string; html: string }> {
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], {
-    origin: 'https://docs.google.com',
-  });
-  return page.evaluate(async () => {
-    let text = '';
-    let html = '';
-    for (const item of await navigator.clipboard.read()) {
-      if (item.types.includes('text/plain'))
-        text = await (await item.getType('text/plain')).text();
-      if (item.types.includes('text/html'))
-        html = await (await item.getType('text/html')).text();
-    }
-    return { text, html };
-  });
 }

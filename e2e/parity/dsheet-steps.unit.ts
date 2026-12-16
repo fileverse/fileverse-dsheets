@@ -26,10 +26,11 @@ test('every format kind with a dSheet control maps to one action', () => {
     ).toEqual([{ kind: 'format', at: 'B2', op }]);
 });
 
-test('paste values stops with a message, never guesses', () => {
-  expect(() =>
-    dsheetActions({ do: 'paste', at: 'A1', mode: 'values' }),
-  ).toThrow(/values/);
+test('paste values and paste in edit mode keep their mode', () => {
+  for (const mode of ['values', 'edit'] as const)
+    expect(dsheetActions({ do: 'paste', at: 'A1', mode })).toEqual([
+      { kind: 'paste', at: 'A1', mode },
+    ]);
 });
 
 test('fill, copy, paste and edit map one to one', () => {
@@ -40,17 +41,17 @@ test('fill, copy, paste and edit map one to one', () => {
     { kind: 'copy', at: 'A1:B2' },
   ]);
   expect(dsheetActions({ do: 'paste', at: 'D1' })).toEqual([
-    { kind: 'paste', at: 'D1' },
+    { kind: 'paste', at: 'D1', mode: 'normal' },
   ]);
   expect(dsheetActions({ do: 'paste', at: 'D1', mode: 'normal' })).toEqual([
-    { kind: 'paste', at: 'D1' },
+    { kind: 'paste', at: 'D1', mode: 'normal' },
   ]);
   expect(dsheetActions({ do: 'edit', at: 'C3' })).toEqual([
     { kind: 'edit', at: 'C3' },
   ]);
 });
 
-test('a cross-paste does only the dSheet half', () => {
+test('a cross-paste copies and pastes natively at the source, pastes across', () => {
   expect(
     dsheetActions({
       do: 'cross-paste',
@@ -58,7 +59,10 @@ test('a cross-paste does only the dSheet half', () => {
       range: 'A1:B2',
       to: 'D1',
     }),
-  ).toEqual([{ kind: 'copy', at: 'A1:B2' }]);
+  ).toEqual([
+    { kind: 'copy', at: 'A1:B2' },
+    { kind: 'paste', at: 'D1', mode: 'normal' },
+  ]);
   expect(
     dsheetActions({
       do: 'cross-paste',
@@ -66,7 +70,7 @@ test('a cross-paste does only the dSheet half', () => {
       range: 'A1:B2',
       to: 'D1',
     }),
-  ).toEqual([{ kind: 'paste', at: 'D1' }]);
+  ).toEqual([{ kind: 'paste', at: 'D1', mode: 'normal' }]);
 });
 
 const snap = (refs: string[]): Snapshot => ({

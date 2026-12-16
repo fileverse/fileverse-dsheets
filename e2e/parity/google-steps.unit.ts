@@ -48,7 +48,7 @@ test('fill, copy, paste and edit map one to one, paste defaulting to normal', ()
   ]);
 });
 
-test('a cross-paste does only the Google half', () => {
+test('a cross-paste copies and pastes natively at the source, pastes across', () => {
   const step = (from: 'dsheet' | 'gsheets'): ParityStep => ({
     do: 'cross-paste',
     from,
@@ -57,6 +57,7 @@ test('a cross-paste does only the Google half', () => {
   });
   expect(googleActions(step('gsheets'))).toEqual([
     { kind: 'copy', at: 'A1:B2' },
+    { kind: 'paste', at: 'D1', mode: 'normal' },
   ]);
   expect(googleActions(step('dsheet'))).toEqual([
     { kind: 'paste', at: 'D1', mode: 'normal' },

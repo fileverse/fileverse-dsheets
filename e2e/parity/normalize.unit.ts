@@ -173,3 +173,13 @@ test('the case of the month letters in a date format does not differ', () => {
   expect(fa('#,##0.0,,"M"')).toBe('#,##0.0,,"M"');
   expect(fa('[$Md-809]#,##0 M')).toBe('[$Md-809]#,##0 M');
 });
+
+test('a rich text cell reads the same as a plain multi-line one', () => {
+  const rich = normalizeCell({ text: 'a\r\nb', formula: null, value: null });
+  const flat = normalizeCell({ text: 'a\nb', formula: null, value: 'a\nb' });
+  expect(rich).toEqual(flat);
+  // Extra line breaks are content, not spelling.
+  expect(
+    normalizeCell({ text: '2\r\n\r\n', formula: null, value: null })?.text,
+  ).toBe('2\n\n');
+});

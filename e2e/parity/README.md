@@ -195,7 +195,8 @@ Per cell, in the case's `read` ranges:
 | `align` | the alignment as drawn |
 | `numberFormat` | the format pattern; `General` counts as none |
 
-Also: `edit` (the editor's text, only for `edit` steps) and tab names.
+Also: `edit` (the editor's text, only for `edit` steps), `clipboard` (only for
+`clipboard` steps) and tab names.
 
 **Not compared:** fonts, colours, borders, merges, row heights, column widths,
 conditional formats, validation, filters, links, comments. A case about those
@@ -214,7 +215,7 @@ One file per area in `cases/`. "Planned" cases are listed in spec section 8.
 | Decimal | `DEC` | TEC-2130 | 6 cases |
 | Currency | `CUR` | TEC-2131 | 4 cases |
 | Dates (UK locale) | `DATE` | TEC-2124 | 6 cases |
-| Copy and paste | `PST` | TEC-2073 | planned, 9 cases |
+| Copy and paste | `PST` | TEC-2073 | 9 cases |
 | Insert, move, drag, hyperlinks, remove duplicates, cross-tab | | 2127, 2128, 2144 to 2146 | planned, wave 2 |
 | Formula interaction | `FML` | TEC-2123 | planned, spec 8.5 |
 | Referencing shortcuts | `REF` | TEC-2140 | planned, spec 8.5 |
@@ -276,9 +277,10 @@ Available steps (`model.ts`):
 | `fill` | `from`, `to` | drag the fill handle |
 | `move` | `from`, `to` | drag the selection border |
 | `clear` | `at` | the Delete key |
-| `copy`, `paste` | `at` | paste values has no dSheet driver yet |
-| `paste-text` | `at`, `text` | paste text that came from outside |
-| `cross-paste` | `from`, `range`, `to` | copy in one product, paste in the other; not exercised by any case yet |
+| `copy`, `paste` | `at`, `mode?` | `values` or `edit`; default is a normal paste |
+| `paste-text` | `at`, `text`, `html?`, `edit?` | paste content from outside; `edit` pastes into the cell editor |
+| `clipboard` | `at` | copy, then compare the plain text exactly and the HTML table structure |
+| `cross-paste` | `from`, `range`, `to` | copy, paste at `to` in the source product and in the other one |
 | `edit` | `at` | open edit mode and compare the editor text |
 
 Optional case fields:

@@ -2,14 +2,9 @@ import { test, expect, type Browser, type Page } from '@playwright/test';
 import { createSheet, getGrid, trash } from './api';
 import { connectChrome } from './connect';
 import { snapshotFromGrid } from './read';
-import {
-  applyFormatG,
-  copyG,
-  openGoogleSheet,
-  readClipboard,
-  typeAtG,
-} from './ui';
+import { applyFormatG, copyG, openGoogleSheet, typeAtG } from './ui';
 import { readGoogle, runGoogleSteps } from '../parity/google-steps';
+import { readClipboard } from '../ui/clipboard';
 
 // Needs Chrome for Testing from `npm run gsheets:chrome`, signed in, and
 // e2e/.gsheets/token.json. Creates one sheet and trashes it afterwards.

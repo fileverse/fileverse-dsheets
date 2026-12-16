@@ -171,6 +171,22 @@ test('a cross-paste copies on the source, carries the clipboard, then pastes', a
   ]);
 });
 
+test('a clipboard difference is reported in its own field', async () => {
+  const side = (name: 'dsheet' | 'google', text: string) => ({
+    ...fake([], name),
+    run: async () => ({ 'clipboard A1:B1 text': text }),
+  });
+  const r = await runCase(one, ctx(side('dsheet', 'a'), side('google', 'b')));
+  expect(r.diffs).toContainEqual(
+    expect.objectContaining({
+      field: 'clipboard',
+      cell: 'A1:B1 text',
+      left: 'a',
+      right: 'b',
+    }),
+  );
+});
+
 test('calibration reports where Google UI and API typing read differently', async () => {
   const cal = { ...one, calibrate: { ui: 'A1:A2', api: 'B1:B2' } };
   const same = snap({ A1: t('a'), A2: t('b'), B1: t('a'), B2: t('b') });

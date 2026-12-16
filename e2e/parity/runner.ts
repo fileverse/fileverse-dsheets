@@ -118,14 +118,18 @@ function editDiffs(
   tab: string,
 ): DiffEntry[] {
   return [...new Set([...Object.keys(dsheet), ...Object.keys(google)])]
-    .filter((cell) => dsheet[cell] !== google[cell])
-    .map((cell) => ({
-      tab,
-      cell,
-      field: 'edit',
-      left: dsheet[cell] ?? null,
-      right: google[cell] ?? null,
-    }));
+    .filter((key) => dsheet[key] !== google[key])
+    .map((key) => {
+      // Clipboard payloads come through the same record, under their own field.
+      const clip = key.startsWith('clipboard ');
+      return {
+        tab,
+        cell: clip ? key.slice('clipboard '.length) : key,
+        field: clip ? 'clipboard' : 'edit',
+        left: dsheet[key] ?? null,
+        right: google[key] ?? null,
+      };
+    });
 }
 
 // Each pair of cells at the same place in the two ranges must read the same.

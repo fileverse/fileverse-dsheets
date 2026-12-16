@@ -14,7 +14,8 @@ import {
   type GFormat,
 } from '../gsheets/ui';
 import type { Snapshot } from '../read/types';
-import { writeClipboard } from '../ui/clipboard';
+import { readClipboard, writeClipboard } from '../ui/clipboard';
+import { clipboardKeys } from './clipboard-shape';
 import type { ParityStep } from './model';
 
 export type GoogleAction =
@@ -25,9 +26,16 @@ export type GoogleAction =
   | { kind: 'fill'; from: string; to: string }
   | { kind: 'move'; from: string; to: string }
   | { kind: 'clear'; at: string }
-  | { kind: 'paste-text'; at: string; text: string }
+  | {
+      kind: 'paste-text';
+      at: string;
+      text: string;
+      html?: string;
+      edit?: boolean;
+    }
+  | { kind: 'clipboard'; at: string }
   | { kind: 'copy'; at: string }
-  | { kind: 'paste'; at: string; mode: 'normal' | 'values' }
+  | { kind: 'paste'; at: string; mode: 'normal' | 'values' | 'edit' }
   | { kind: 'edit'; at: string };
 
 // Pure: what the Google driver does for one step. Typed input goes through the
@@ -53,7 +61,17 @@ export function googleActions(step: ParityStep): GoogleAction[] {
     case 'clear':
       return [{ kind: 'clear', at: step.at }];
     case 'paste-text':
-      return [{ kind: 'paste-text', at: step.at, text: step.text }];
+      return [
+        {
+          kind: 'paste-text',
+          at: step.at,
+          text: step.text,
+          ...(step.html && { html: step.html }),
+          ...(step.edit && { edit: true }),
+        },
+      ];
+    case 'clipboard':
+      return [{ kind: 'clipboard', at: step.at }];
     case 'copy':
       return [{ kind: 'copy', at: step.at }];
     case 'paste':
@@ -62,7 +80,10 @@ export function googleActions(step: ParityStep): GoogleAction[] {
       // The runner carries the clipboard between the two browsers; each side
       // does only its own half.
       return step.from === 'gsheets'
-        ? [{ kind: 'copy', at: step.range }]
+        ? [
+            { kind: 'copy', at: step.range },
+            { kind: 'paste', at: step.to, mode: 'normal' },
+          ]
         : [{ kind: 'paste', at: step.to, mode: 'normal' }];
     case 'edit':
       return [{ kind: 'edit', at: step.at }];
@@ -86,8 +107,14 @@ export async function runGoogleSteps(
       else if (a.kind === 'move') await moveG(ctx.page, a.from, a.to);
       else if (a.kind === 'clear') await clearG(ctx.page, a.at);
       else if (a.kind === 'paste-text') {
-        await writeClipboard(ctx.page, { text: a.text });
-        await pasteG(ctx.page, a.at);
+        await writeClipboard(ctx.page, { text: a.text, html: a.html });
+        await pasteG(ctx.page, a.at, a.edit ? 'edit' : 'normal');
+      } else if (a.kind === 'clipboard') {
+        await copyG(ctx.page, a.at);
+        Object.assign(
+          edits,
+          clipboardKeys(a.at, await readClipboard(ctx.page)),
+        );
       } else if (a.kind === 'copy') await copyG(ctx.page, a.at);
       else if (a.kind === 'paste') await pasteG(ctx.page, a.at, a.mode);
       else edits[a.at] = await editTextG(ctx.page, a.at);

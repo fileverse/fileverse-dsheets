@@ -27,7 +27,7 @@ export const normalizeError = (s: string): string =>
   /^#N\/A!?$/.test(s) ? '#N/A' : s;
 
 const normalizeText = (t: string | null): string | null =>
-  t == null || t === '' ? null : normalizeError(t);
+  t == null || t === '' ? null : normalizeError(t.replace(/\r\n/g, '\n'));
 
 const normalizeValue = (v: CellSnap['value']): CellSnap['value'] =>
   v == null || v === '' ? null : typeof v === 'string' ? normalizeError(v) : v; // numbers are kept exactly: no rounding
@@ -40,7 +40,10 @@ const normalizeNumberFormat = (f: string): string =>
 export function normalizeCell(cell: CellSnap): CellSnap | null {
   const text = normalizeText(cell.text);
   const formula = normalizeFormula(cell.formula);
-  const value = normalizeValue(cell.value);
+  // dSheet keeps a multi-line entry as rich text: it has the text and no value.
+  const value = normalizeValue(
+    cell.value ?? (formula == null && text?.includes('\n') ? text : null),
+  );
   // A cell with nothing to show is the same as no cell, whatever else it holds.
   if (text == null && formula == null && value == null) return null;
   const out: CellSnap = { text, formula, value };

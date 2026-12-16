@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { allowClipboard, pressPastePlain } from './clipboard';
 import { selectRange } from './grid';
 import { gotoCell } from './sheet';
 import { mustChange } from './guard';
@@ -35,6 +36,29 @@ export const pasteAt = (page: Page, range: string) =>
   mustChange(page, `paste at ${range}`, async () => {
     await selectRange(page, range);
     await page.keyboard.press('ControlOrMeta+V');
+  });
+
+// Ctrl or Cmd+Shift+V: the clipboard's plain text, without formats.
+export const pasteValuesAt = (page: Page, range: string) =>
+  mustChange(page, `paste values at ${range}`, async () => {
+    await allowClipboard(page);
+    await selectRange(page, range);
+    await pressPastePlain(page);
+    await page.waitForTimeout(600);
+  });
+
+// Into the open cell editor, as when a user pastes while typing.
+export const pasteInEditor = (page: Page, ref: string) =>
+  mustChange(page, `paste into the editor at ${ref}`, async () => {
+    await gotoCell(page, ref);
+    await page.keyboard.press('F2');
+    await page
+      .locator('#luckysheet-rich-text-editor')
+      .waitFor({ state: 'visible', timeout: 5000 });
+    await page.keyboard.press('ControlOrMeta+V');
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
   });
 
 export async function waitForCell(

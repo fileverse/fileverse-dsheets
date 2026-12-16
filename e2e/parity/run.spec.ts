@@ -3,10 +3,9 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSheet } from '../gsheets/api';
 import { connectChrome } from '../gsheets/connect';
-import { openGoogleSheet, readClipboard } from '../gsheets/ui';
-import { writeClipboard } from '../ui/clipboard';
+import { openGoogleSheet } from '../gsheets/ui';
+import { readClipboard, writeClipboard } from '../ui/clipboard';
 import { openNewSheet } from '../ui/sheet';
-import { baseUrl } from '../targets';
 import { CASES } from './cases';
 import { oracleProblems, ORACLE_IDS } from './cases/oracle';
 import { readDsheet, runDsheetSteps } from './dsheet-steps';
@@ -30,24 +29,7 @@ function dsheetSide(page: Page, dir: string): Side {
     },
     run: (steps) => runDsheetSteps(page, steps),
     read: (ranges) => readDsheet(page, ranges),
-    async readClipboard() {
-      await page
-        .context()
-        .grantPermissions(['clipboard-read', 'clipboard-write'], {
-          origin: baseUrl('branch'),
-        });
-      return page.evaluate(async () => {
-        let text = '';
-        let html = '';
-        for (const item of await navigator.clipboard.read()) {
-          if (item.types.includes('text/plain'))
-            text = await (await item.getType('text/plain')).text();
-          if (item.types.includes('text/html'))
-            html = await (await item.getType('text/html')).text();
-        }
-        return { text, html };
-      });
-    },
+    readClipboard: () => readClipboard(page),
     writeClipboard: (clip) => writeClipboard(page, clip),
     async evidence(name, snap) {
       await page.screenshot({ path: path.join(dir, `${name}.png`) });

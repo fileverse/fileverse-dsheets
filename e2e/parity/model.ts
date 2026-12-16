@@ -18,9 +18,17 @@ export type ParityStep =
   | { do: 'fill'; from: string; to: string }
   | { do: 'move'; from: string; to: string } // drag the selection border
   | { do: 'clear'; at: string } // the Delete key
-  | { do: 'paste-text'; at: string; text: string } // text from outside
+  // Content from outside; `edit` pastes into the open cell editor.
+  | {
+      do: 'paste-text';
+      at: string;
+      text: string;
+      html?: string;
+      edit?: boolean;
+    }
+  | { do: 'clipboard'; at: string } // copy, then compare the payload
   | { do: 'copy'; at: string }
-  | { do: 'paste'; at: string; mode?: 'normal' | 'values' }
+  | { do: 'paste'; at: string; mode?: 'normal' | 'values' | 'edit' }
   | {
       do: 'cross-paste';
       from: 'dsheet' | 'gsheets';

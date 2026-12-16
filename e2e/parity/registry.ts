@@ -23,6 +23,7 @@ const FIELDS: readonly string[] = [
   'style',
   'align',
   'numberFormat',
+  'clipboard',
   'edit',
 ];
 const CLASSES: readonly string[] = ['bug', 'intended', 'google-only'];
