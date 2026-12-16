@@ -12,6 +12,7 @@ export type ParityStep =
         | 'plain'
         | 'date'
         | 'clear-format';
+      noChangeOk?: boolean; // do not require the cell to change
     }
   | { do: 'wrap'; at: string; mode: 'wrap' | 'clip' } // overflow is the default
   | { do: 'fill'; from: string; to: string }

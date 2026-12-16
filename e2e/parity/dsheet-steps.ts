@@ -11,6 +11,7 @@ import {
   setDateFormat,
   setNumberFormat,
   setWrap,
+  toolbarButton,
 } from '../ui/toolbar';
 import type { ParityStep } from './model';
 
@@ -25,7 +26,7 @@ export type FormatOp =
 
 export type DsheetAction =
   | { kind: 'type'; at: string; text: string }
-  | { kind: 'format'; at: string; op: FormatOp }
+  | { kind: 'format'; at: string; op: FormatOp; noChangeOk?: boolean }
   | { kind: 'wrap'; at: string; mode: 'wrap' | 'clip' }
   | { kind: 'fill'; from: string; to: string }
   | { kind: 'copy'; at: string }
@@ -43,7 +44,14 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
         throw new Error(
           'clear-format has no dSheet driver yet (needed by DATE-05): find its control first',
         );
-      return [{ kind: 'format', at: step.at, op: step.kind }];
+      return [
+        {
+          kind: 'format',
+          at: step.at,
+          op: step.kind,
+          ...(step.noChangeOk && { noChangeOk: true }),
+        },
+      ];
     case 'wrap':
       return [{ kind: 'wrap', at: step.at, mode: step.mode }];
     case 'fill':
@@ -73,8 +81,25 @@ const FORMAT_LABEL = {
   plain: 'Plain',
 } as const;
 
-async function format(page: Page, at: string, op: FormatOp) {
+// The toolbar buttons behind the helpers, pressed without their check.
+const BUTTON: Partial<Record<FormatOp, string>> = {
+  percent: 'percentage-format',
+  'decimal+': 'number-increase',
+  'decimal-': 'number-decrease',
+};
+
+async function format(
+  page: Page,
+  at: string,
+  op: FormatOp,
+  noChangeOk?: boolean,
+) {
   await selectRange(page, at);
+  if (noChangeOk) {
+    const key = BUTTON[op];
+    if (!key) throw new Error(`noChangeOk is not supported for ${op}`);
+    return toolbarButton(page, key);
+  }
   if (op === 'percent') return applyPercent(page);
   if (op === 'decimal+') return decimalMore(page);
   if (op === 'decimal-') return decimalLess(page);
@@ -95,7 +120,8 @@ export async function runDsheetSteps(
         // The engine may reformat what is typed (5% to 0.05): landing is
         // enough here, the comparison decides if the result is right.
         await typeAt(page, a.at, a.text, { exact: false });
-      else if (a.kind === 'format') await format(page, a.at, a.op);
+      else if (a.kind === 'format')
+        await format(page, a.at, a.op, a.noChangeOk);
       else if (a.kind === 'wrap') {
         await selectRange(page, a.at);
         await setWrap(page, a.mode);
