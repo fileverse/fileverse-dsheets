@@ -127,6 +127,7 @@ test('a JSON export reads every tab from its cell list', () => {
     text: '10',
     formula: '=Sheet1!A1*2',
     value: 10,
+    align: 'right',
   });
 });
 

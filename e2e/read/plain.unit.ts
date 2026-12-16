@@ -29,6 +29,7 @@ test('cell style reads as text values with defaults left out, and a styled empty
     text: '1',
     formula: null,
     value: 1,
+    align: 'right',
     style: '{"bl":"1","fc":"#ff0000"}',
   });
   expect(snap.tabs[0].cells.B1).toEqual({

@@ -333,9 +333,9 @@ CSV line endings, dates kept as dates, formulas without a double `=`, multi-line
 8. **dSheet toolbar helpers** for percent, decimals and date format do not exist yet.
 9. **Ticket claims are stale.** Most of these tickets are On Prod. Many `[Wrong]` notes have been fixed since. That is why they are hypotheses.
 
-### 9.1 Spike results (2026-12-16, run 001)
+### 9.1 Spike results (2026-12-16, runs 001 and 003)
 
-`npm run parity -- --grep "ORC|CAL|PCT-01"`, Google locale `en_GB`, time zone `Etc/UTC`. All four cases came out NEW. **The oracle is broken**, so no verdict of this run counts yet. Nothing was added to `PARITY.md` or to the normaliser.
+`npm run parity -- --grep "ORC|CAL|PCT-01"`, Google locale `en_GB`, time zone `Etc/UTC`. Run 001: all four NEW and the oracle broken, because the dSheet reader reported `align` only when set on the cell. Run 003, after the reader change below: oracle sound (ORC-01 SAME, ORC-02 NEW in A1 only), CAL-01 and PCT-01 NEW. Nothing was added to `PARITY.md` or to the normaliser.
 
 | Item | Result |
 |--|--|
@@ -343,12 +343,13 @@ CSV line endings, dates kept as dates, formulas without a double `=`, multi-line
 | 2, API vs UI typing | CAL-01's ten inputs read identical. A one-off check of `50 %`, `5%%`, `5.5%` and `-2%` also read identical. API typing stays the default. |
 | 3, alignment | The API reports effective alignment: number right, text left, boolean center. |
 
-What breaks or needs a decision before Task 10:
+**`align` (fixed in the reader).** `read/normalize.ts` now reports the alignment the grid draws: `ht` when set, else number-like right and the rest left, copied from `normalizedCellAttr` in `src/sheet-engine/core/modules/cell.ts`. The copy has to follow that function if it changes. It does not cover the grid drawing an overflowing number from the left in a narrow column (look at this for NUM-03 and NUM-06).
 
-- **`align`.** dSheet's snapshot has `align` only when it is set on the cell, so every auto-aligned cell differs from Google, including ORC-01. In the screenshot, dSheet does draw numbers right and text left, so most of these are a reading difference. `TRUE` is drawn left in dSheet and centre in Google, which is a visible difference.
+Open before triage:
+
 - **Number stored as text.** For typed `12`, `12.50`, `-3` and `1` dSheet's stored value is the string `"12"` and so on (`0012`, `1,234` are numbers). The cell looks the same. [Unverified] whether a formula such as `ISNUMBER` can tell.
 - **`dd/MM/yyyy` vs `dd/mm/yyyy`.** Same displayed text, different pattern spelling.
-- **Differences a user can see:** typed `5.5%` shows `5.5%` in dSheet and `5.50%` in Google; typed `50 %` is the number 0.5 in dSheet and text in Google.
+- **Differences a user can see:** `TRUE` is drawn left in dSheet and centre in Google; typed `5.5%` shows `5.5%` in dSheet and `5.50%` in Google; typed `50 %` is the number 0.5 in dSheet and text in Google.
 
 ## 10. Build order
 

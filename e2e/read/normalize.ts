@@ -39,10 +39,33 @@ export function styleOf(obj: RawCellObject): string | undefined {
 
 const ALIGN = { 0: 'center', 1: 'left', 2: 'right' } as const;
 
+// The grid's own rule, copied from normalizedCellAttr and isRealNum in
+// src/sheet-engine/core/modules: most cells hold no `ht`, and the grid then
+// draws numbers on the right and everything else on the left.
+const isRealNum = (v: unknown) =>
+  v != null &&
+  typeof v !== 'boolean' &&
+  String(v).replace(/\s/g, '') !== '' &&
+  !/^0x[a-f0-9]+$/i.test(String(v)) &&
+  !Number.isNaN(Number(v));
+
+function drawnAlign(obj: RawCellObject): CellSnap['align'] {
+  if (obj.ht != null && String(obj.ht) in ALIGN)
+    return ALIGN[String(obj.ht) as unknown as keyof typeof ALIGN];
+  const numeric =
+    obj.ct?.fa !== '@' &&
+    (obj.ct?.t === 'n' ||
+      typeof obj.v === 'number' ||
+      isRealNum(obj.v) ||
+      isRealNum(obj.m));
+  return numeric ? 'right' : 'left';
+}
+
 function extras(obj: RawCellObject): Pick<CellSnap, 'align' | 'numberFormat'> {
   const out: Pick<CellSnap, 'align' | 'numberFormat'> = {};
-  const ht = obj.ht == null || obj.ht === '' ? NaN : Number(obj.ht);
-  if (ht in ALIGN) out.align = ALIGN[ht as keyof typeof ALIGN];
+  // A cell that shows nothing has no alignment to see.
+  const shows = [obj.v, obj.m, obj.f].some((x) => x != null && x !== '');
+  if (shows || obj.ct?.s?.length) out.align = drawnAlign(obj);
   const fa = obj.ct?.fa;
   if (fa != null && fa !== '' && fa !== 'General')
     out.numberFormat = String(fa);

@@ -33,6 +33,7 @@ test('cells from data and from celldata give the same snapshot', () => {
     text: '18.00 ETH',
     formula: '=C1*2',
     value: 18,
+    align: 'right',
   });
 });
 
@@ -41,8 +42,8 @@ test('empty cells are left out and plain values get text', () => {
     sheet({ data: [[null, { v: null, m: null }, 'abc', 5]] }),
   ]);
   expect(snap.tabs[0].cells).toEqual({
-    C1: { text: 'abc', formula: null, value: 'abc' },
-    D1: { text: '5', formula: null, value: 5 },
+    C1: { text: 'abc', formula: null, value: 'abc', align: 'left' },
+    D1: { text: '5', formula: null, value: 5, align: 'right' },
   });
 });
 
@@ -54,6 +55,7 @@ test('volatile formulas keep their formula only', () => {
     text: null,
     formula: '=RAND()',
     value: null,
+    align: 'right',
   });
 });
 
@@ -94,7 +96,12 @@ test('tabs follow order and layout reads as cell names', () => {
 test('a cell the grid draws blank reads blank, not as its value', () => {
   const blank = snapshotOf([sheet({ data: [[{ v: 5, m: '' }]] })]);
   const shown = snapshotOf([sheet({ data: [[{ v: 5, m: '5' }]] })]);
-  expect(blank.tabs[0].cells.A1).toEqual({ text: '', formula: null, value: 5 });
+  expect(blank.tabs[0].cells.A1).toEqual({
+    text: '',
+    formula: null,
+    value: 5,
+    align: 'right',
+  });
   expect(shown.tabs[0].cells.A1.text).toBe('5');
 });
 
@@ -119,7 +126,6 @@ test('horizontal alignment is read from ht', () => {
   expect(cellSnap({ v: 5, m: '5', ht: 2 })?.align).toBe('right');
   expect(cellSnap({ v: 5, m: '5', ht: 1 })?.align).toBe('left');
   expect(cellSnap({ v: 5, m: '5', ht: 0 })?.align).toBe('center');
-  expect(cellSnap({ v: 5, m: '5' })?.align).toBeUndefined();
 });
 
 test('number format is read from ct.fa, General is none', () => {
@@ -131,4 +137,22 @@ test('number format is read from ct.fa, General is none', () => {
   expect(pct?.numberFormat).toBe('0.00%');
   const gen = cellSnap({ v: 5, m: '5', ct: { fa: 'General', t: 'n' } });
   expect(gen?.numberFormat).toBeUndefined();
+});
+
+// The same rule the grid draws with: normalizedCellAttr in
+// src/sheet-engine/core/modules/cell.ts.
+test('a cell with no ht reports the alignment the grid draws', () => {
+  const align = (raw: Parameters<typeof cellSnap>[0]) => cellSnap(raw)?.align;
+  expect(align({ v: 5, m: '5' })).toBe('right');
+  expect(align({ v: '12', m: '12' })).toBe('right'); // a number held as text
+  expect(align({ v: 46043, m: '21/01/2026', ct: { t: 'd' } })).toBe('right');
+  expect(align({ v: 'abc', m: 'abc' })).toBe('left');
+  expect(align({ v: true, m: 'TRUE' })).toBe('left');
+  expect(align({ v: '5', m: '5', ct: { fa: '@', t: 's' } })).toBe('left');
+  expect(align({ f: '=1+1', v: 2, m: '2', ct: { t: 'n' } })).toBe('right');
+  expect(align(5)).toBe('right');
+});
+
+test('a cell that shows nothing has no alignment', () => {
+  expect(cellSnap({ bl: 1 })?.align).toBeUndefined();
 });
