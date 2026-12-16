@@ -89,3 +89,12 @@ test('a bad value, field or column count is rejected', () => {
 test('the checked-in PARITY.md parses', () => {
   expect(Array.isArray(loadRegistry())).toBe(true);
 });
+
+test('the edit field can be registered', () => {
+  const rows = parseRegistry(
+    '| Case | Tab | Cell | Field | dSheet | Google | Class | Ref |\n' +
+      '|--|--|--|--|--|--|--|--|\n' +
+      '| A | Sheet1 | A1 | edit | "0.05" | "5%" | bug | TEC-1 |',
+  );
+  expect(rows[0].field).toBe('edit');
+});

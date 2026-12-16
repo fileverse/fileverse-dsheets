@@ -42,6 +42,21 @@ export default defineConfig({
       testMatch: /gsheets\/.*\.gsheets\.spec\.ts$/,
       retries: 0,
     },
+    {
+      // One worker: the cases share the attached Chrome and the clipboard.
+      name: 'parity',
+      testMatch: /parity\/run\.spec\.ts$/,
+      retries: 0,
+      timeout: 180_000,
+      fullyParallel: false,
+      // Traces would hold Google sheet URLs; the cases keep their own evidence.
+      use: {
+        locale: 'en-GB',
+        timezoneId: 'UTC',
+        trace: 'off',
+        screenshot: 'off',
+      },
+    },
   ],
   webServer: process.env.E2E_NO_SERVERS ? [] : webServers(),
 });

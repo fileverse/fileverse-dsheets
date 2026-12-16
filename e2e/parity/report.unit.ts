@@ -119,3 +119,12 @@ test('the table lists each case with its sheet name', () => {
   const out = renderSummary([result({ id: 'A-1' })]);
   expect(out).toContain('| A-1 | 007 - 001 - 2026-12-15 | SAME |');
 });
+
+test('calibration is reported', () => {
+  expect(renderSummary([result({ calibration: [] })])).toContain(
+    'UI and API typing read identical',
+  );
+  expect(renderSummary([result({ calibration: ['A2 vs B2 text'] })])).toContain(
+    'A2 vs B2 text',
+  );
+});

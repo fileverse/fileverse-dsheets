@@ -30,6 +30,11 @@ export type ParityCase = {
   ticket: string;
   phase: 'create' | 'modify' | 'reuse'; // the TEC-2121 structure
   steps: ParityStep[];
+  // Replaces `steps` on the Google side: for the planted oracle case, and for
+  // calibration, which also types through the API there.
+  googleSteps?: ParityStep[];
+  // Two Google ranges of the same shape that must read identically.
+  calibrate?: { ui: string; api: string };
   read: string[]; // cell ranges to compare
   tolerance?: number; // floating-point cases only
 };

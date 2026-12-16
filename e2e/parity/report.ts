@@ -2,6 +2,7 @@ import { redact } from '../gsheets/auth';
 import type { CaseVerdict, ClassifiedDiff } from './compare';
 import type { DiffEntry } from '../read/diff';
 import type { RegistryRow } from './registry';
+import { ORACLE_IDS, oracleProblems } from './cases/oracle';
 
 export type CaseResult = {
   id: string;
@@ -11,6 +12,7 @@ export type CaseResult = {
   stale: RegistryRow[];
   ambiguous: DiffEntry[];
   reason?: string; // why a case is BLOCKED
+  calibration?: string[]; // empty: Google UI and API typing read identical
   googleUrl?: string; // for LINKS.md only; never in the summary
 };
 
@@ -68,14 +70,34 @@ export function renderSummary(rows: CaseResult[], meta?: RunMeta): string {
       `Run ${String(meta.run).padStart(3, '0')}, ${meta.date}. Google locale ${meta.locale}, time zone ${meta.timeZone}.`,
       '',
     );
+  const broken = oracleProblems(rows);
+  if (broken.length)
+    out.push(
+      'ORACLE BROKEN: no other verdict in this run counts.',
+      ...broken.map((b) => `- ${b}`),
+      '',
+    );
+  else if (!rows.some((r) => ORACLE_IDS.includes(r.id)))
+    out.push('Oracle cases not run: the comparator is unproven here.', '');
+  for (const r of rows)
+    if (r.calibration)
+      out.push(
+        r.calibration.length === 0
+          ? `Calibration (${r.id}): Google UI and API typing read identical.`
+          : `Calibration (${r.id}) FAILED, Google UI and API typing differ:`,
+        ...r.calibration.map((c) => `- ${c}`),
+        '',
+      );
   out.push('| Verdict | Cases |', '|--|--|');
   for (const v of ORDER) out.push(`| ${v} | ${count(v)} |`);
   const open = count('NEW');
   out.push(
     '',
-    open === 0
-      ? `Done: no NEW differences in ${rows.length} cases.`
-      : `Not done: ${open} case${open === 1 ? '' : 's'} NEW, add each to PARITY.md or fix the test.`,
+    broken.length
+      ? 'Not done: the oracle is broken.'
+      : open === 0
+        ? `Done: no NEW differences in ${rows.length} cases.`
+        : `Not done: ${open} case${open === 1 ? '' : 's'} NEW, add each to PARITY.md or fix the test.`,
     '',
     '| Case | Sheet | Verdict |',
     '|--|--|--|',

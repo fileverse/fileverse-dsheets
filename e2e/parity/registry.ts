@@ -9,7 +9,7 @@ export type RegistryRow = {
   case: string;
   tab: string;
   cell: string;
-  field: CellField;
+  field: CellField | 'edit'; // edit: the editor text of an `edit` step
   dsheet: Scalar;
   google: Scalar;
   class: RowClass;
@@ -23,6 +23,7 @@ const FIELDS: readonly string[] = [
   'style',
   'align',
   'numberFormat',
+  'edit',
 ];
 const CLASSES: readonly string[] = ['bug', 'intended', 'google-only'];
 const HEADER = [
@@ -97,7 +98,7 @@ export function parseRegistry(markdown: string): RegistryRow[] {
       case: c,
       tab,
       cell,
-      field: field as CellField,
+      field: field as RegistryRow['field'],
       dsheet: scalar(dsheet, 'dSheet', line),
       google: scalar(google, 'Google', line),
       class: cls as RowClass,

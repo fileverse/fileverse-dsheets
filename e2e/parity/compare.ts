@@ -50,17 +50,19 @@ export function compareCase(
   dsheet: Snapshot,
   google: Snapshot,
   rows: RegistryRow[],
+  extra: DiffEntry[] = [], // differences no snapshot holds, e.g. editor text
 ): {
   verdict: CaseVerdict;
   diffs: ClassifiedDiff[];
   stale: RegistryRow[];
   ambiguous: DiffEntry[];
 } {
-  const entries = diffSnapshots(
+  const cellDiffs = diffSnapshots(
     normalizeForParity(dsheet),
     normalizeForParity(google),
     { cellFields: PARITY_FIELDS },
   ).filter((d) => d.cell !== null || d.field === 'tabs');
+  const entries = [...cellDiffs, ...extra];
   const mine = rows.filter((r) => r.case === id);
   const used = new Set<RegistryRow>();
   const ambiguous: DiffEntry[] = [];

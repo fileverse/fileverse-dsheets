@@ -333,6 +333,23 @@ CSV line endings, dates kept as dates, formulas without a double `=`, multi-line
 8. **dSheet toolbar helpers** for percent, decimals and date format do not exist yet.
 9. **Ticket claims are stale.** Most of these tickets are On Prod. Many `[Wrong]` notes have been fixed since. That is why they are hypotheses.
 
+### 9.1 Spike results (2026-12-16, run 001)
+
+`npm run parity -- --grep "ORC|CAL|PCT-01"`, Google locale `en_GB`, time zone `Etc/UTC`. All four cases came out NEW. **The oracle is broken**, so no verdict of this run counts yet. Nothing was added to `PARITY.md` or to the normaliser.
+
+| Item | Result |
+|--|--|
+| 1, sign-in | The attach to Chrome for Testing worked with the existing sign-in. |
+| 2, API vs UI typing | CAL-01's ten inputs read identical. A one-off check of `50 %`, `5%%`, `5.5%` and `-2%` also read identical. API typing stays the default. |
+| 3, alignment | The API reports effective alignment: number right, text left, boolean center. |
+
+What breaks or needs a decision before Task 10:
+
+- **`align`.** dSheet's snapshot has `align` only when it is set on the cell, so every auto-aligned cell differs from Google, including ORC-01. In the screenshot, dSheet does draw numbers right and text left, so most of these are a reading difference. `TRUE` is drawn left in dSheet and centre in Google, which is a visible difference.
+- **Number stored as text.** For typed `12`, `12.50`, `-3` and `1` dSheet's stored value is the string `"12"` and so on (`0012`, `1,234` are numbers). The cell looks the same. [Unverified] whether a formula such as `ISNUMBER` can tell.
+- **`dd/MM/yyyy` vs `dd/mm/yyyy`.** Same displayed text, different pattern spelling.
+- **Differences a user can see:** typed `5.5%` shows `5.5%` in dSheet and `5.50%` in Google; typed `50 %` is the number 0.5 in dSheet and text in Google.
+
 ## 10. Build order
 
 1. Spike: one sheet, `typed 5%` on both sides, read both, diff. Answers items 1, 2, 3 above.
