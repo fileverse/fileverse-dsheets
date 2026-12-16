@@ -44,7 +44,15 @@ export function cellFromGoogle(c: CellData): CellSnap | null {
   const snap: CellSnap = { text, formula, value };
   const format = c.effectiveFormat?.numberFormat;
   // Plain text comes with no pattern; "@" is how a sheet writes it.
-  const pattern = format?.pattern || (format?.type === 'TEXT' ? '@' : '');
+  // A formula that returns a date comes with a type and no pattern: it is drawn
+  // with the locale's default, and the sheet is always en_GB.
+  const pattern =
+    format?.pattern ||
+    (format?.type === 'TEXT'
+      ? '@'
+      : format?.type === 'DATE'
+        ? 'dd/mm/yyyy'
+        : '');
   if (pattern) snap.numberFormat = pattern;
   const align =
     ALIGN[c.effectiveFormat?.horizontalAlignment as keyof typeof ALIGN];

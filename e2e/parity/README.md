@@ -213,7 +213,7 @@ One file per area in `cases/`. "Planned" cases are listed in spec section 8.
 | Percentage | `PCT` | TEC-2129 | 5 cases |
 | Decimal | `DEC` | TEC-2130 | 6 cases |
 | Currency | `CUR` | TEC-2131 | 4 cases |
-| Dates (UK locale) | `DATE` | TEC-2124 | planned, 6 cases |
+| Dates (UK locale) | `DATE` | TEC-2124 | 6 cases |
 | Copy and paste | `PST` | TEC-2073 | planned, 9 cases |
 | Insert, move, drag, hyperlinks, remove duplicates, cross-tab | | 2127, 2128, 2144 to 2146 | planned, wave 2 |
 | Formula interaction | `FML` | TEC-2123 | planned, spec 8.5 |
@@ -277,6 +277,7 @@ Available steps (`model.ts`):
 | `move` | `from`, `to` | drag the selection border |
 | `clear` | `at` | the Delete key |
 | `copy`, `paste` | `at` | paste values has no dSheet driver yet |
+| `paste-text` | `at`, `text` | paste text that came from outside |
 | `cross-paste` | `from`, `range`, `to` | copy in one product, paste in the other; not exercised by any case yet |
 | `edit` | `at` | open edit mode and compare the editor text |
 
@@ -301,7 +302,7 @@ Guidelines:
 
 ## Adding an area
 
-Example: dates.
+Example: dates (built this way).
 
 1. **Unit test first**, `date.unit.ts`. Copy `cur.unit.ts` and check: the case
    IDs, the ticket, a non-empty `read`, no volatile formula, `drive: 'ui'` on

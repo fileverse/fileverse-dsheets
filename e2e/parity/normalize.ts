@@ -32,6 +32,11 @@ const normalizeText = (t: string | null): string | null =>
 const normalizeValue = (v: CellSnap['value']): CellSnap['value'] =>
   v == null || v === '' ? null : typeof v === 'string' ? normalizeError(v) : v; // numbers are kept exactly: no rounding
 
+// In a date format MM and mm both mean the month. A format is a date when it
+// has a day or year letter outside quoted and bracketed text.
+const normalizeNumberFormat = (f: string): string =>
+  /[dy]/i.test(f.replace(/"[^"]*"|\[[^\]]*\]/g, '')) ? f.replace(/M/g, 'm') : f;
+
 export function normalizeCell(cell: CellSnap): CellSnap | null {
   const text = normalizeText(cell.text);
   const formula = normalizeFormula(cell.formula);
@@ -41,7 +46,7 @@ export function normalizeCell(cell: CellSnap): CellSnap | null {
   const out: CellSnap = { text, formula, value };
   if (cell.align) out.align = cell.align;
   if (cell.numberFormat && !/^general$/i.test(cell.numberFormat))
-    out.numberFormat = cell.numberFormat;
+    out.numberFormat = normalizeNumberFormat(cell.numberFormat);
   if (cell.style) out.style = cell.style;
   return out;
 }

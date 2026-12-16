@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import type { CellData, GridSheet } from './api';
-import { snapshotFromGrid } from './read';
+import { cellFromGoogle, snapshotFromGrid } from './read';
 
 const grid = (
   values: CellData[][],
@@ -236,4 +236,13 @@ test('a plain text format reads as @', () => {
     },
   ]);
   expect(snap.tabs[0].cells.A1.numberFormat).toBe('@');
+});
+
+test('a date with no pattern takes the en_GB default', () => {
+  const cell = cellFromGoogle({
+    formattedValue: '21/01/2026',
+    effectiveValue: { numberValue: 46043 },
+    effectiveFormat: { numberFormat: { type: 'DATE' } },
+  });
+  expect(cell?.numberFormat).toBe('dd/mm/yyyy');
 });

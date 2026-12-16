@@ -14,6 +14,7 @@ import {
   type GFormat,
 } from '../gsheets/ui';
 import type { Snapshot } from '../read/types';
+import { writeClipboard } from '../ui/clipboard';
 import type { ParityStep } from './model';
 
 export type GoogleAction =
@@ -24,6 +25,7 @@ export type GoogleAction =
   | { kind: 'fill'; from: string; to: string }
   | { kind: 'move'; from: string; to: string }
   | { kind: 'clear'; at: string }
+  | { kind: 'paste-text'; at: string; text: string }
   | { kind: 'copy'; at: string }
   | { kind: 'paste'; at: string; mode: 'normal' | 'values' }
   | { kind: 'edit'; at: string };
@@ -50,6 +52,8 @@ export function googleActions(step: ParityStep): GoogleAction[] {
       return [{ kind: 'move', from: step.from, to: step.to }];
     case 'clear':
       return [{ kind: 'clear', at: step.at }];
+    case 'paste-text':
+      return [{ kind: 'paste-text', at: step.at, text: step.text }];
     case 'copy':
       return [{ kind: 'copy', at: step.at }];
     case 'paste':
@@ -81,7 +85,10 @@ export async function runGoogleSteps(
       else if (a.kind === 'fill') await fillG(ctx.page, a.from, a.to);
       else if (a.kind === 'move') await moveG(ctx.page, a.from, a.to);
       else if (a.kind === 'clear') await clearG(ctx.page, a.at);
-      else if (a.kind === 'copy') await copyG(ctx.page, a.at);
+      else if (a.kind === 'paste-text') {
+        await writeClipboard(ctx.page, { text: a.text });
+        await pasteG(ctx.page, a.at);
+      } else if (a.kind === 'copy') await copyG(ctx.page, a.at);
       else if (a.kind === 'paste') await pasteG(ctx.page, a.at, a.mode);
       else edits[a.at] = await editTextG(ctx.page, a.at);
     }

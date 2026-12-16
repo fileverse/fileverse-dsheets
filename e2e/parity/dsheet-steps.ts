@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readSettled } from '../read/page';
 import type { Snapshot } from '../read/types';
+import { writeClipboard } from '../ui/clipboard';
 import { clearCells, copySelection, editText, pasteAt } from '../ui/edit';
 import { dragFillTo, dragMoveTo, selectRange } from '../ui/grid';
 import { parseRef, typeAt } from '../ui/sheet';
@@ -37,6 +38,7 @@ export type DsheetAction =
   | { kind: 'clear'; at: string }
   | { kind: 'copy'; at: string }
   | { kind: 'paste'; at: string }
+  | { kind: 'paste-text'; at: string; text: string }
   | { kind: 'edit'; at: string };
 
 // Pure: what the dSheet driver does for one step. A step with no dSheet
@@ -62,6 +64,8 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
       return [{ kind: 'move', from: step.from, to: step.to }];
     case 'clear':
       return [{ kind: 'clear', at: step.at }];
+    case 'paste-text':
+      return [{ kind: 'paste-text', at: step.at, text: step.text }];
     case 'copy':
       return [{ kind: 'copy', at: step.at }];
     case 'paste':
@@ -85,6 +89,7 @@ const FORMAT_LABEL = {
   currency: 'Currency',
   number: 'Number',
   plain: 'Plain',
+  date: 'Date',
 } as const;
 
 // The toolbar buttons behind the helpers, pressed without their check.
@@ -103,7 +108,8 @@ async function format(
   await selectRange(page, at);
   if (noChangeOk) {
     if (op === 'clear-format') return pressClearFormat(page);
-    if (op === 'currency') return chooseNumberFormat(page, FORMAT_LABEL[op]);
+    if (op === 'currency' || op === 'number' || op === 'plain' || op === 'date')
+      return chooseNumberFormat(page, FORMAT_LABEL[op]);
     const key = BUTTON[op];
     if (!key) throw new Error(`noChangeOk is not supported for ${op}`);
     return toolbarButton(page, key);
@@ -141,7 +147,10 @@ export async function runDsheetSteps(
         await selectRange(page, a.from);
         await dragMoveTo(page, a.to);
       } else if (a.kind === 'clear') await clearCells(page, a.at);
-      else if (a.kind === 'copy') await copySelection(page, a.at);
+      else if (a.kind === 'paste-text') {
+        await writeClipboard(page, { text: a.text });
+        await pasteAt(page, a.at);
+      } else if (a.kind === 'copy') await copySelection(page, a.at);
       else if (a.kind === 'paste') await pasteAt(page, a.at);
       else edits[a.at] = await editText(page, a.at);
     }

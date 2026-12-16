@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createSheet } from '../gsheets/api';
 import { connectChrome } from '../gsheets/connect';
 import { openGoogleSheet, readClipboard } from '../gsheets/ui';
+import { writeClipboard } from '../ui/clipboard';
 import { openNewSheet } from '../ui/sheet';
 import { baseUrl } from '../targets';
 import { CASES } from './cases';
@@ -20,23 +21,6 @@ import { runCase, type Side } from './runner';
 // summary. A case that drives the Google UI needs `npm run gsheets:chrome`.
 const run = Number(process.env.E2E_PARITY_RUN);
 const day = process.env.E2E_PARITY_DATE ?? '';
-
-async function writeClipboard(
-  page: Page,
-  origin: string,
-  clip: { text: string; html: string },
-) {
-  await page
-    .context()
-    .grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
-  await page.evaluate(async ({ text, html }) => {
-    const data: Record<string, Blob> = {
-      'text/plain': new Blob([text], { type: 'text/plain' }),
-    };
-    if (html) data['text/html'] = new Blob([html], { type: 'text/html' });
-    await navigator.clipboard.write([new ClipboardItem(data)]);
-  }, clip);
-}
 
 function dsheetSide(page: Page, dir: string): Side {
   return {
@@ -64,7 +48,7 @@ function dsheetSide(page: Page, dir: string): Side {
         return { text, html };
       });
     },
-    writeClipboard: (clip) => writeClipboard(page, baseUrl('branch'), clip),
+    writeClipboard: (clip) => writeClipboard(page, clip),
     async evidence(name, snap) {
       await page.screenshot({ path: path.join(dir, `${name}.png`) });
       writeFileSync(
@@ -112,8 +96,7 @@ function googleSide(c: ParityCase, dir: string) {
     run: (steps) => runGoogleSteps({ page: page!, id }, steps),
     read: (ranges) => readGoogle(id, ranges),
     readClipboard: () => readClipboard(ui()),
-    writeClipboard: (clip) =>
-      writeClipboard(ui(), 'https://docs.google.com', clip),
+    writeClipboard: (clip) => writeClipboard(ui(), clip),
     async evidence(name) {
       if (page)
         await page.screenshot({ path: path.join(dir, `${name}.gsheets.png`) });

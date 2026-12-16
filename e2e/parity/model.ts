@@ -12,12 +12,13 @@ export type ParityStep =
         | 'plain'
         | 'date'
         | 'clear-format';
-      noChangeOk?: boolean; // percent, decimal, currency, clear-format only
+      noChangeOk?: boolean;
     }
   | { do: 'wrap'; at: string; mode: 'wrap' | 'clip' } // overflow is the default
   | { do: 'fill'; from: string; to: string }
   | { do: 'move'; from: string; to: string } // drag the selection border
   | { do: 'clear'; at: string } // the Delete key
+  | { do: 'paste-text'; at: string; text: string } // text from outside
   | { do: 'copy'; at: string }
   | { do: 'paste'; at: string; mode?: 'normal' | 'values' }
   | {

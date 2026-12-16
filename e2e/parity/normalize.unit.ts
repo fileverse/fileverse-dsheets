@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { diffSnapshots } from '../read/diff';
 import type { CellSnap, Snapshot } from '../read/types';
-import { normalizeForParity } from './normalize';
+import { normalizeCell, normalizeForParity } from './normalize';
 
 const snap = (cells: Record<string, CellSnap>): Snapshot => ({
   tabs: [
@@ -161,4 +161,15 @@ test('tab names and layout fields pass through', () => {
   const out = normalizeForParity(s);
   expect(out.tabs[0].merges).toEqual(['A1:B2']);
   expect(out.names).toEqual(['n']);
+});
+
+test('the case of the month letters in a date format does not differ', () => {
+  const fa = (numberFormat: string) =>
+    normalizeCell({ text: 'x', formula: null, value: 1, numberFormat })
+      ?.numberFormat;
+  expect(fa('dd/MM/yyyy')).toBe(fa('dd/mm/yyyy'));
+  expect(fa('d/M/yyyy')).not.toBe(fa('dd/MM/yyyy'));
+  // Not a date: left alone, quoted and bracketed text included.
+  expect(fa('#,##0.0,,"M"')).toBe('#,##0.0,,"M"');
+  expect(fa('[$Md-809]#,##0 M')).toBe('[$Md-809]#,##0 M');
 });

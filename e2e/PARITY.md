@@ -244,3 +244,65 @@ Rules:
 | CUR-04 | Sheet1 | B2 | numberFormat | "\"$\"#,##0.00" | "[$£-809]#,##0.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
 | CUR-04 | Sheet1 | B3 | text | "$1.50" | "£1.50" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
 | CUR-04 | Sheet1 | B3 | numberFormat | "\"$\"#,##0.00" | "[$£-809]#,##0.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| DATE-01 | Sheet1 | A4 | text | "Jan 21, 2026" | "Jan 21 2026" | bug | TEC-3480 |
+| DATE-01 | Sheet1 | A4 | numberFormat | "mmm d, yyyy" | "mmm d yyyy" | bug | TEC-3480 |
+| DATE-01 | Sheet1 | A6 | text | "Mon 21 Jan 2026" | "Wed 21 Jan 2026" | bug | TEC-3480 |
+| DATE-01 | Sheet1 | A6 | value | "Mon 21 Jan 2026" | 46043 | bug | TEC-3480 |
+| DATE-01 | Sheet1 | A6 | align | "left" | "right" | bug | TEC-3480 |
+| DATE-01 | Sheet1 | A6 | numberFormat | null | "ddd d mmm yyyy" | bug | TEC-3480 |
+| DATE-01 | Sheet1 | A13 | value | "Wed 21 Jan 2026" | 46043 | bug | TEC-3480 |
+| DATE-01 | Sheet1 | A13 | align | "left" | "right" | bug | TEC-3480 |
+| DATE-01 | Sheet1 | A13 | numberFormat | null | "ddd d mmm yyyy" | bug | TEC-3480 |
+| DATE-02 | Sheet1 | B3 | text | "25/01/1900" | "25" | bug | TEC-3480 |
+| DATE-02 | Sheet1 | B3 | numberFormat | "dd/mm/yyyy" | null | bug | TEC-3480 |
+| DATE-02 | Sheet1 | D3 | text | "1900-01-25" | "25" | bug | TEC-3480 |
+| DATE-02 | Sheet1 | D3 | numberFormat | "yyyy-mm-dd" | null | bug | TEC-3480 |
+| DATE-03 | Sheet1 | A5 | text | "#ERROR" | "46043" | bug | TEC-3480 |
+| DATE-03 | Sheet1 | A5 | value | "#ERROR" | 46043 | bug | TEC-3480 |
+| DATE-03 | Sheet1 | A5 | align | "left" | "right" | bug | TEC-3480 |
+| DATE-03 | Sheet1 | A7 | text | "#ERROR" | "21/01/2026" | bug | TEC-3480 |
+| DATE-03 | Sheet1 | A7 | value | "#ERROR" | "21/01/2026" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | A2 | text | "30/01/2026" | "31/01/2026" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | A2 | value | 46052 | 46053 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | B2 | text | "28/02/2024" | "29/02/2024" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | B2 | value | 45350 | 45351 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | C2 | text | "2026-01-30" | "2026-01-31" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | C2 | value | 46052 | 46053 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | D2 | text | "2024-02-28" | "2024-02-29" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | D2 | value | 45350 | 45351 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | A3 | text | "30/01/2026" | "01/02/2026" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | A3 | value | 46052 | 46054 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | B3 | text | "28/02/2024" | "01/03/2024" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | B3 | value | 45350 | 45352 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | C3 | text | "2026-01-30" | "2026-02-01" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | C3 | value | 46052 | 46054 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | D3 | text | "2024-02-28" | "2024-03-01" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | D3 | value | 45350 | 45352 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | A4 | text | "30/01/2026" | "02/02/2026" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | A4 | value | 46052 | 46055 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | B4 | text | "28/02/2024" | "02/03/2024" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | B4 | value | 45350 | 45353 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | C4 | text | "2026-01-30" | "2026-02-02" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | C4 | value | 46052 | 46055 | bug | TEC-3480 |
+| DATE-04 | Sheet1 | D4 | text | "2024-02-28" | "2024-03-02" | bug | TEC-3480 |
+| DATE-04 | Sheet1 | D4 | value | 45350 | 45353 | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B1 | text | "#ERROR" | "46044" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B1 | value | "#ERROR" | 46044 | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B1 | numberFormat | null | "@" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B2 | text | "#ERROR" | "46044" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B2 | value | "#ERROR" | 46044 | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B2 | numberFormat | null | "@" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | A3 | text | "21/1/2026" | "21/01/2026" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | A3 | numberFormat | "d/m/yyyy" | "dd/mm/yyyy" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B3 | text | "22/1/2026" | "22/01/2026" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B3 | numberFormat | "d/m/yyyy" | "dd/mm/yyyy" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | A4 | text | "21/1/2026" | "21/01/2026" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | A4 | numberFormat | "d/m/yyyy" | "dd/mm/yyyy" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B4 | text | "22/1/2026" | "22/01/2026" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B4 | numberFormat | "d/m/yyyy" | "dd/mm/yyyy" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | A5 | numberFormat | null | "yyyy-mm-dd" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B5 | text | "46044" | "2026-01-22" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B5 | numberFormat | null | "yyyy-mm-dd" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | A6 | numberFormat | null | "dd/mm/yyyy" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B6 | text | "46044" | "22/01/2026" | bug | TEC-3480 |
+| DATE-05 | Sheet1 | B6 | numberFormat | null | "dd/mm/yyyy" | bug | TEC-3480 |
