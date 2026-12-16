@@ -26,7 +26,7 @@ Background documents:
 
 | Document | Holds |
 |--|--|
-| [Design spec](../../docs/superpowers/specs/2026-12-15-dsheet-gsheets-parity-design.md) | why it is built this way; all planned cases (section 8) |
+| [Design spec](../../docs/superpowers/specs/2026-12-15-dsheet-gsheets-parity-design.md) | why it is built this way; all planned cases and areas (section 8) |
 | [Implementation plan](../../docs/superpowers/plans/2026-12-15-dsheet-gsheets-parity.md) | the build order, one task per area |
 | `../../docs/superpowers/parity-triage-<area>.md` | what each area found and how it was classified |
 | [../PARITY.md](../PARITY.md) | the registry of classified differences |
@@ -215,7 +215,14 @@ One file per area in `cases/`. "Planned" cases are listed in spec section 8.
 | Currency | `CUR` | TEC-2131 | 4 cases |
 | Dates (UK locale) | `DATE` | TEC-2124 | planned, 6 cases |
 | Copy and paste | `PST` | TEC-2073 | planned, 9 cases |
-| Insert, move, drag, hyperlinks, remove duplicates, sort, filter, cross-tab | | 2127, 2128, 2144 to 2146 | planned, wave 2 |
+| Insert, move, drag, hyperlinks, remove duplicates, cross-tab | | 2127, 2128, 2144 to 2146 | planned, wave 2 |
+| Formula interaction | `FML` | TEC-2123 | planned, spec 8.5 |
+| Referencing shortcuts | `REF` | TEC-2140 | planned, spec 8.5 |
+| Cell input | `INP` | TEC-2074 | planned, spec 8.5 |
+| Conditional formatting | `CF` | TEC-2141 | planned, spec 8.5 |
+| Data validation | `DV` | | planned, spec 8.5 |
+| Filter | `FLT` | | planned, spec 8.5 |
+| Sort | `SRT` | | planned, spec 8.5 |
 | CSV and XLSX import and export | | TEC-2094 | planned, wave 3 |
 
 Bugs found so far are collected in Linear issue TEC-3480, one section per bug.

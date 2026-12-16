@@ -38,7 +38,7 @@ Non-goals
 - Fixing differences. Each bug gets its own ticket.
 - Collaboration, two windows, speed, and YSheetStore checks. The existing legs cover those.
 - Function-by-function behaviour (the TEC-2125 style audit and the 174-function gap list). Decided out for now. A few date functions appear in DATE-03 only to check that results display as dates.
-- UI chrome: menu wording, modals, toasts, shortcuts, hover previews, the date picker, memory use.
+- UI chrome: menu wording, modals, toasts, shortcuts, hover previews, the date picker, memory use. Section 8.5, added later, brings in the effect of keyboard shortcuts and proposes two narrow exceptions.
 
 Anti-goals (the project fails even if it runs)
 - Marking a difference "intended" or "Google-only" to turn a run green. Same rule as `e2e/README.md`.
@@ -314,11 +314,31 @@ About 40 cases in total.
 | Hyperlinks through move, insert and delete | 2128 | FMT-07 |
 | Remove duplicates: header row, chosen columns, case, blanks, formula results, undo | 2146 | none |
 | Undo and redo of the above | HIST | HIST-01..05 |
-| Sort, filter and cross-tab references | TEC-3461 area list | STR-05, STR-06, TAB-02 |
+| Cross-tab references | TEC-3461 area list | TAB-02 |
 
 ### 8.4 Wave 3: import and export
 
 CSV line endings, dates kept as dates, formulas without a double `=`, multi-line cells, trailing empty rows and columns, sheet size. From TEC-2094. Starts from FILE-01..06. Needs the Google download path on one side and the export reader on both.
+
+### 8.5 Added areas: formulas, referencing, cell input, CF, validation, filter, sort
+
+Added 2026-12-16. Test cases are not written yet. Ticket items are things to look at; a Google run decides what is correct.
+
+| Area | Prefix | Tickets | Look at | Harness work needed | Start from existing |
+|--|--|--|--|--|--|
+| Formula interaction | `FML` | TEC-2123, TEC-2188, TEC-1820 | `#REF!` after deleting a referenced column, and cells that depend on it; `SUM` and other functions over text such as `2p`; line breaks in formulas; drag-fill that skips rows; cross-tab references by click, arrows and typing; formula bar against in-cell entry; when the suggestion list opens | key and click steps, delete row or column, more than one tab, suggestion list open or closed | STR-05, TAB-02 |
+| Referencing shortcuts | `REF` | TEC-2140 | F4 cycling of `$`; references built with arrows, Shift, Cmd or Ctrl and click while editing; copy and cut-paste of absolute references; selection with Shift and Cmd or Ctrl arrows, and Select all | key and click steps, cut, read the active cell and selection | none |
+| Cell input | `INP` | TEC-2074 | typing over a filled cell; Enter, Shift+Enter, Tab, Esc; Alt or Opt+Enter; Cmd or Ctrl arrows; double-click editing; undo and redo while editing and after formatting; formula bar editing | key and double-click steps, read the active cell, selection and editor text | EDIT-01..10, HIST-01..06 |
+| Conditional formatting | `CF` | TEC-2141 | each condition type; which colour and text style each cell ends up with; rule order; edit and delete a rule; change its range; rules through copy-paste, format painter, insert, delete and export | Google driver and reader for rules; read the colours each side actually draws | RULE-01 |
+| Data validation | `DV` | none yet | list, list from a range, checkbox, number, date and text rules; rejected and warned input; validation through copy, fill, insert and delete | Google driver and reader; more rule types in the dSheet helpers | RULE-02, RULE-04 |
+| Filter | `FLT` | none yet (TEC-2138 covers owner and viewer, which is out of scope here) | create and remove; filter by value and by condition; hidden rows; formulas over filtered rows; typing, fill, copy and delete on a filtered range | Google driver and reader (basic filter, rows hidden by filter); filter by condition on dSheet | STR-06 |
+| Sort | `SRT` | none yet | ascending and descending; numbers, text, dates, booleans and blanks together; header row; formulas inside and beside the range; formats, comments and rules moving with rows | sort step for both sides | STR-05, RULE-03 |
+
+Notes:
+
+- **Colours and text style are not compared today** (6.1). `CF` needs them. dSheet works out conditional colours when it draws the grid, so reading cell data is likely not enough. [Unverified]
+- **Selection and suggestion list** are new compared fields. Section 2 rules UI chrome out; these two yes-or-no observations are a proposed exception for `FML`, `REF` and `INP`, to be confirmed when the cases are written. Menu wording, sizes, animation and styling stay out, and so do sidebar behaviours such as dragging it or a disabled button.
+- **No Google equivalent:** TEC-2030 (datablock and livequery references). Not included.
 
 ## 9. Open items and risks
 

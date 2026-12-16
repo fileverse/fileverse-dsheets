@@ -200,6 +200,24 @@ Each task creates `e2e/parity/cases/<area>.ts` exporting `ParityCase[]` with the
 
 ---
 
+### Tasks 17 to 23: added areas, one task per area
+
+Spec section 8.5. Added 2026-12-16; cases, steps and new compared fields are not designed yet. Each task writes the cases, adds the harness work its row lists (unit test first), runs them, triages, and records the bugs, as in Tasks 10 to 15.
+
+| Task | Area | File | Tickets |
+|--|--|--|--|
+| 17 | Sort | `cases/srt.ts` | none yet |
+| 18 | Referencing shortcuts | `cases/ref.ts` | TEC-2140 |
+| 19 | Formula interaction | `cases/fml.ts` | TEC-2123, TEC-2188, TEC-1820 |
+| 20 | Cell input | `cases/inp.ts` | TEC-2074 |
+| 21 | Filter | `cases/flt.ts` | none yet |
+| 22 | Data validation | `cases/dv.ts` | none yet |
+| 23 | Conditional formatting | `cases/cf.ts` | TEC-2141 |
+
+The order is a suggestion: least new harness work first.
+
+---
+
 ## Self-review
 
 - **Spec coverage:** setup (5.1 to 5.5) is Tasks 3, 8, 9 and 16; reading and comparing (6.1 to 6.6) is Tasks 1, 4, 5, 6 and 9; case model (7) is Task 6; wave 1 (8.2) is Tasks 10 to 15; waves 2 and 3 are out of this plan, as the spec orders. The open-items spikes are Tasks 8 and 9.
