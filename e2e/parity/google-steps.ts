@@ -8,6 +8,7 @@ import {
   fillG,
   pasteG,
   typeAtG,
+  wrapG,
   type GFormat,
 } from '../gsheets/ui';
 import type { Snapshot } from '../read/types';
@@ -17,6 +18,7 @@ export type GoogleAction =
   | { kind: 'api-type'; at: string; text: string }
   | { kind: 'ui-type'; at: string; text: string }
   | { kind: 'format'; at: string; fmt: GFormat }
+  | { kind: 'wrap'; at: string; mode: 'wrap' | 'clip' }
   | { kind: 'fill'; from: string; to: string }
   | { kind: 'copy'; at: string }
   | { kind: 'paste'; at: string; mode: 'normal' | 'values' }
@@ -36,6 +38,8 @@ export function googleActions(step: ParityStep): GoogleAction[] {
       ];
     case 'format':
       return [{ kind: 'format', at: step.at, fmt: step.kind }];
+    case 'wrap':
+      return [{ kind: 'wrap', at: step.at, mode: step.mode }];
     case 'fill':
       return [{ kind: 'fill', from: step.from, to: step.to }];
     case 'copy':
@@ -65,6 +69,7 @@ export async function runGoogleSteps(
       if (a.kind === 'api-type') await typeValues(ctx.id, a.at, [[a.text]]);
       else if (a.kind === 'ui-type') await typeAtG(ctx.page, a.at, a.text);
       else if (a.kind === 'format') await applyFormatG(ctx.page, a.at, a.fmt);
+      else if (a.kind === 'wrap') await wrapG(ctx.page, a.at, a.mode);
       else if (a.kind === 'fill') await fillG(ctx.page, a.from, a.to);
       else if (a.kind === 'copy') await copyG(ctx.page, a.at);
       else if (a.kind === 'paste') await pasteG(ctx.page, a.at, a.mode);

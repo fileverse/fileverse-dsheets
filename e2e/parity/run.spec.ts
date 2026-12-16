@@ -105,6 +105,8 @@ function googleSide(c: ParityCase, dir: string) {
       const attached = await connectChrome();
       browser = attached.browser;
       page = await attached.context.newPage();
+      // A control Google has renamed must fail, not wait for ever.
+      page.setDefaultTimeout(30_000);
       await openGoogleSheet(page, id);
     },
     run: (steps) => runGoogleSteps({ page: page!, id }, steps),

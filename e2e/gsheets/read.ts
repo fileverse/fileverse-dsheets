@@ -42,7 +42,9 @@ export function cellFromGoogle(c: CellData): CellSnap | null {
   const text = shown === '' ? null : shown;
   if (text == null && formula == null && value == null) return null;
   const snap: CellSnap = { text, formula, value };
-  const pattern = c.effectiveFormat?.numberFormat?.pattern;
+  const format = c.effectiveFormat?.numberFormat;
+  // Plain text comes with no pattern; "@" is how a sheet writes it.
+  const pattern = format?.pattern || (format?.type === 'TEXT' ? '@' : '');
   if (pattern) snap.numberFormat = pattern;
   const align =
     ALIGN[c.effectiveFormat?.horizontalAlignment as keyof typeof ALIGN];

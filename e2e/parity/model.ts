@@ -13,6 +13,7 @@ export type ParityStep =
         | 'date'
         | 'clear-format';
     }
+  | { do: 'wrap'; at: string; mode: 'wrap' | 'clip' } // overflow is the default
   | { do: 'fill'; from: string; to: string }
   | { do: 'copy'; at: string }
   | { do: 'paste'; at: string; mode?: 'normal' | 'values' }

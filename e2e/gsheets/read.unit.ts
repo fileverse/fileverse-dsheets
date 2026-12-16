@@ -212,3 +212,28 @@ test('a sheet with no data still gives its tab', () => {
     hidden: false,
   });
 });
+
+// Google gives a plain-text cell a type with no pattern; dSheet calls it "@".
+test('a plain text format reads as @', () => {
+  const snap = snapshotFromGrid([
+    {
+      properties: { title: 'Sheet1' },
+      data: [
+        {
+          rowData: [
+            {
+              values: [
+                {
+                  formattedValue: '5',
+                  effectiveValue: { stringValue: '5' },
+                  effectiveFormat: { numberFormat: { type: 'TEXT' } },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  expect(snap.tabs[0].cells.A1.numberFormat).toBe('@');
+});

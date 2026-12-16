@@ -10,6 +10,7 @@ import {
   decimalMore,
   setDateFormat,
   setNumberFormat,
+  setWrap,
 } from '../ui/toolbar';
 import type { ParityStep } from './model';
 
@@ -25,6 +26,7 @@ export type FormatOp =
 export type DsheetAction =
   | { kind: 'type'; at: string; text: string }
   | { kind: 'format'; at: string; op: FormatOp }
+  | { kind: 'wrap'; at: string; mode: 'wrap' | 'clip' }
   | { kind: 'fill'; from: string; to: string }
   | { kind: 'copy'; at: string }
   | { kind: 'paste'; at: string }
@@ -42,6 +44,8 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
           'clear-format has no dSheet driver yet (needed by DATE-05): find its control first',
         );
       return [{ kind: 'format', at: step.at, op: step.kind }];
+    case 'wrap':
+      return [{ kind: 'wrap', at: step.at, mode: step.mode }];
     case 'fill':
       return [{ kind: 'fill', from: step.from, to: step.to }];
     case 'copy':
@@ -92,7 +96,10 @@ export async function runDsheetSteps(
         // enough here, the comparison decides if the result is right.
         await typeAt(page, a.at, a.text, { exact: false });
       else if (a.kind === 'format') await format(page, a.at, a.op);
-      else if (a.kind === 'fill') {
+      else if (a.kind === 'wrap') {
+        await selectRange(page, a.at);
+        await setWrap(page, a.mode);
+      } else if (a.kind === 'fill') {
         await selectRange(page, a.from);
         await dragFillTo(page, a.to);
       } else if (a.kind === 'copy') await copySelection(page, a.at);

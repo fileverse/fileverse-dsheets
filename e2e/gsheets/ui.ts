@@ -12,6 +12,7 @@ const SEL = {
   menuItem: '.goog-menuitem',
   autofillHandle: '.autofill-handle',
   cellEditor: '.cell-input',
+  wrapMenu: '[aria-label="Text wrapping"]',
   sideSheetClose: 'button[aria-label="Close side sheet"]',
 };
 
@@ -27,10 +28,10 @@ export type GFormat =
 
 // "More formats" menu entries. The sample text after the name tells apart
 // Date from Date time and Number from Percent.
-const MENU: Partial<Record<GFormat, RegExp>> = {
-  number: /^\s*Number\s+\d/,
+export const MENU: Partial<Record<GFormat, RegExp>> = {
+  number: /^\s*Number\s*\d/,
   plain: /^\s*Plain text\s*$/,
-  date: /^\s*Date\s+\d/,
+  date: /^\s*Date\s*\d/,
 };
 
 // Default grid size at 100% zoom, used to drag the fill handle.
@@ -97,6 +98,14 @@ export async function applyFormatG(page: Page, range: string, kind: GFormat) {
       .first()
       .click();
   }
+  await page.waitForTimeout(400);
+}
+
+export async function wrapG(page: Page, range: string, mode: 'wrap' | 'clip') {
+  await gotoCellG(page, range);
+  await page.locator(SEL.wrapMenu).first().click();
+  const name = mode === 'wrap' ? 'Wrap' : 'Clip';
+  await page.locator(`[aria-label="${name}"]:visible`).first().click();
   await page.waitForTimeout(400);
 }
 

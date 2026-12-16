@@ -10,6 +10,9 @@ import type { CaseResult } from './report';
 export const SETTLE_MS = 30_000;
 // Longer than Google takes to save a UI gesture, and easy on the API quota.
 const INTERVAL_MS = 2_000;
+// Below the test timeout: a case that hangs must still leave its own result,
+// or the summary would not mention it at all.
+export const CASE_MS = 150_000;
 
 type Clip = { text: string; html: string };
 
@@ -33,6 +36,7 @@ export type CaseContext = Clock & {
   dsheet: Side;
   google: Side;
   rows: RegistryRow[];
+  caseMs?: number;
 };
 
 // Two reads in a row that match. The first comes after one interval, so a
@@ -72,15 +76,21 @@ async function on<T>(side: string, work: Promise<T>): Promise<T> {
   }
 }
 
-async function runSteps(c: ParityCase, ctx: CaseContext) {
+async function runSteps(
+  c: ParityCase,
+  ctx: CaseContext,
+  at: (what: string) => void,
+) {
   const sides = { dsheet: ctx.dsheet, google: ctx.google };
   const lists = { dsheet: c.steps, google: c.googleSteps ?? c.steps };
   const edits: Record<'dsheet' | 'google', Record<string, string>> = {
     dsheet: {},
     google: {},
   };
-  const run = async (name: 'dsheet' | 'google', step: ParityStep) =>
+  const run = async (name: 'dsheet' | 'google', step: ParityStep) => {
+    at(`${name} ${step.do} ${'at' in step ? step.at : step.to}`);
     Object.assign(edits[name], await on(name, sides[name].run([step])));
+  };
 
   // In step with each other, so a cross-paste can carry the clipboard over.
   const count = Math.max(lists.dsheet.length, lists.google.length);
@@ -155,48 +165,73 @@ async function calibrate(
   );
 }
 
+async function compareSides(
+  c: ParityCase,
+  ctx: CaseContext,
+  at: (what: string) => void,
+): Promise<CaseResult> {
+  const base = { id: c.id, sheet: ctx.sheet };
+  at('opening the sheets');
+  await on('dsheet', ctx.dsheet.open(ctx.sheet));
+  await on('google', ctx.google.open(ctx.sheet));
+  const edits = await runSteps(c, ctx, at);
+  at('reading the results');
+  const dsheet = await on(
+    'dsheet',
+    settle(() => ctx.dsheet.read(c.read), ctx),
+  );
+  const google = await on(
+    'google',
+    settle(() => ctx.google.read(c.read), ctx),
+  );
+  await on('dsheet', ctx.dsheet.evidence?.(ctx.sheet, dsheet) ?? done);
+  await on('google', ctx.google.evidence?.(ctx.sheet, google) ?? done);
+  const calibration = c.calibrate
+    ? await calibrate({ ...c, calibrate: c.calibrate }, ctx)
+    : undefined;
+  return {
+    ...base,
+    ...compareCase(
+      c.id,
+      dsheet,
+      google,
+      ctx.rows,
+      editDiffs(edits.dsheet, edits.google, google.tabs[0]?.name ?? ''),
+    ),
+    ...(calibration && { calibration }),
+  };
+}
+
 export async function runCase(
   c: ParityCase,
   ctx: CaseContext,
 ): Promise<CaseResult> {
-  const base = { id: c.id, sheet: ctx.sheet };
+  const ms = ctx.caseMs ?? CASE_MS;
+  let where = '';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`did not finish in ${ms} ms, at ${where}`)),
+      ms,
+    );
+  });
   try {
-    await on('dsheet', ctx.dsheet.open(ctx.sheet));
-    await on('google', ctx.google.open(ctx.sheet));
-    const edits = await runSteps(c, ctx);
-    const dsheet = await on(
-      'dsheet',
-      settle(() => ctx.dsheet.read(c.read), ctx),
-    );
-    const google = await on(
-      'google',
-      settle(() => ctx.google.read(c.read), ctx),
-    );
-    await on('dsheet', ctx.dsheet.evidence?.(ctx.sheet, dsheet) ?? done);
-    await on('google', ctx.google.evidence?.(ctx.sheet, google) ?? done);
-    const calibration = c.calibrate
-      ? await calibrate({ ...c, calibrate: c.calibrate }, ctx)
-      : undefined;
-    return {
-      ...base,
-      ...compareCase(
-        c.id,
-        dsheet,
-        google,
-        ctx.rows,
-        editDiffs(edits.dsheet, edits.google, google.tabs[0]?.name ?? ''),
-      ),
-      ...(calibration && { calibration }),
-    };
+    return await Promise.race([
+      compareSides(c, ctx, (what) => (where = what)),
+      late,
+    ]);
   } catch (e) {
     return {
-      ...base,
+      id: c.id,
+      sheet: ctx.sheet,
       verdict: 'BLOCKED',
       reason: safeReason(e),
       diffs: [],
       stale: [],
       ambiguous: [],
     };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

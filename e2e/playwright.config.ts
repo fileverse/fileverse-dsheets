@@ -55,6 +55,7 @@ export default defineConfig({
         timezoneId: 'UTC',
         trace: 'off',
         screenshot: 'off',
+        actionTimeout: 30_000,
       },
     },
   ],

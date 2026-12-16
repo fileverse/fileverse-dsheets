@@ -184,3 +184,16 @@ test('calibration reports where Google UI and API typing read differently', asyn
   const bad = (await run(off)).calibration!;
   expect(bad.join(' ')).toContain('A2 vs B2');
 });
+
+test('a step that hangs gives BLOCKED instead of losing the case', async () => {
+  const r = await runCase(one, {
+    ...ctx(
+      fake([], 'dsheet'),
+      fake([], 'google', { run: () => new Promise(() => {}) }),
+    ),
+    caseMs: 50,
+  });
+  expect(r.verdict).toBe('BLOCKED');
+  expect(r.reason).toContain('did not finish');
+  expect(r.reason).toContain('google type A1');
+});
