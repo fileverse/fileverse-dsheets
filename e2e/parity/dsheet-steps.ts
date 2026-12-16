@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
 import { readSettled } from '../read/page';
 import type { Snapshot } from '../read/types';
-import { copySelection, editText, pasteAt } from '../ui/edit';
-import { dragFillTo, selectRange } from '../ui/grid';
+import { clearCells, copySelection, editText, pasteAt } from '../ui/edit';
+import { dragFillTo, dragMoveTo, selectRange } from '../ui/grid';
 import { parseRef, typeAt } from '../ui/sheet';
 import {
   applyPercent,
+  chooseNumberFormat,
   clearFormat,
   pressClearFormat,
   decimalLess,
@@ -32,6 +33,8 @@ export type DsheetAction =
   | { kind: 'format'; at: string; op: FormatOp; noChangeOk?: boolean }
   | { kind: 'wrap'; at: string; mode: 'wrap' | 'clip' }
   | { kind: 'fill'; from: string; to: string }
+  | { kind: 'move'; from: string; to: string }
+  | { kind: 'clear'; at: string }
   | { kind: 'copy'; at: string }
   | { kind: 'paste'; at: string }
   | { kind: 'edit'; at: string };
@@ -55,6 +58,10 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
       return [{ kind: 'wrap', at: step.at, mode: step.mode }];
     case 'fill':
       return [{ kind: 'fill', from: step.from, to: step.to }];
+    case 'move':
+      return [{ kind: 'move', from: step.from, to: step.to }];
+    case 'clear':
+      return [{ kind: 'clear', at: step.at }];
     case 'copy':
       return [{ kind: 'copy', at: step.at }];
     case 'paste':
@@ -96,6 +103,7 @@ async function format(
   await selectRange(page, at);
   if (noChangeOk) {
     if (op === 'clear-format') return pressClearFormat(page);
+    if (op === 'currency') return chooseNumberFormat(page, FORMAT_LABEL[op]);
     const key = BUTTON[op];
     if (!key) throw new Error(`noChangeOk is not supported for ${op}`);
     return toolbarButton(page, key);
@@ -129,7 +137,11 @@ export async function runDsheetSteps(
       } else if (a.kind === 'fill') {
         await selectRange(page, a.from);
         await dragFillTo(page, a.to);
-      } else if (a.kind === 'copy') await copySelection(page, a.at);
+      } else if (a.kind === 'move') {
+        await selectRange(page, a.from);
+        await dragMoveTo(page, a.to);
+      } else if (a.kind === 'clear') await clearCells(page, a.at);
+      else if (a.kind === 'copy') await copySelection(page, a.at);
       else if (a.kind === 'paste') await pasteAt(page, a.at);
       else edits[a.at] = await editText(page, a.at);
     }

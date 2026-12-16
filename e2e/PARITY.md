@@ -154,3 +154,93 @@ Rules:
 | DEC-02 | Sheet1 | B2 | text | "1.3" | "1" | bug | TEC-3480 |
 | DEC-02 | Sheet1 | A3 | text | "1.1250" | "1.1" | bug | TEC-3480 |
 | DEC-02 | Sheet1 | B3 | text | "1.13" | "1" | bug | TEC-3480 |
+| CUR-01 | Sheet1 | A2 | value | "£5" | 5 | bug | TEC-3480 |
+| CUR-01 | Sheet1 | A2 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-01 | Sheet1 | A2 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-01 | Sheet1 | A5 | text | "$1,235" | "$1,234.5" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | A1 | value | "£5" | 5 | bug | TEC-3480 |
+| CUR-03 | Sheet1 | A1 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | A1 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C1 | text | "#ERROR" | "£6" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C1 | value | "#ERROR" | 6 | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C1 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C1 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C2 | text | "#ERROR" | "£10" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C2 | value | "#ERROR" | 10 | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C2 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C2 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | E2 | text | "€3" | "€2.50" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | E2 | numberFormat | "\"€\"#,##0" | "\"€\"#,##0.00" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | A3 | value | "£2.50" | 2.5 | bug | TEC-3480 |
+| CUR-03 | Sheet1 | A3 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | A3 | numberFormat | "@" | "\"£\"#,##0.00" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C3 | text | "#ERROR" | "£8" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C3 | value | "#ERROR" | 7.5 | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C3 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C3 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C4 | text | "#ERROR" | "#VALUE!" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C4 | value | "#ERROR" | "#VALUE!" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C4 | align | "left" | "center" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | F4 | text | "€2" | "2" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | F4 | numberFormat | "\"€\"#,##0" | null | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C5 | text | "$10" | "£8" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C5 | value | 10 | 7.5 | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C5 | numberFormat | "\"$\"#,##0" | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C7 | text | "VALUE" | "2" | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C7 | value | "VALUE" | 2 | bug | TEC-3480 |
+| CUR-03 | Sheet1 | C7 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | A1 | value | "£5" | 5 | bug | TEC-3480 |
+| CUR-04 | Sheet1 | A1 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | A1 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C1 | value | "£1" | 1 | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C1 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C1 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | E1 | text | "#ERROR" | "£14" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | E1 | value | "#ERROR" | 14 | bug | TEC-3480 |
+| CUR-04 | Sheet1 | E1 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | E1 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | A2 | value | "£5" | 5 | bug | TEC-3480 |
+| CUR-04 | Sheet1 | A2 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | A2 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C2 | value | "£2" | 2 | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C2 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C2 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | A3 | value | "£5" | 5 | bug | TEC-3480 |
+| CUR-04 | Sheet1 | A3 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | A3 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C3 | value | "£3" | 3 | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C3 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C3 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C4 | value | "£4" | 4 | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C4 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | C4 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | D6 | value | "£7" | 7 | bug | TEC-3480 |
+| CUR-04 | Sheet1 | D6 | align | "left" | "right" | bug | TEC-3480 |
+| CUR-04 | Sheet1 | D6 | numberFormat | null | "\"£\"#,##0" | bug | TEC-3480 |
+| CUR-01 | Sheet1 | A1 | value | 5 | "$5" | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-01 | Sheet1 | A1 | align | "right" | "left" | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-01 | Sheet1 | A1 | numberFormat | "\"$\"#,##0" | null | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-01 | Sheet1 | A5 | value | 1234.5 | "$1,234.5" | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-01 | Sheet1 | A5 | align | "right" | "left" | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-01 | Sheet1 | A5 | numberFormat | "\"$\"#,##0" | null | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-03 | Sheet1 | A2 | value | 10 | "$10" | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-03 | Sheet1 | A2 | align | "right" | "left" | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-03 | Sheet1 | A2 | numberFormat | "\"$\"#,##0" | null | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-03 | Sheet1 | C6 | text | "$11" | "#VALUE!" | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-03 | Sheet1 | C6 | value | 11 | "#VALUE!" | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-03 | Sheet1 | C6 | align | "right" | "center" | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-03 | Sheet1 | C6 | numberFormat | "\"$\"#,##0" | null | intended | dSheet has no sheet locale and reads a typed $ as currency; Google en_GB keeps it as text (decided 2026-12-16) |
+| CUR-02 | Sheet1 | A1 | text | "$5.00" | "£5.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-02 | Sheet1 | A1 | numberFormat | "\"$\"#,##0.00" | "[$£-809]#,##0.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-02 | Sheet1 | A2 | text | "$5.00" | "£5.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-02 | Sheet1 | A2 | numberFormat | "\"$\"#,##0.00" | "[$£-809]#,##0.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-02 | Sheet1 | A3 | text | "$7.00" | "£7.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-02 | Sheet1 | A3 | numberFormat | "\"$\"#,##0.00" | "[$£-809]#,##0.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-02 | Sheet1 | A4 | text | "$5.00" | "£5.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-02 | Sheet1 | A4 | numberFormat | "\"$\"#,##0.00" | "[$£-809]#,##0.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-04 | Sheet1 | B1 | text | "$1.50" | "£1.50" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-04 | Sheet1 | B1 | numberFormat | "\"$\"#,##0.00" | "[$£-809]#,##0.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-04 | Sheet1 | B2 | text | "$1.50" | "£1.50" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-04 | Sheet1 | B2 | numberFormat | "\"$\"#,##0.00" | "[$£-809]#,##0.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-04 | Sheet1 | B3 | text | "$1.50" | "£1.50" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |
+| CUR-04 | Sheet1 | B3 | numberFormat | "\"$\"#,##0.00" | "[$£-809]#,##0.00" | intended | dSheet has no sheet locale, so Currency defaults to $; Google en_GB uses £ (decided 2026-12-16) |

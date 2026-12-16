@@ -1,4 +1,5 @@
 import type { ParityCase } from '../model';
+import { CUR_CASES } from './cur';
 import { DEC_CASES } from './dec';
 import { NUM_CASES } from './num';
 import { ORACLE_CASES } from './oracle';
@@ -9,4 +10,5 @@ export const CASES: ParityCase[] = [
   ...NUM_CASES,
   ...PCT_CASES,
   ...DEC_CASES,
+  ...CUR_CASES,
 ];

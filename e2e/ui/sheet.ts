@@ -143,6 +143,28 @@ export function holdsTyped(cell: RawCell, text: string, exact = true) {
     : shown !== '' || stored !== '';
 }
 
+// Playwright inserts a character no US keyboard has without a keydown, and the
+// grid opens its editor on keydown, so a first £ or € would be lost.
+export function splitFirstKey(text: string) {
+  const first = [...text][0] ?? '';
+  return first && first.charCodeAt(0) > 126
+    ? { key: first, rest: text.slice(first.length) }
+    : { key: null, rest: text };
+}
+
+// Sent as a keyboard with that key sends it: a keydown carrying the character.
+async function pressCharacter(page: Page, key: string) {
+  const cdp = await page.context().newCDPSession(page);
+  const event = { key, code: 'Digit3', windowsVirtualKeyCode: 51 };
+  await cdp.send('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    text: key,
+    ...event,
+  });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+  await cdp.detach();
+}
+
 export async function typeAt(
   page: Page,
   ref: string,
@@ -150,7 +172,9 @@ export async function typeAt(
   opts: { exact?: boolean; concurrent?: boolean } = {},
 ) {
   await gotoCell(page, ref);
-  await page.keyboard.type(text, { delay: 30 });
+  const { key, rest } = splitFirstKey(text);
+  if (key) await pressCharacter(page, key);
+  await page.keyboard.type(rest, { delay: 30 });
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
   if (opts.concurrent) return;

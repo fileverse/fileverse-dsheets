@@ -31,22 +31,31 @@ const option = (page: Page, label: string) =>
     .first()
     .click();
 
+async function chooseCombo(page: Page, index: number, label: string) {
+  await page
+    .locator(
+      '.fortune-toolbar-left .fortune-toolbar-combo-button[data-testid="toolbar-combo-combo"]',
+    )
+    .nth(index)
+    .click();
+  await option(page, label);
+}
+
 const textCombo = (page: Page, index: number, label: string) =>
-  mustChange(page, `toolbar choice ${label}`, async () => {
-    await page
-      .locator(
-        '.fortune-toolbar-left .fortune-toolbar-combo-button[data-testid="toolbar-combo-combo"]',
-      )
-      .nth(index)
-      .click();
-    await option(page, label);
-  });
+  mustChange(page, `toolbar choice ${label}`, () =>
+    chooseCombo(page, index, label),
+  );
 
 export const setFont = (page: Page, name: string) => textCombo(page, 0, name);
 export const setFontSize = (page: Page, size: string) =>
   textCombo(page, 1, size);
 export const setNumberFormat = (page: Page, label: string) =>
   textCombo(page, 2, label);
+// The same choice without requiring the cell to change.
+export async function chooseNumberFormat(page: Page, label: string) {
+  await chooseCombo(page, 2, label);
+  await page.waitForTimeout(300);
+}
 
 export const pickColor = (
   page: Page,

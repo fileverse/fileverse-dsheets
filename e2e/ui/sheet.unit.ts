@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { arrowPresses, holdsTyped, nudges } from './sheet';
+import { arrowPresses, holdsTyped, nudges, splitFirstKey } from './sheet';
 
 test('a typed formula must be stored exactly', () => {
   expect(holdsTyped({ f: '=C1*2', v: 18 }, '=C1*2')).toBe(true);
@@ -36,4 +36,12 @@ test('nudges step from the landing cell toward the target', () => {
     'ArrowUp',
   ]);
   expect(nudges({ r: 1, c: 1 }, { r: 1, c: 1 })).toEqual([]);
+});
+
+test('a first character no US keyboard has is sent as its own key', () => {
+  expect(splitFirstKey('£5')).toEqual({ key: '£', rest: '5' });
+  expect(splitFirstKey('€5')).toEqual({ key: '€', rest: '5' });
+  expect(splitFirstKey('$5')).toEqual({ key: null, rest: '$5' });
+  expect(splitFirstKey('5£')).toEqual({ key: null, rest: '5£' });
+  expect(splitFirstKey('')).toEqual({ key: null, rest: '' });
 });

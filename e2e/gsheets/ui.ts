@@ -131,6 +131,37 @@ export async function fillG(page: Page, from: string, to: string) {
   await page.waitForTimeout(400);
 }
 
+// Drag a selection by its bottom border, found from the fill handle at its
+// corner. One column wide, default sizes, as fillG assumes.
+export async function moveG(page: Page, from: string, to: string) {
+  await gotoCellG(page, from);
+  const box = await page.locator(SEL.autofillHandle).first().boundingBox();
+  if (!box) throw new Error('the fill handle is not on screen');
+  const first = refOf(from.split(':')[0]);
+  const target = refOf(to);
+  const x = box.x + box.width / 2 - CELL.width / 2;
+  const y = box.y + box.height / 2;
+  // Google adds the draggable cover only once the border line is hovered.
+  await page.mouse.move(x, y - 2);
+  await page.waitForTimeout(300);
+  await page.mouse.move(x, y - 1);
+  await page.waitForTimeout(300);
+  await page.mouse.down();
+  await page.mouse.move(
+    x + (target.c - first.c) * CELL.width,
+    y + (target.r - first.r) * CELL.height,
+    { steps: 10 },
+  );
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+}
+
+export async function clearG(page: Page, range: string) {
+  await gotoCellG(page, range);
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(400);
+}
+
 function refOf(ref: string) {
   const m = /^([A-Z]+)(\d+)$/.exec(ref);
   if (!m) throw new Error(`Not a cell: ${ref}`);

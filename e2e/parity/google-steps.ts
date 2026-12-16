@@ -3,6 +3,8 @@ import { getGrid, typeValues } from '../gsheets/api';
 import { snapshotFromGrid } from '../gsheets/read';
 import {
   applyFormatG,
+  clearG,
+  moveG,
   copyG,
   editTextG,
   fillG,
@@ -20,6 +22,8 @@ export type GoogleAction =
   | { kind: 'format'; at: string; fmt: GFormat }
   | { kind: 'wrap'; at: string; mode: 'wrap' | 'clip' }
   | { kind: 'fill'; from: string; to: string }
+  | { kind: 'move'; from: string; to: string }
+  | { kind: 'clear'; at: string }
   | { kind: 'copy'; at: string }
   | { kind: 'paste'; at: string; mode: 'normal' | 'values' }
   | { kind: 'edit'; at: string };
@@ -42,6 +46,10 @@ export function googleActions(step: ParityStep): GoogleAction[] {
       return [{ kind: 'wrap', at: step.at, mode: step.mode }];
     case 'fill':
       return [{ kind: 'fill', from: step.from, to: step.to }];
+    case 'move':
+      return [{ kind: 'move', from: step.from, to: step.to }];
+    case 'clear':
+      return [{ kind: 'clear', at: step.at }];
     case 'copy':
       return [{ kind: 'copy', at: step.at }];
     case 'paste':
@@ -71,6 +79,8 @@ export async function runGoogleSteps(
       else if (a.kind === 'format') await applyFormatG(ctx.page, a.at, a.fmt);
       else if (a.kind === 'wrap') await wrapG(ctx.page, a.at, a.mode);
       else if (a.kind === 'fill') await fillG(ctx.page, a.from, a.to);
+      else if (a.kind === 'move') await moveG(ctx.page, a.from, a.to);
+      else if (a.kind === 'clear') await clearG(ctx.page, a.at);
       else if (a.kind === 'copy') await copyG(ctx.page, a.at);
       else if (a.kind === 'paste') await pasteG(ctx.page, a.at, a.mode);
       else edits[a.at] = await editTextG(ctx.page, a.at);
