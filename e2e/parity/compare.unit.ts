@@ -167,3 +167,16 @@ test('the normaliser runs first: error forms and empty cells do not differ', () 
   });
   expect(compareCase('T-1', d, g, []).verdict).toBe('SAME');
 });
+
+test('a tolerance drops only a value difference within it, between numbers', () => {
+  const cell = (value: number | string): Snapshot =>
+    snap({ A1: { text: 'x', formula: null, value } });
+  const fields = (l: number | string, r: number | string, t?: number) =>
+    compareCase('T-1', cell(l), cell(r), [], [], t).diffs.map((d) => d.field);
+  expect(fields(0.30000000000000004, 0.3)).toEqual(['value']);
+  expect(fields(0.30000000000000004, 0.3, 1e-15)).toEqual([]);
+  // relative, so it holds for a large result too
+  expect(fields(1524155677489.0002, 1524155677489, 1e-15)).toEqual([]);
+  expect(fields(0.3001, 0.3, 1e-15)).toEqual(['value']);
+  expect(fields('0.3', 0.3, 1e-15)).toEqual(['value']);
+});

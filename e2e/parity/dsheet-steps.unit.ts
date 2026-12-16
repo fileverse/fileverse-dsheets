@@ -18,6 +18,7 @@ test('every format kind with a dSheet control maps to one action', () => {
     number: 'number',
     plain: 'plain',
     date: 'date',
+    'clear-format': 'clear-format',
   };
   for (const [kind, op] of Object.entries(ops))
     expect(
@@ -25,10 +26,7 @@ test('every format kind with a dSheet control maps to one action', () => {
     ).toEqual([{ kind: 'format', at: 'B2', op }]);
 });
 
-test('clear-format and paste values stop with a message, never guess', () => {
-  expect(() =>
-    dsheetActions({ do: 'format', at: 'A1', kind: 'clear-format' }),
-  ).toThrow(/clear-format/);
+test('paste values stops with a message, never guesses', () => {
   expect(() =>
     dsheetActions({ do: 'paste', at: 'A1', mode: 'values' }),
   ).toThrow(/values/);

@@ -17,6 +17,7 @@ import {
   RED,
   alignH,
   applyPercent,
+  clearFormat,
   decimalLess,
   decimalMore,
   mergeCells,
@@ -330,6 +331,19 @@ test.describe('parity toolbar helpers branch store=true', () => {
     const less = (await cell(page, 'A1')).text;
     console.log('after less ->', less);
     expect(less).not.toBe(more);
+  });
+
+  test('clear format removes the bold of a cell', async ({ browser }) => {
+    const page = await open(browser);
+    await typeAt(page, 'A1', '5');
+    await selectRange(page, 'A1');
+    await toolbarToggle(page, 'bold');
+    await selectRange(page, 'A1');
+    const bold = await cell(page, 'A1');
+    await clearFormat(page);
+    const cleared = await cell(page, 'A1');
+    console.log('after clear format ->', JSON.stringify(cleared));
+    expect(cleared.style).not.toEqual(bold.style);
   });
 
   test('date format shows a serial number as a date', async ({ browser }) => {

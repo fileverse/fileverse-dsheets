@@ -6,6 +6,8 @@ import { dragFillTo, selectRange } from '../ui/grid';
 import { parseRef, typeAt } from '../ui/sheet';
 import {
   applyPercent,
+  clearFormat,
+  pressClearFormat,
   decimalLess,
   decimalMore,
   setDateFormat,
@@ -22,7 +24,8 @@ export type FormatOp =
   | 'decimal-'
   | 'number'
   | 'plain'
-  | 'date';
+  | 'date'
+  | 'clear-format';
 
 export type DsheetAction =
   | { kind: 'type'; at: string; text: string }
@@ -40,10 +43,6 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
     case 'type':
       return [{ kind: 'type', at: step.at, text: step.text }];
     case 'format':
-      if (step.kind === 'clear-format')
-        throw new Error(
-          'clear-format has no dSheet driver yet (needed by DATE-05): find its control first',
-        );
       return [
         {
           kind: 'format',
@@ -96,6 +95,7 @@ async function format(
 ) {
   await selectRange(page, at);
   if (noChangeOk) {
+    if (op === 'clear-format') return pressClearFormat(page);
     const key = BUTTON[op];
     if (!key) throw new Error(`noChangeOk is not supported for ${op}`);
     return toolbarButton(page, key);
@@ -104,6 +104,7 @@ async function format(
   if (op === 'decimal+') return decimalMore(page);
   if (op === 'decimal-') return decimalLess(page);
   if (op === 'date') return setDateFormat(page);
+  if (op === 'clear-format') return clearFormat(page);
   return setNumberFormat(page, FORMAT_LABEL[op]);
 }
 

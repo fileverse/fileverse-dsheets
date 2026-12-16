@@ -42,6 +42,15 @@ const matches = (r: RegistryRow, d: DiffEntry) =>
   r.dsheet === (d.left ?? null) &&
   r.google === (d.right ?? null);
 
+// Two numbers that differ only by floating-point noise.
+const within = (d: DiffEntry, tolerance?: number) =>
+  tolerance !== undefined &&
+  d.field === 'value' &&
+  typeof d.left === 'number' &&
+  typeof d.right === 'number' &&
+  Math.abs(d.left - d.right) <=
+    tolerance * Math.max(Math.abs(d.left), Math.abs(d.right), 1);
+
 // Left is dSheet, right is Google. Only cell differences and a tab-name
 // difference count: dSheet fills layout fields (formatRanges, borders...) that
 // Google never reports, so comparing them would flag every formatted cell.
@@ -51,6 +60,7 @@ export function compareCase(
   google: Snapshot,
   rows: RegistryRow[],
   extra: DiffEntry[] = [], // differences no snapshot holds, e.g. editor text
+  tolerance?: number, // relative, for floating-point cases only
 ): {
   verdict: CaseVerdict;
   diffs: ClassifiedDiff[];
@@ -61,7 +71,9 @@ export function compareCase(
     normalizeForParity(dsheet),
     normalizeForParity(google),
     { cellFields: PARITY_FIELDS },
-  ).filter((d) => d.cell !== null || d.field === 'tabs');
+  )
+    .filter((d) => d.cell !== null || d.field === 'tabs')
+    .filter((d) => !within(d, tolerance));
   const entries = [...cellDiffs, ...extra];
   const mine = rows.filter((r) => r.case === id);
   const used = new Set<RegistryRow>();

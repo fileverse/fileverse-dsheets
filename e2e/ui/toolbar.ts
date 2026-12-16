@@ -143,3 +143,12 @@ export const decimalLess = (page: Page) =>
   );
 
 export const setDateFormat = (page: Page) => setNumberFormat(page, 'Date');
+
+// No toolbar button in dSheet: the shortcut is the one Google uses too.
+export async function pressClearFormat(page: Page) {
+  await page.keyboard.press('ControlOrMeta+\\');
+  await page.waitForTimeout(300);
+}
+
+export const clearFormat = (page: Page) =>
+  mustChange(page, 'clear format', () => pressClearFormat(page));

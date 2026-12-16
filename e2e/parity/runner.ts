@@ -197,6 +197,7 @@ async function compareSides(
       google,
       ctx.rows,
       editDiffs(edits.dsheet, edits.google, google.tabs[0]?.name ?? ''),
+      c.tolerance,
     ),
     ...(calibration && { calibration }),
   };
