@@ -1,6 +1,7 @@
 # dSheet end-to-end suite
 
-Runs the demo app in a real browser and compares builds and modes.
+Runs the demo app in a real browser and compares builds and modes. For the
+comparison with Google Sheets, see [parity/README.md](parity/README.md).
 
     cd e2e
     npm ci
