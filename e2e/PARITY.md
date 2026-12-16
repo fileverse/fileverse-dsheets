@@ -21,3 +21,59 @@ Rules:
 
 | Case | Tab | Cell | Field | dSheet | Google | Class | Ref |
 |--|--|--|--|--|--|--|--|
+| NUM-01 | Sheet1 | A9 | align | "left" | "center" | bug | TEC-3480 |
+| NUM-02 | Sheet1 | A5 | value | 1234 | "$1,234" | bug | TEC-3480 |
+| NUM-02 | Sheet1 | A5 | align | "right" | "left" | bug | TEC-3480 |
+| NUM-02 | Sheet1 | A5 | numberFormat | "\"$\"#,##0" | null | bug | TEC-3480 |
+| NUM-02 | Sheet1 | A6 | align | "left" | "center" | bug | TEC-3480 |
+| NUM-02 | Sheet1 | A7 | text | "1239" | "1234" | bug | TEC-3480 |
+| NUM-02 | Sheet1 | A7 | value | 1239 | 1234 | bug | TEC-3480 |
+| NUM-04 | Sheet1 | A4 | align | "left" | "center" | bug | TEC-3480 |
+| PCT-01 | Sheet1 | A2 | text | "5.5%" | "5.50%" | bug | TEC-3480 |
+| PCT-01 | Sheet1 | A2 | numberFormat | "0%" | "0.00%" | bug | TEC-3480 |
+| PCT-03 | Sheet1 | A1 | text | "5%" | "5.00%" | bug | TEC-3480 |
+| PCT-03 | Sheet1 | A1 | numberFormat | "0%" | "0.00%" | bug | TEC-3480 |
+| PCT-03 | Sheet1 | A2 | text | "5.5%" | "5.50%" | bug | TEC-3480 |
+| PCT-03 | Sheet1 | A2 | numberFormat | "0%" | "0.00%" | bug | TEC-3480 |
+| PCT-03 | Sheet1 | A3 | text | "-2%" | "-2.00%" | bug | TEC-3480 |
+| PCT-03 | Sheet1 | A3 | numberFormat | "0%" | "0.00%" | bug | TEC-3480 |
+| PCT-03 | Sheet1 | A4 | numberFormat | "0%" | "0.00%" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C1 | text | "#ERROR" | "105%" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C1 | value | "#ERROR" | 1.05 | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C1 | align | "left" | "right" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C1 | numberFormat | null | "0%" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C2 | text | "#ERROR" | "0.1" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C2 | value | "#ERROR" | 0.1 | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C2 | align | "left" | "right" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C3 | text | "#ERROR" | "25%" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C3 | value | "#ERROR" | 0.25 | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C3 | align | "left" | "right" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C3 | numberFormat | null | "0%" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C4 | text | "1500%" | "15%" | bug | TEC-3480 |
+| PCT-04 | Sheet1 | C4 | value | 15 | 0.15000000000000002 | bug | TEC-3480 |
+| PCT-05 | Sheet1 | A2 | text | "5.55%" | "5.6%" | bug | TEC-3480 |
+| PCT-05 | Sheet1 | A2 | numberFormat | "0%" | "0.0%" | bug | TEC-3480 |
+| PCT-05 | Sheet1 | A5 | text | "5.5%" | "5.50%" | bug | TEC-3480 |
+| PCT-05 | Sheet1 | A5 | numberFormat | "0%" | "0.00%" | bug | TEC-3480 |
+| PCT-05 | Sheet1 | A1 | edit | "5.0%" | "5%" | bug | TEC-3480 |
+| NUM-01 | Sheet1 | A1 | value | "12" | 12 | bug | TEC-3480 |
+| NUM-01 | Sheet1 | A2 | value | "12.5" | 12.5 | bug | TEC-3480 |
+| NUM-01 | Sheet1 | A3 | value | "-3" | -3 | bug | TEC-3480 |
+| NUM-01 | Sheet1 | A6 | value | " 7 " | 7 | bug | TEC-3480 |
+| NUM-02 | Sheet1 | A1 | value | "1234" | 1234 | bug | TEC-3480 |
+| NUM-03 | Sheet1 | A1 | value | "123456789012345" | 123456789012345 | bug | TEC-3480 |
+| NUM-03 | Sheet1 | A4 | value | "123456789" | 123456789 | bug | TEC-3480 |
+| NUM-03 | Sheet1 | A5 | value | "987654321" | 987654321 | bug | TEC-3480 |
+| NUM-04 | Sheet1 | A2 | value | "5" | 5 | bug | TEC-3480 |
+| NUM-06 | Sheet1 | A2 | value | "123456789012345" | 123456789012345 | bug | TEC-3480 |
+| NUM-06 | Sheet1 | A4 | value | "123456789012345" | 123456789012345 | bug | TEC-3480 |
+| NUM-06 | Sheet1 | A6 | value | "123456789012345" | 123456789012345 | bug | TEC-3480 |
+| NUM-02 | Sheet1 | C1 | text | "6" | "6.00" | bug | TEC-3480 |
+| NUM-02 | Sheet1 | C1 | value | 6 | "6.00" | bug | TEC-3480 |
+| NUM-01 | Sheet1 | A10 | numberFormat | "@" | null | intended | dSheet sets Plain text on a cell typed as text with a leading apostrophe; display is the same (decided 2026-12-16) |
+| PCT-01 | Sheet1 | A5 | numberFormat | "@" | null | intended | dSheet sets Plain text on unparsable input such as 5%%; display is the same (decided 2026-12-16) |
+| PCT-01 | Sheet1 | A4 | value | 0.5 | "50 %" | intended | dSheet reads "50 %" (space before the sign) as 50%; more forgiving than Google (decided 2026-12-16) |
+| PCT-01 | Sheet1 | A4 | align | "right" | "left" | intended | dSheet reads "50 %" (space before the sign) as 50%; more forgiving than Google (decided 2026-12-16) |
+| PCT-01 | Sheet1 | A4 | numberFormat | "0%" | null | intended | dSheet reads "50 %" (space before the sign) as 50%; more forgiving than Google (decided 2026-12-16) |
+| NUM-03 | Sheet1 | A2 | align | "right" | "left" | bug | TEC-3480 |
+| NUM-03 | Sheet1 | A3 | align | "right" | "left" | bug | TEC-3480 |
