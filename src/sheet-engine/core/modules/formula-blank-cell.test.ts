@@ -91,3 +91,78 @@ describe('empty cell reference', () => {
     expect(run(t, '=A1=0')).toBe(false);
   });
 });
+
+// Review follow-ups: shapes that must not read as blank, shapes that must read
+// the same, and built-ins that read a blank by their parameter type.
+const rich = {
+  ct: { t: 'inlineStr', s: [{ v: 'line one' }, { v: '\nline two' }] },
+};
+
+describe('rich text with no `v` is not blank', () => {
+  it.each([
+    ['=LEN(A1)', 17],
+    ['=ISBLANK(A1)', false],
+    ['=ISTEXT(A1)', true],
+    ['=A1&"!"', 'line one\nline two!'],
+    ['=A1', 'line one\nline two'],
+  ])('%s', (f, want) => {
+    expect(run(rich, f)).toEqual(want);
+  });
+});
+
+describe('a blank formula result reads the same live and after a reopen', () => {
+  // A live engine holds no `v`; a reopened one holds `v: null`.
+  const shapes: Record<string, any> = {
+    'no v': { f: '=C1', ct: { fa: '$#,##0.00', t: 'n' } },
+    'v null': { f: '=C1', v: null, m: null, ct: { fa: '$#,##0.00', t: 'n' } },
+    'plain no v': { f: '=C1' },
+    'plain v null': { f: '=C1', v: null },
+  };
+  for (const [label, cell] of Object.entries(shapes)) {
+    it(label, () => {
+      expect(run(cell, '=ISBLANK(A1)')).toBe(true);
+      expect(run(cell, '=LEN(A1)')).toBe(0);
+      expect(run(cell, '=ISNUMBER(A1)')).toBe(false);
+      expect(run(cell, '=A1&"x"')).toBe('x');
+      expect(run(cell, '=COUNT(A1:B1)')).toBe(1);
+    });
+  }
+
+  it('a formula that returned "" is not blank', () => {
+    const c = { f: '=""', v: '', m: '' };
+    expect(run(c, '=ISBLANK(A1)')).toBe(false);
+    expect(run(c, '=LEN(A1)')).toBe(0);
+  });
+});
+
+describe('a one-cell range reads a blank as a blank', () => {
+  it.each([
+    ['=COUNTBLANK(A1:A1)', 1],
+    ['=SUM(A1:A1)', 0],
+  ])('%s', (f, want) => {
+    expect(run(null, f)).toEqual(want);
+  });
+});
+
+describe('a blank argument to built-ins, by parameter type', () => {
+  it.each([
+    ['=TYPE(A1)', 1],
+    ['=YEAR(A1)', 1899],
+    ['=MONTH(A1)', 12],
+    ['=DAYS(A1,A1)', 0],
+    ['=ABS(A1)', 0],
+    ['=ROUND(A1,2)', 0],
+    ['=UPPER(A1)', ''],
+    ['=LEFT(A1,2)', ''],
+    ['=CONCAT(A1,"b")', 'b'],
+    ['=MAX(A1,-1)', -1],
+    ['=MIN(A1,3)', 3],
+    ['=PRODUCT(A1,5)', 5],
+    ['=COUNT(A1)', 0],
+    ['=AVERAGE(A1,B1)', 5],
+    ['=AND(A1,TRUE)', true],
+    ['=ISERROR(A1)', false],
+  ])('%s -> %j', (f, want) => {
+    expect(run(null, f)).toEqual(want);
+  });
+});

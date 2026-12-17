@@ -140,6 +140,11 @@ describe("the formula worker gives the main thread's results", () => {
     ['an empty cell equal to empty text', '=E1=""', true],
     ['an empty cell equal to zero', '=E1=0', true],
     ['ISBLANK of a real zero', '=ISBLANK(A5)', false],
+    ['TYPE of an empty cell', '=TYPE(E1)', 1],
+    ['YEAR of an empty cell', '=YEAR(E1)', 1899],
+    ['UPPER of an empty cell', '=UPPER(E1)', ''],
+    ['MAX of an empty cell and -1', '=MAX(E1,-1)', -1],
+    ['AND of an empty cell and TRUE', '=AND(E1,TRUE)', true],
   ] as const)
     it(`${what}: both evaluators show ${JSON.stringify(expected)}`, () => {
       expect(mainResults([formula])).toEqual([expected]);

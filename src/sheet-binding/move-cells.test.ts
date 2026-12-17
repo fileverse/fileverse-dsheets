@@ -201,7 +201,8 @@ describe('a formula moved by a cell shift', () => {
     await a.binding.idle();
     const reopened = await bindEngine(a.doc);
     for (const engine of [a, b, reopened])
-      // A blank result is undefined in a live engine and null once reopened.
+      // A blank result is stored as no `v` live and `v: null` once reopened; a
+      // formula reads both as blank (see formula-blank-cell.test.ts).
       expect(String(shown(engine, 0, 0, 3)).replace('undefined', 'null')).toBe(
         '=B3 -> null',
       );

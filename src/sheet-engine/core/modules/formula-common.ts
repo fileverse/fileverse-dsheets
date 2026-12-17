@@ -27,13 +27,22 @@ const shownText = (cell: Cell | null | undefined): unknown =>
   cell?.m ?? (cell?.f ? cell.v : undefined);
 
 /**
- * What a formula reads from a single-cell reference: null for an empty cell
- * (no formula, no value), as in Google Sheets, so ISBLANK is TRUE and each
- * operator coerces it by context. A formula that returned "" is not empty.
- * The main thread and the formula worker both read cells through this.
+ * What a formula reads from a single-cell reference: null for a blank cell,
+ * as in Google Sheets, so ISBLANK is TRUE and each operator coerces it by
+ * context. Blank means no value and no rich text: a cell with no formula and
+ * no `v`, or a formula whose result is blank (a live engine holds that as no
+ * `v`, a reopened one as `v: null`; both read the same). A formula that
+ * returned "" is not blank. The main thread and the formula worker both read
+ * cells through this.
  */
 export function cellReadByFormula(cell: Cell | null | undefined): unknown {
-  if (!cell || (!cell.f && (cell.v == null || cell.v === ''))) return null;
+  if (!cell) return null;
+  // Rich text typed in the editor has no `v`; its text is in `ct.s`.
+  if (cell.ct?.t === 'inlineStr' && Array.isArray(cell.ct.s)) {
+    return cellAsFormulaValue(cell);
+  }
+  if (cell.v == null) return null;
+  if (cell.v === '' && !cell.f) return null;
   return cellAsFormulaValue(cell);
 }
 
@@ -70,6 +79,8 @@ export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
   }
   // FLV crypto denomination --END--
   if (isNumericCellType(cell as Cell) && !String(cell?.m).includes('%')) {
+    // A missing value is not 0: Number(null) would read a blank as 0.
+    if (cell?.v == null) return cell?.v;
     const n = Number(cell?.v);
     return Number.isNaN(n) ? cell?.v : n;
   }
