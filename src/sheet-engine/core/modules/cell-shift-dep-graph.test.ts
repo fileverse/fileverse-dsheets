@@ -104,7 +104,8 @@ describe('insert and delete cells with shift keep no stale dependency edges', ()
     commit(ctx, 0, 6, '=SUM(D1:E1)');
 
     expect(shown(ctx, 0, 6)).toBe(0);
-    expect(shown(ctx, 0, 2)).toBe(0);
+    // =G1 over an empty-valued cell shows empty, as in Google Sheets.
+    expect(shown(ctx, 0, 2) ?? null).toBeNull();
   });
 
   it('delete, shift up: a formula moved up does not look like a cycle', () => {
@@ -117,7 +118,7 @@ describe('insert and delete cells with shift keep no stale dependency edges', ()
     commit(ctx, 5, 1, '=SUM(B3:B4)');
 
     expect(shown(ctx, 5, 1)).toBe(0);
-    expect(shown(ctx, 1, 1)).toBe(0);
+    expect(shown(ctx, 1, 1) ?? null).toBeNull();
   });
 
   it('drops the index and clears the flag, so the next pass rebuilds it', () => {

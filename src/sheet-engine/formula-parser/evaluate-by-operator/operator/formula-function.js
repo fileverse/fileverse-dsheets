@@ -16,6 +16,11 @@ export default function func(symbol) {
   return function __formulaFunction(...params) {
     symbol = symbol.toUpperCase();
 
+    // formulajs parses a blank as date serial 0; a blank is not a date.
+    if (symbol === "ISDATE" && params[0] == null) {
+      return false;
+    }
+
     const symbolParts = symbol.split(".");
     let foundFormula = false;
     let result;

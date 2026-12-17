@@ -26,6 +26,17 @@ export function definedNamePattern(name: string): RegExp {
 const shownText = (cell: Cell | null | undefined): unknown =>
   cell?.m ?? (cell?.f ? cell.v : undefined);
 
+/**
+ * What a formula reads from a single-cell reference: null for an empty cell
+ * (no formula, no value), as in Google Sheets, so ISBLANK is TRUE and each
+ * operator coerces it by context. A formula that returned "" is not empty.
+ * The main thread and the formula worker both read cells through this.
+ */
+export function cellReadByFormula(cell: Cell | null | undefined): unknown {
+  if (!cell || (!cell.f && (cell.v == null || cell.v === ''))) return null;
+  return cellAsFormulaValue(cell);
+}
+
 /** The value a formula reads from a cell. */
 export function cellAsFormulaValue(cell: Cell | null | undefined): unknown {
   // Inline rich-text cells (e.g. hyperlinked text) keep their display text in
