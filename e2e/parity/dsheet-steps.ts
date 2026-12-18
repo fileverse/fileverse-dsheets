@@ -28,13 +28,19 @@ import {
   toolbarButton,
 } from '../ui/toolbar';
 import {
+  cellBelow,
   customPattern,
+  findReplaceAction,
+  resolveFindText,
   repeatCount,
+  type FindReplaceAction,
   type DirtyStart,
   type FormatKind,
   type ParityStep,
   type PasteMode,
 } from './model';
+import { replaceAll } from '../ui/find';
+import { sortRange } from '../ui/sort';
 import { spanOf } from '../ui/scope';
 import { applyDirtyDsheet, noDsheetControl } from './dsheet-dirty';
 
@@ -66,6 +72,8 @@ export type DsheetAction =
       edit?: boolean;
     }
   | { kind: 'clipboard'; at: string }
+  | { kind: 'sort'; at: string; dir: 'asc' | 'desc' }
+  | FindReplaceAction
   | { kind: 'edit'; at: string };
 
 // Pure: what the dSheet driver does for one step. A step with no dSheet
@@ -74,6 +82,12 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
   switch (step.do) {
     case 'type':
       return [{ kind: 'type', at: step.at, text: step.text }];
+    case 'type-column':
+      return step.texts.flatMap((text, i): DsheetAction[] =>
+        text === null
+          ? []
+          : [{ kind: 'type', at: cellBelow(step.at, i), text }],
+      );
     case 'format':
       return [
         {
@@ -123,6 +137,10 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
             { kind: 'paste', at: step.to, mode: 'normal' },
           ]
         : [{ kind: 'paste', at: step.to, mode: 'normal' }];
+    case 'sort':
+      return [{ kind: 'sort', at: step.at, dir: step.dir }];
+    case 'find-replace':
+      return [findReplaceAction(step)];
     case 'edit':
       return [{ kind: 'edit', at: step.at }];
   }
@@ -212,7 +230,21 @@ export async function runDsheetSteps(
         await selectRange(page, a.from);
         await dragMoveTo(page, a.to);
       } else if (a.kind === 'clear') await clearCells(page, a.at);
-      else if (a.kind === 'paste-text') {
+      else if (a.kind === 'sort') await sortRange(page, a.at, a.dir);
+      else if (a.kind === 'find-replace') {
+        const cells = (await readSettled(page)).tabs[0]?.cells ?? {};
+        const shownOf = (ref: string) => cells[ref]?.text ?? undefined;
+        const replace = resolveFindText(a.replace, shownOf);
+        if (replace === '')
+          noDsheetControl('replace with nothing (Replace all is disabled)');
+        await replaceAll(
+          page,
+          a.in,
+          resolveFindText(a.find, shownOf),
+          replace,
+          a,
+        );
+      } else if (a.kind === 'paste-text') {
         await writeClipboard(page, { text: a.text, html: a.html });
         await (a.edit ? pasteInEditor : pasteAt)(page, a.at);
       } else if (a.kind === 'copy') await copySelection(page, a.at);

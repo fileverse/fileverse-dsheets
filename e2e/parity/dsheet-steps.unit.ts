@@ -171,3 +171,12 @@ test('a snapshot is cut to whole columns and whole rows as well', () => {
   expect(keys(['2:3'])).toEqual(['B2', 'C3']);
   expect(keys(['A1:B2', '9:9'])).toEqual(['A1', 'A9', 'B2']);
 });
+
+test('a type-column step types each non-blank text in its own cell, down the column', () => {
+  expect(
+    dsheetActions({ do: 'type-column', at: 'B2', texts: ['x', null, 'y'] }),
+  ).toEqual([
+    { kind: 'type', at: 'B2', text: 'x' },
+    { kind: 'type', at: 'B4', text: 'y' },
+  ]);
+});

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { pressPastePlain } from '../ui/clipboard';
 import type { FormatKind, PasteMode } from '../parity/model';
+import { googleSortLabel, type SortDir } from './sort-labels';
 
 // Every Google Sheets selector lives in this file, so a toolbar change in
 // Google is fixed in one place. The probe in probe.gsheets.spec.ts checks them.
@@ -272,4 +273,69 @@ export async function editTextG(page: Page, ref: string): Promise<string> {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   return text;
+}
+
+// "Data > Sort range > Sort range by column X": sorts the whole selection by
+// the column it starts in, with no header row.
+export async function sortG(page: Page, range: string, dir: SortDir) {
+  await gotoCellG(page, range);
+  await page
+    .locator('.menu-button')
+    .filter({ hasText: /^Data$/ })
+    .click();
+  await page
+    .locator(`${SEL.menuItem}:visible`)
+    .filter({ hasText: /^\s*Sort range/ })
+    .first()
+    .hover();
+  await page
+    .locator(`${SEL.menuItem}:visible`)
+    .filter({ hasText: googleSortLabel(range, dir) })
+    .first()
+    .click();
+  await page.waitForTimeout(600);
+}
+
+// The checkbox's own span is not clickable (its label takes the click), so the
+// state is read from the span and the toggle goes through the label.
+const FIND_CHECKBOX = {
+  matchCase: { at: 0, label: 'Match case' },
+  entireCell: { at: 1, label: 'Match entire cell contents' },
+  formulas: { at: 3, label: 'Also search within formulas' },
+} as const;
+
+// "Edit > Find and replace", replace all, in the selected range. The dialog
+// opens on "Specific range" with the selection when it is more than one cell.
+export async function replaceAllG(
+  page: Page,
+  range: string,
+  find: string,
+  replace: string,
+  opts: { matchCase?: boolean; entireCell?: boolean; formulas?: boolean } = {},
+) {
+  await gotoCellG(page, range);
+  await page.locator('#docs-edit-menu').click();
+  await page
+    .locator(`${SEL.menuItem}:visible`)
+    .filter({ hasText: /Find and replace/ })
+    .first()
+    .click();
+  const dlg = page.getByRole('dialog');
+  await dlg.waitFor({ state: 'visible' });
+  const inputs = dlg.locator('input');
+  const scope = await inputs.nth(2).inputValue();
+  if (!scope.endsWith(range))
+    throw new Error(`Find and replace opened on "${scope}", not ${range}`);
+  await inputs.nth(0).fill(find);
+  await inputs.nth(1).fill(replace);
+  for (const [key, { at, label }] of Object.entries(FIND_CHECKBOX)) {
+    const box = dlg.locator('[role="checkbox"]').nth(at);
+    const want = !!opts[key as keyof typeof opts];
+    if (((await box.getAttribute('aria-checked')) === 'true') !== want)
+      await dlg.getByText(label, { exact: true }).click();
+  }
+  await dlg.getByRole('button', { name: 'Replace all' }).click();
+  await page.waitForTimeout(800);
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await page.waitForTimeout(400);
 }

@@ -13,7 +13,7 @@ import { DATA_TYPES, POOLS, type DataType } from './pools';
 // autofill. Sort, filter, validation, conditional format, find/replace,
 // insert/delete and import/export need new steps and readers first.
 
-const TICKET = 'TEC-3480';
+export const TICKET = 'TEC-3480';
 
 // Number formats dSheet has, per type: the type's own format first, then two
 // more (the spec's "format of another type"). Formats dSheet lacks (custom
@@ -38,13 +38,13 @@ export const FORMATS: Record<DataType, [FormatKind, FormatKind, FormatKind]> = {
 // would only test other types' formats, so they are not generated.
 export const NO_OWN_FORMAT: DataType[] = ['duration'];
 
-const col = (i: number) => String.fromCharCode(65 + i);
+export const col = (i: number) => String.fromCharCode(65 + i);
 const ui = (s: ParityStep): ParityStep =>
   s.do === 'type' ? { ...s, drive: 'ui' } : s;
 
 // The pool typed into cells named by `at(i)`. A slot with nothing to type is
 // left blank. `ui: true` types through the keyboard on Google as well.
-function typePool(
+export function typePool(
   type: DataType,
   at: (i: number) => string,
   keyboard: boolean,
@@ -59,9 +59,9 @@ function typePool(
   return steps;
 }
 
-const down = (c: string) => (i: number) => `${c}${i + 1}`;
+export const down = (c: string) => (i: number) => `${c}${i + 1}`;
 const across = (r: number) => (i: number) => `${col(i)}${r}`;
-const fmt = (at: string, kind: FormatKind): ParityStep => ({
+export const fmt = (at: string, kind: FormatKind): ParityStep => ({
   do: 'format',
   at,
   kind,
@@ -75,7 +75,7 @@ const before = (t: DataType): DataType =>
     (DATA_TYPES.indexOf(t) + DATA_TYPES.length - 1) % DATA_TYPES.length
   ];
 
-const pasteTextOf = (t: DataType) =>
+export const pasteTextOf = (t: DataType) =>
   POOLS[t].map((p) => p.typed ?? '').join('\n');
 
 // ---- Enter and edit -------------------------------------------------------

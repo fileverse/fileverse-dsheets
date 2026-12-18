@@ -10,6 +10,8 @@ import {
   fillG,
   historyG,
   pasteG,
+  replaceAllG,
+  sortG,
   typeAtG,
   wrapG,
   type GFormat,
@@ -18,8 +20,13 @@ import type { Snapshot } from '../read/types';
 import { readClipboard, writeClipboard } from '../ui/clipboard';
 import { clipboardKeys } from './clipboard-shape';
 import {
+  cellBelow,
   customPattern,
+  findReplaceAction,
+  resolveFindText,
   repeatCount,
+  type FindReplaceAction,
+  type FindText,
   type DirtyStart,
   type ParityStep,
   type PasteMode,
@@ -28,6 +35,7 @@ import {
 export type GoogleAction =
   | { kind: 'api-type'; at: string; text: string }
   | { kind: 'ui-type'; at: string; text: string }
+  | { kind: 'api-type-column'; at: string; texts: (string | null)[] }
   | { kind: 'format'; at: string; fmt: GFormat; pattern?: string }
   | { kind: 'undo'; times: number }
   | { kind: 'redo'; times: number }
@@ -46,6 +54,8 @@ export type GoogleAction =
   | { kind: 'clipboard'; at: string }
   | { kind: 'copy'; at: string }
   | { kind: 'paste'; at: string; mode: PasteMode }
+  | { kind: 'sort'; at: string; dir: 'asc' | 'desc' }
+  | FindReplaceAction
   | { kind: 'edit'; at: string };
 
 // Pure: what the Google driver does for one step. Typed input goes through the
@@ -60,6 +70,14 @@ export function googleActions(step: ParityStep): GoogleAction[] {
           text: step.text,
         },
       ];
+    case 'type-column':
+      return step.drive === 'ui'
+        ? step.texts.flatMap((text, i): GoogleAction[] =>
+            text === null
+              ? []
+              : [{ kind: 'ui-type', at: cellBelow(step.at, i), text }],
+          )
+        : [{ kind: 'api-type-column', at: step.at, texts: step.texts }];
     case 'format':
       return [
         {
@@ -108,9 +126,29 @@ export function googleActions(step: ParityStep): GoogleAction[] {
             { kind: 'paste', at: step.to, mode: 'normal' },
           ]
         : [{ kind: 'paste', at: step.to, mode: 'normal' }];
+    case 'sort':
+      return [{ kind: 'sort', at: step.at, dir: step.dir }];
+    case 'find-replace':
+      return [findReplaceAction(step)];
     case 'edit':
       return [{ kind: 'edit', at: step.at }];
   }
+}
+
+// The text Google shows for the cells a find or replace step names.
+async function shownTextOf(id: string, texts: FindText[]) {
+  const refs = texts.flatMap((t) => (typeof t === 'string' ? [] : [t.shown]));
+  if (refs.length === 0) return () => undefined;
+  const cells = snapshotFromGrid(await getGrid(id, refs)).tabs[0]?.cells ?? {};
+  return (ref: string) => cells[ref]?.text ?? undefined;
+}
+
+// One API write for a column of texts: its range and rows, blanks as empty text.
+export function columnBlock(at: string, texts: (string | null)[]) {
+  return {
+    range: `${at}:${cellBelow(at, texts.length - 1)}`,
+    values: texts.map((t) => [t ?? '']),
+  };
 }
 
 // Runs the steps in the open Google sheet. Returns the editor text of every
@@ -123,7 +161,10 @@ export async function runGoogleSteps(
   for (const step of steps)
     for (const a of googleActions(step)) {
       if (a.kind === 'api-type') await typeValues(ctx.id, a.at, [[a.text]]);
-      else if (a.kind === 'ui-type') await typeAtG(ctx.page, a.at, a.text);
+      else if (a.kind === 'api-type-column') {
+        const { range, values } = columnBlock(a.at, a.texts);
+        await typeValues(ctx.id, range, values);
+      } else if (a.kind === 'ui-type') await typeAtG(ctx.page, a.at, a.text);
       else if (a.kind === 'format')
         await applyFormatG(ctx.page, a.at, a.fmt, a.pattern);
       else if (a.kind === 'undo' || a.kind === 'redo')
@@ -145,7 +186,17 @@ export async function runGoogleSteps(
         );
       } else if (a.kind === 'copy') await copyG(ctx.page, a.at);
       else if (a.kind === 'paste') await pasteG(ctx.page, a.at, a.mode);
-      else edits[a.at] = await editTextG(ctx.page, a.at);
+      else if (a.kind === 'sort') await sortG(ctx.page, a.at, a.dir);
+      else if (a.kind === 'find-replace') {
+        const shownOf = await shownTextOf(ctx.id, [a.find, a.replace]);
+        await replaceAllG(
+          ctx.page,
+          a.in,
+          resolveFindText(a.find, shownOf),
+          resolveFindText(a.replace, shownOf),
+          a,
+        );
+      } else edits[a.at] = await editTextG(ctx.page, a.at);
     }
   return edits;
 }

@@ -61,8 +61,35 @@ export type FormatKind =
   | 'duration'
   | 'custom'; // `pattern` holds the custom number format
 
+// What a find or replace step searches for or writes: typed text, or the text
+// a cell shows (`shown`), which each side reads from its own sheet, or the first
+// half of it (`part`).
+export type FindText = string | { shown: string; part?: 'half' };
+
+export function resolveFindText(
+  t: FindText,
+  shownOf: (ref: string) => string | undefined,
+): string {
+  if (typeof t === 'string') return t;
+  const shown = shownOf(t.shown);
+  if (shown === undefined || shown === '')
+    throw new Error(`${t.shown} shows no text to search for`);
+  return t.part === 'half'
+    ? shown.slice(0, Math.max(1, Math.floor(shown.length / 2)))
+    : shown;
+}
+
 export type ParityStep =
   | { do: 'type'; at: string; text: string; drive?: 'api' | 'ui' }
+  // A column of typed texts from `at` down; `null` leaves a cell alone. One API
+  // write on Google (the quota is 60 writes a minute), one keyboard entry per
+  // cell on dSheet, and per cell on Google with drive 'ui'.
+  | {
+      do: 'type-column';
+      at: string;
+      texts: (string | null)[];
+      drive?: 'api' | 'ui';
+    }
   | {
       do: 'format';
       at: string; // a cell, a range, whole columns (A:A) or whole rows (2:2)
@@ -94,6 +121,21 @@ export type ParityStep =
       range: string;
       to: string;
     }
+  // Sort a range by the column it starts in (Data > Sort range on Google, the
+  // toolbar's Sort Range on dSheet).
+  | { do: 'sort'; at: string; dir: 'asc' | 'desc' }
+  // Find and replace, replace all, in a specific range. Find alone leaves no
+  // trace a snapshot can read, so the cells it would match are read after a
+  // replace all.
+  | {
+      do: 'find-replace';
+      find: FindText;
+      replace: FindText;
+      in: string;
+      matchCase?: boolean;
+      entireCell?: boolean;
+      formulas?: boolean;
+    }
   | { do: 'edit'; at: string }; // enter edit mode, read the editor text
 
 export type ParityCase = {
@@ -122,6 +164,13 @@ export function repeatCount(times: number | undefined): number {
   return n;
 }
 
+// The cell `n` rows below `ref`.
+export function cellBelow(ref: string, n: number): string {
+  const m = /^([A-Z]+)(\d+)$/.exec(ref);
+  if (!m) throw new Error(`Not a cell: ${ref}`);
+  return `${m[1]}${Number(m[2]) + n}`;
+}
+
 export function customPattern(step: {
   kind: FormatKind;
   pattern?: string;
@@ -136,5 +185,31 @@ export function stepLabel(step: ParityStep): string {
   if (step.do === 'undo' || step.do === 'redo')
     return `${step.do} x${step.times ?? 1}`;
   if (step.do === 'dirty') return `dirty ${dirtyLabel(step.start)}`;
+  if (step.do === 'find-replace') return `find-replace ${step.in}`;
   return `${step.do} ${'at' in step ? step.at : step.to}`;
+}
+
+export type FindReplaceAction = {
+  kind: 'find-replace';
+  find: FindText;
+  replace: FindText;
+  in: string;
+  matchCase?: boolean;
+  entireCell?: boolean;
+  formulas?: boolean;
+};
+
+// The same action on both sides, with the option flags kept only when set.
+export function findReplaceAction(
+  step: Extract<ParityStep, { do: 'find-replace' }>,
+): FindReplaceAction {
+  return {
+    kind: 'find-replace',
+    find: step.find,
+    replace: step.replace,
+    in: step.in,
+    ...(step.matchCase && { matchCase: true }),
+    ...(step.entireCell && { entireCell: true }),
+    ...(step.formulas && { formulas: true }),
+  };
 }

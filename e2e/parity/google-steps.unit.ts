@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { googleActions } from './google-steps';
+import { columnBlock, googleActions } from './google-steps';
 import type { ParityStep } from './model';
 
 test('a type step goes through the API unless it asks for the UI', () => {
@@ -100,4 +100,27 @@ test('every paste mode keeps its name', () => {
     expect(googleActions({ do: 'paste', at: 'A1', mode })).toEqual([
       { kind: 'paste', at: 'A1', mode },
     ]);
+});
+
+test('a type-column step is one API write on Google, or one keyboard entry per cell with drive ui', () => {
+  const step: ParityStep = {
+    do: 'type-column',
+    at: 'C3',
+    texts: ['a', null, '=1+1'],
+  };
+  expect(googleActions(step)).toEqual([
+    { kind: 'api-type-column', at: 'C3', texts: ['a', null, '=1+1'] },
+  ]);
+  expect(googleActions({ ...step, drive: 'ui' })).toEqual([
+    { kind: 'ui-type', at: 'C3', text: 'a' },
+    { kind: 'ui-type', at: 'C5', text: '=1+1' },
+  ]);
+});
+
+test('the API range of a column block covers its rows, blanks written as empty text', () => {
+  expect(columnBlock('C3', ['a', null, 'b'])).toEqual({
+    range: 'C3:C5',
+    values: [['a'], [''], ['b']],
+  });
+  expect(() => columnBlock('3:3', ['a'])).toThrow();
 });
