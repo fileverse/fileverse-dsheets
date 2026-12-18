@@ -294,21 +294,22 @@ Guidelines:
 6. `npm run parity -- --grep "ORC|<AREA>-0"`.
 7. [Triage](#triage), then write `docs/parity/triage-<area>.md`.
 
-## What dSheet does not have
+## Scope: only what dSheet has
 
-A step whose control dSheet lacks stops the case with `dSheet has no control for
-...`, so the verdict is BLOCKED and the reason says what is missing. That is a
-finding, not a harness fault. The Google side is not run for that case, because
-the two sides go step by step with dSheet first. Checked on 2026-12-18 in the
-demo build:
+Decision (owner, 2026-12-18): a case tests only what dSheet has, run on Google
+for comparison. A feature dSheet lacks is out of scope, so no case is written
+for it and BLOCKED is not an expected verdict. Everything runs in `en_GB`;
+dSheet has no locale setting, so there are no locale cases.
+
+The drivers still know some Google controls dSheet does not have (below). A step
+that uses one stops with `dSheet has no control for ...` and the case is
+BLOCKED, so a case written by mistake shows up instead of passing quietly.
+Checked on 2026-12-18 in the demo build:
 
 | Step | dSheet |
 |--|--|
 | `format` `custom`, `financial`, `currency-rounded`, `duration` | no menu entry; its number format menu holds Auto, Plain, Number, Percent, Scientific, Accounting, Currency, Date, Time, Time 24H, Date time, Date time 24 H |
 | `paste` `format`, `formula`, `transpose`, `column-widths` | the context menu has only Cut, Copy and Paste |
-
-Not built yet: a locale other than `en_GB` (Google is created in `en_GB`, and
-dSheet has no locale control that was checked).
 
 ## Adding a step, a control or a compared field
 
