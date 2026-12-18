@@ -174,7 +174,7 @@ results. The full grid is 13 × 12 × 4 = 624, pruned to:
   in 12 cells, scored per cell. The pools are in section 0.2 of
   [test-cases.md](test-cases.md). Examples:
   - number: `10`, `-1`, `0`, `1e15`, `1E-7`, `12345678901234567890`
-  - date: `2024-02-29`, `1/2/2026`, `2/29/2025` (invalid), `12/31/9999`
+  - date: `2024-02-29`, `1/2/2026` (1 Feb), `29/02/2025` (invalid), `31/12/9999`
   - string: `apple`, `" a "`, `007`, `'007`, emoji, a line break, `=x` as text
 - **Variants** (paste type, cut or copy, relative or absolute reference, sort
   direction) are combined pairwise, not in full. See
@@ -242,7 +242,7 @@ one feature.
 as untested.
 
 Compare value, value type and displayed text, not format pattern strings. Fix
-locale to `en_US` and fix the time zone. Exclude volatile functions such as `NOW`
+locale to `en_GB` (owner decision, 2026-12-18; slash dates are day first) and fix the time zone. Exclude volatile functions such as `NOW`
 and `RAND`. Compare floating point numbers with a small tolerance.
 
 ### 6.4 Interaction cases
