@@ -7,6 +7,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "unit": "E2E_NO_SERVERS=1 playwright test --project=unit",
     "parity": "tsx parity/run-cli.ts",
+    "parity:bugs": "tsx parity/bugs-cli.ts",
     "parity:report": "tsx parity/report-cli.ts",
     "parity:clean": "tsx parity/clean.ts",
     "gsheets:chrome": "tsx gsheets/launch-chrome.ts",

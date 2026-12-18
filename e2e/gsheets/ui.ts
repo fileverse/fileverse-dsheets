@@ -94,8 +94,10 @@ export async function typeAtG(page: Page, ref: string, text: string) {
 
 async function chooseNumberFormatG(page: Page, kind: GFormat) {
   await page.locator('#docs-format-menu').click();
+  // :visible, because the toolbar's "More formats" menu keeps a hidden
+  // "Number 1,000.12" item in the page once it has been opened.
   await page
-    .locator(SEL.menuItem)
+    .locator(`${SEL.menuItem}:visible`)
     .filter({ hasText: /^\s*Number/ })
     .first()
     .hover();
@@ -132,7 +134,7 @@ export async function applyFormatG(
   else if (kind === 'number' || kind === 'plain' || kind === 'date') {
     await page.locator(SEL.moreFormats).click();
     await page
-      .locator(SEL.menuItem)
+      .locator(`${SEL.menuItem}:visible`)
       .filter({ hasText: MENU[kind] })
       .first()
       .click();
