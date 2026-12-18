@@ -1,0 +1,206 @@
+import type { Page } from '@playwright/test';
+import { pressPastePlain } from '../ui/clipboard';
+
+// Every Google Sheets selector lives in this file, so a toolbar change in
+// Google is fixed in one place. The probe in probe.gsheets.spec.ts checks them.
+const SEL = {
+  nameBox: 'input#t-name-box',
+  percent: '[aria-label="Format as percent"]',
+  currency: '[aria-label="Format as currency"]',
+  decimalMore: '[aria-label="Increase decimal places"]',
+  decimalLess: '[aria-label="Decrease decimal places"]',
+  moreFormats: '[aria-label="More formats"]',
+  menuItem: '.goog-menuitem',
+  autofillHandle: '.autofill-handle',
+  cellEditor: '.cell-input',
+  wrapMenu: '[aria-label="Text wrapping"]',
+  sideSheetClose: 'button[aria-label="Close side sheet"]',
+};
+
+export type GFormat =
+  | 'percent'
+  | 'currency'
+  | 'decimal+'
+  | 'decimal-'
+  | 'number'
+  | 'plain'
+  | 'date'
+  | 'clear-format';
+
+// "More formats" menu entries. The sample text after the name tells apart
+// Date from Date time and Number from Percent.
+export const MENU: Partial<Record<GFormat, RegExp>> = {
+  number: /^\s*Number\s*\d/,
+  plain: /^\s*Plain text\s*$/,
+  date: /^\s*Date\s*\d/,
+};
+
+// Default grid size at 100% zoom, used to drag the fill handle.
+const CELL = { width: 100, height: 21 };
+
+async function dismissOverlays(page: Page) {
+  for (let i = 0; i < 4; i += 1) {
+    const gotIt = page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Got it' });
+    if (!(await gotIt.isVisible().catch(() => false))) break;
+    await gotIt.click();
+    await page.waitForTimeout(300);
+  }
+  const close = page.locator(SEL.sideSheetClose).first();
+  if (await close.isVisible().catch(() => false)) {
+    await close.click();
+    await page.waitForTimeout(300);
+  }
+}
+
+export async function openGoogleSheet(page: Page, id: string) {
+  // Below about 1000px wide Google folds the toolbar away.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`https://docs.google.com/spreadsheets/d/${id}/edit`, {
+    waitUntil: 'domcontentloaded',
+  });
+  await page.locator(SEL.nameBox).waitFor({ timeout: 60_000 });
+  await page.locator(SEL.percent).waitFor({ timeout: 60_000 });
+  await page.waitForTimeout(1500);
+  await dismissOverlays(page);
+}
+
+// Select a cell or a range through the Name Box. Focus returns to the grid.
+export async function gotoCellG(page: Page, ref: string) {
+  const box = page.locator(SEL.nameBox);
+  await box.click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type(ref);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+}
+
+export async function typeAtG(page: Page, ref: string, text: string) {
+  await gotoCellG(page, ref);
+  await page.keyboard.type(text, { delay: 20 });
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+}
+
+export async function applyFormatG(page: Page, range: string, kind: GFormat) {
+  await gotoCellG(page, range);
+  if (kind === 'clear-format') {
+    await page.keyboard.press('ControlOrMeta+\\');
+  } else if (kind === 'percent') await page.locator(SEL.percent).click();
+  else if (kind === 'currency') await page.locator(SEL.currency).click();
+  else if (kind === 'decimal+') await page.locator(SEL.decimalMore).click();
+  else if (kind === 'decimal-') await page.locator(SEL.decimalLess).click();
+  else {
+    await page.locator(SEL.moreFormats).click();
+    await page
+      .locator(SEL.menuItem)
+      .filter({ hasText: MENU[kind] })
+      .first()
+      .click();
+  }
+  await page.waitForTimeout(400);
+}
+
+export async function wrapG(page: Page, range: string, mode: 'wrap' | 'clip') {
+  await gotoCellG(page, range);
+  await page.locator(SEL.wrapMenu).first().click();
+  const name = mode === 'wrap' ? 'Wrap' : 'Clip';
+  await page.locator(`[aria-label="${name}"]:visible`).first().click();
+  await page.waitForTimeout(400);
+}
+
+// Drag the fill handle of the current selection down or across to a cell.
+// Assumes default row heights and column widths, as wave 1 cases keep them.
+export async function fillG(page: Page, from: string, to: string) {
+  await gotoCellG(page, from);
+  const handle = page.locator(SEL.autofillHandle).first();
+  const box = await handle.boundingBox();
+  if (!box) throw new Error('the fill handle is not on screen');
+  const last = refOf(from.split(':')[1] ?? from);
+  const target = refOf(to);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(
+    x + (target.c - last.c) * CELL.width,
+    y + (target.r - last.r) * CELL.height,
+    { steps: 10 },
+  );
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+}
+
+// Drag a selection by its bottom border, found from the fill handle at its
+// corner. One column wide, default sizes, as fillG assumes.
+export async function moveG(page: Page, from: string, to: string) {
+  await gotoCellG(page, from);
+  const box = await page.locator(SEL.autofillHandle).first().boundingBox();
+  if (!box) throw new Error('the fill handle is not on screen');
+  const first = refOf(from.split(':')[0]);
+  const target = refOf(to);
+  const x = box.x + box.width / 2 - CELL.width / 2;
+  const y = box.y + box.height / 2;
+  // Google adds the draggable cover only once the border line is hovered.
+  await page.mouse.move(x, y - 2);
+  await page.waitForTimeout(300);
+  await page.mouse.move(x, y - 1);
+  await page.waitForTimeout(300);
+  await page.mouse.down();
+  await page.mouse.move(
+    x + (target.c - first.c) * CELL.width,
+    y + (target.r - first.r) * CELL.height,
+    { steps: 10 },
+  );
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+}
+
+export async function clearG(page: Page, range: string) {
+  await gotoCellG(page, range);
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(400);
+}
+
+function refOf(ref: string) {
+  const m = /^([A-Z]+)(\d+)$/.exec(ref);
+  if (!m) throw new Error(`Not a cell: ${ref}`);
+  const c = [...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  return { r: Number(m[2]) - 1, c };
+}
+
+export async function copyG(page: Page, range: string) {
+  await gotoCellG(page, range);
+  await page.keyboard.press('ControlOrMeta+C');
+  await page.waitForTimeout(400);
+}
+
+export async function pasteG(
+  page: Page,
+  at: string,
+  mode: 'normal' | 'values' | 'edit' = 'normal',
+) {
+  await gotoCellG(page, at);
+  if (mode === 'edit') await page.keyboard.press('F2');
+  if (mode === 'values') await pressPastePlain(page);
+  else await page.keyboard.press('ControlOrMeta+V');
+  await page.waitForTimeout(600);
+  if (mode === 'edit') {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+  }
+}
+
+// What the cell editor holds in edit mode, which can differ from the shown text.
+export async function editTextG(page: Page, ref: string): Promise<string> {
+  await gotoCellG(page, ref);
+  await page.keyboard.press('F2');
+  const editor = page.locator(SEL.cellEditor).first();
+  await editor.waitFor({ state: 'visible', timeout: 5000 });
+  // Google's editor is contenteditable and reports a trailing newline.
+  const text = (await editor.innerText()).replace(/\n$/, '');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  return text;
+}
