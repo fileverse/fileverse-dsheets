@@ -3,6 +3,7 @@ import { Parser, ERROR_REF } from '@sheet-engine/formula-parser';
 import {
   CIRCULAR_REF_ERROR,
   cellAsFormulaValue,
+  cellReadByFormula,
   cryptoUnitOfCell,
   definedNamePattern,
   formulaOutput,
@@ -640,7 +641,7 @@ export class FormulaCache {
         const cell =
           context?.formulaCache.execFunctionGlobalData?.[cacheKey] ||
           flowdata?.[cellCoord.row.index]?.[cellCoord.column.index];
-        const v = that.tryGetCellAsNumber(cell);
+        const v = cellReadByFormula(cell);
         const unit = cryptoUnitOfCell(cell);
         done(v, unit?.cryptoDenomination, unit?.cryptoDecimal);
       },
@@ -875,11 +876,11 @@ export class FormulaCache {
         const cell =
           context?.formulaCache.execFunctionGlobalData?.[cacheKey] ||
           flowdata?.[startRow]?.[startCol];
-        // The parser reads `undefined` as "no such name" (#NAME?), so an
-        // empty cell is given as null, the empty value.
+        // The parser reads `undefined` as "no such name" (#NAME?), so a
+        // blank cell is given as null, the blank value.
         const unit = cryptoUnitOfCell(cell);
         done(
-          that.tryGetCellAsNumber(cell) ?? null,
+          cellReadByFormula(cell),
           unit?.cryptoDenomination,
           unit?.cryptoDecimal,
         );

@@ -2,7 +2,7 @@
 import { Parser, ERROR_REF } from '@sheet-engine/formula-parser';
 import type { Cell, CellMatrix } from '../types';
 import {
-  cellAsFormulaValue,
+  cellReadByFormula,
   cryptoUnitOfCell,
   formulaOutput,
   normalizeDateArithmeticForParser,
@@ -178,7 +178,7 @@ export function evalFormulasInSnapshot(
       globalData[cacheKey] || flowdata?.[cellCoord.row.index]?.[cellCoord.column.index];
     const unit = cryptoUnitOfCell(cell as Cell);
     done(
-      cellAsFormulaValue(cell as Cell),
+      cellReadByFormula(cell as Cell),
       unit?.cryptoDenomination,
       unit?.cryptoDecimal,
     );
@@ -266,7 +266,7 @@ export function evalFormulasInSnapshot(
       // An empty cell is null: the parser reads undefined as an unknown name.
       const unit = cryptoUnitOfCell(cell as Cell);
       done(
-        cellAsFormulaValue(cell as Cell) ?? null,
+        cellReadByFormula(cell as Cell),
         unit?.cryptoDenomination,
         unit?.cryptoDecimal,
       );

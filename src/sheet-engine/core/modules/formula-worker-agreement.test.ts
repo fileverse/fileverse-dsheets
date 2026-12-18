@@ -129,6 +129,28 @@ describe("the formula worker gives the main thread's results", () => {
       expect(workerResults([formula])).toEqual(mainResults([formula]));
     });
 
+  // E1 is empty: both evaluators read it as blank, as Google Sheets does.
+  for (const [what, formula, expected] of [
+    ['ISBLANK of an empty cell', '=ISBLANK(E1)', true],
+    ['LEN of an empty cell', '=LEN(E1)', 0],
+    ['ISNUMBER of an empty cell', '=ISNUMBER(E1)', false],
+    ['ISDATE of an empty cell', '=ISDATE(E1)', false],
+    ['an empty cell added to', '=E1+1', 1],
+    ['an empty cell joined to text', '=E1&"x"', 'x'],
+    ['an empty cell equal to empty text', '=E1=""', true],
+    ['an empty cell equal to zero', '=E1=0', true],
+    ['ISBLANK of a real zero', '=ISBLANK(A5)', false],
+    ['TYPE of an empty cell', '=TYPE(E1)', 1],
+    ['YEAR of an empty cell', '=YEAR(E1)', 1899],
+    ['UPPER of an empty cell', '=UPPER(E1)', ''],
+    ['MAX of an empty cell and -1', '=MAX(E1,-1)', -1],
+    ['AND of an empty cell and TRUE', '=AND(E1,TRUE)', true],
+  ] as const)
+    it(`${what}: both evaluators show ${JSON.stringify(expected)}`, () => {
+      expect(mainResults([formula])).toEqual([expected]);
+      expect(workerResults([formula])).toEqual([expected]);
+    });
+
   it('a formula after a crypto sum carries no crypto suffix of its own', () => {
     const formulas = ['=SUM(A1:A2)', '=A4*2+1'];
     expect(mainResults(formulas)).toEqual(['12.00 ETH', 9]);

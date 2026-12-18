@@ -102,7 +102,8 @@ describe.each([
     commit(ctx, 0, 1, 7);
 
     expect(shown(ctx, 0, 4)).toBe(7);
-    expect(shown(ctx, 0, 3)).toBe(0);
+    // =F1 over an empty cell shows empty, as in Google Sheets.
+    expect(shown(ctx, 0, 3) ?? null).toBeNull();
   });
 
   it('delete: a formula moved by the delete does not look like a cycle', async () => {
@@ -123,7 +124,7 @@ describe.each([
     commit(ctx, 0, 1, 7);
 
     expect(shown(ctx, 0, 3)).toBe(7);
-    expect(shown(ctx, 0, 2)).toBe(0);
+    expect(shown(ctx, 0, 2) ?? null).toBeNull();
   });
 
   it('insert a row: the same leftover edges are gone', async () => {
@@ -150,7 +151,7 @@ describe.each([
     commit(ctx, 0, 1, 7);
 
     expect(shown(ctx, 3, 1)).toBe(7);
-    expect(shown(ctx, 2, 1)).toBe(0);
+    expect(shown(ctx, 2, 1) ?? null).toBeNull();
   });
 });
 

@@ -2,6 +2,7 @@ import * as formulajs from "@fileverse-dev/formulajs";
 import SUPPORTED_FORMULAS from "./../../supported-formulas";
 import { ERROR_NAME } from "./../../error";
 import en from "./../../../core/locale/en";
+import { coerceBlankArgs } from "./blank";
 
 export const SYMBOL = SUPPORTED_FORMULAS;
 
@@ -15,6 +16,12 @@ const FUNCTIONLIST_MAP_EN = (en.functionlist || []).reduce((acc, item) => {
 export default function func(symbol) {
   return function __formulaFunction(...params) {
     symbol = symbol.toUpperCase();
+
+    // formulajs parses a blank as date serial 0; a blank is not a date.
+    if (symbol === "ISDATE" && params[0] == null) {
+      return false;
+    }
+    params = coerceBlankArgs(symbol, params);
 
     const symbolParts = symbol.split(".");
     let foundFormula = false;
