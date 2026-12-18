@@ -1,4 +1,5 @@
 import { accessToken, redact } from './auth';
+import type { DirtyStart } from '../parity/model';
 
 export const LOCALE = 'en_GB';
 export const TIME_ZONE = 'UTC';
@@ -61,6 +62,76 @@ function gridRange(range: string, sheetId = 0) {
     endRowIndex: Number(r2),
     startColumnIndex: colIndex(c1),
     endColumnIndex: colIndex(c2) + 1,
+  };
+}
+
+const RULE_TYPES: Record<string, string> = {
+  'Greater than': 'NUMBER_GREATER',
+  'Greater than or equal to': 'NUMBER_GREATER_THAN_EQ',
+  'Less than': 'NUMBER_LESS',
+  'Less than or equal to': 'NUMBER_LESS_THAN_EQ',
+  'Is equal to': 'NUMBER_EQ',
+  'Is not equal to': 'NUMBER_NOT_EQ',
+};
+
+// A start state (spec 0.4) as one batchUpdate request. Google gets these
+// through the API: they are setup, and what a case compares is the steps after.
+export function dirtyRequest(start: DirtyStart, sheetId = 0): object {
+  if (start.kind === 'merge')
+    return {
+      mergeCells: {
+        range: gridRange(start.at, sheetId),
+        mergeType: 'MERGE_ALL',
+      },
+    };
+  if (start.kind === 'hide-row' || start.kind === 'hide-col') {
+    const rows = start.kind === 'hide-row';
+    const index = rows ? start.row - 1 : colIndex(start.col);
+    return {
+      updateDimensionProperties: {
+        range: {
+          sheetId,
+          dimension: rows ? 'ROWS' : 'COLUMNS',
+          startIndex: index,
+          endIndex: index + 1,
+        },
+        properties: { hiddenByUser: true },
+        fields: 'hiddenByUser',
+      },
+    };
+  }
+  if (start.kind === 'freeze') {
+    const props: Record<string, number> = {};
+    if (start.rows) props.frozenRowCount = start.rows;
+    if (start.cols) props.frozenColumnCount = start.cols;
+    if (!Object.keys(props).length)
+      throw new Error('freeze needs rows or cols');
+    return {
+      updateSheetProperties: {
+        properties: { sheetId, gridProperties: props },
+        fields: Object.keys(props)
+          .map((k) => `gridProperties.${k}`)
+          .join(','),
+      },
+    };
+  }
+  if (start.kind === 'filter')
+    return {
+      setBasicFilter: { filter: { range: gridRange(start.at, sheetId) } },
+    };
+  const type = RULE_TYPES[start.condition];
+  if (!type) throw new Error(`no Google rule type for "${start.condition}"`);
+  return {
+    addConditionalFormatRule: {
+      rule: {
+        ranges: [gridRange(start.at, sheetId)],
+        booleanRule: {
+          condition: { type, values: [{ userEnteredValue: start.value }] },
+          format: { backgroundColor: { red: 1, green: 0.8, blue: 0.8 } },
+        },
+      },
+      index: 0,
+    },
   };
 }
 
@@ -169,6 +240,20 @@ export async function getGrid(
     sheets?: GridSheet[];
   };
   return r.sheets ?? [];
+}
+
+export async function batchUpdate(
+  id: string,
+  requests: object[],
+  deps: Deps = {},
+): Promise<void> {
+  await call(
+    'batchUpdate',
+    `${SHEETS}/${id}:batchUpdate`,
+    'POST',
+    { requests },
+    deps,
+  );
 }
 
 export async function trash(id: string, deps: Deps = {}): Promise<void> {

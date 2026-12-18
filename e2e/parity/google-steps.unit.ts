@@ -63,3 +63,41 @@ test('a cross-paste copies and pastes natively at the source, pastes across', ()
     { kind: 'paste', at: 'D1', mode: 'normal' },
   ]);
 });
+
+test('a custom format carries its pattern and refuses to go without one', () => {
+  expect(
+    googleActions({ do: 'format', at: 'A1', kind: 'custom', pattern: '0000' }),
+  ).toEqual([{ kind: 'format', at: 'A1', fmt: 'custom', pattern: '0000' }]);
+  expect(() =>
+    googleActions({ do: 'format', at: 'A1', kind: 'custom' }),
+  ).toThrow('a custom format needs a pattern');
+});
+
+test('undo and redo repeat as many times as asked, once by default', () => {
+  expect(googleActions({ do: 'undo' })).toEqual([{ kind: 'undo', times: 1 }]);
+  expect(googleActions({ do: 'redo', times: 2 })).toEqual([
+    { kind: 'redo', times: 2 },
+  ]);
+  expect(() => googleActions({ do: 'redo', times: 0 })).toThrow(
+    'times must be a whole number from 1 to 50',
+  );
+});
+
+test('a dirty start goes through the API, not the UI', () => {
+  const start = { kind: 'freeze', rows: 1 } as const;
+  expect(googleActions({ do: 'dirty', start })).toEqual([
+    { kind: 'dirty', start },
+  ]);
+});
+
+test('every paste mode keeps its name', () => {
+  for (const mode of [
+    'format',
+    'formula',
+    'transpose',
+    'column-widths',
+  ] as const)
+    expect(googleActions({ do: 'paste', at: 'A1', mode })).toEqual([
+      { kind: 'paste', at: 'A1', mode },
+    ]);
+});

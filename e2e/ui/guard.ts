@@ -18,3 +18,20 @@ export async function mustChange(
   }
   throw new Error(`${what} changed nothing`);
 }
+
+export type Guard = (
+  page: Page,
+  what: string,
+  act: () => Promise<unknown>,
+) => Promise<unknown>;
+
+// For setup that changes nothing a snapshot reads (a hidden row, a frozen
+// pane): the action runs and the sheet is left to settle.
+export async function settleAfter(
+  page: Page,
+  _what: string,
+  act: () => Promise<unknown>,
+) {
+  await act();
+  await readSettled(page, 300);
+}

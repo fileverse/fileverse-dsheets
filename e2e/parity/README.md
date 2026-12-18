@@ -248,12 +248,14 @@ Available steps (`model.ts`):
 | Step | Fields | Note |
 |--|--|--|
 | `type` | `at`, `text`, `drive?` | `drive` affects Google only |
-| `format` | `at` (cell or range), `kind`, `noChangeOk?` | `percent`, `currency`, `decimal+`, `decimal-`, `number`, `plain`, `date`, `clear-format` |
+| `format` | `at` (cell, range, whole columns `A:A` or whole rows `3:3`), `kind`, `pattern?`, `noChangeOk?` | `percent`, `currency`, `decimal+`, `decimal-`, `number`, `plain`, `date`, `clear-format`, `scientific`, `accounting`, `financial`, `currency-rounded`, `time`, `date-time`, `duration`, `custom` (needs `pattern`) |
+| `undo`, `redo` | `times?` (1 to 50, default 1) | Cmd or Ctrl + Z and Y on Google; the toolbar buttons on dSheet |
+| `dirty` | `start` | a start state: `merge`, `hide-row`, `hide-col`, `freeze`, `filter`, `rule`. Google gets it through the API, dSheet through its UI. It is setup, not compared |
 | `wrap` | `at`, `mode` | `wrap` or `clip`; overflow is the default |
 | `fill` | `from`, `to` | drag the fill handle |
 | `move` | `from`, `to` | drag the selection border |
 | `clear` | `at` | the Delete key |
-| `copy`, `paste` | `at`, `mode?` | `values` or `edit`; default is a normal paste |
+| `copy`, `paste` | `at`, `mode?` | `values`, `edit`, `format`, `formula`, `transpose` or `column-widths`; default is a normal paste. `copy` takes the same scopes as `format` |
 | `paste-text` | `at`, `text`, `html?`, `edit?` | paste content from outside; `edit` pastes into the cell editor |
 | `clipboard` | `at` | copy, then compare the plain text exactly and the HTML table structure |
 | `cross-paste` | `from`, `range`, `to` | copy, paste at `to` in the source product and in the other one |
@@ -272,6 +274,8 @@ Guidelines:
 
 - **Type into an already formatted cell with `drive: 'ui'`.** The API may not
   apply the cell's format the way typing does.
+- A `dirty` start that Google refuses (for example freezing a row that cuts
+  through a merged cell) stops the case; choose a layout both accept.
 - Put each variation in its own cell. A case reads only the final state.
 - Include every cell you care about in `read`; anything outside is ignored.
 - Keep default row heights and column widths: `fill` and `move` rely on them.
@@ -289,6 +293,22 @@ Guidelines:
 5. `npm run unit`, `npm run typecheck`, ESLint.
 6. `npm run parity -- --grep "ORC|<AREA>-0"`.
 7. [Triage](#triage), then write `docs/parity/triage-<area>.md`.
+
+## What dSheet does not have
+
+A step whose control dSheet lacks stops the case with `dSheet has no control for
+...`, so the verdict is BLOCKED and the reason says what is missing. That is a
+finding, not a harness fault. The Google side is not run for that case, because
+the two sides go step by step with dSheet first. Checked on 2026-12-18 in the
+demo build:
+
+| Step | dSheet |
+|--|--|
+| `format` `custom`, `financial`, `currency-rounded`, `duration` | no menu entry; its number format menu holds Auto, Plain, Number, Percent, Scientific, Accounting, Currency, Date, Time, Time 24H, Date time, Date time 24 H |
+| `paste` `format`, `formula`, `transpose`, `column-widths` | the context menu has only Cut, Copy and Paste |
+
+Not built yet: a locale other than `en_GB` (Google is created in `en_GB`, and
+dSheet has no locale control that was checked).
 
 ## Adding a step, a control or a compared field
 

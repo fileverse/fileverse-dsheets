@@ -3,7 +3,7 @@ import { diffSnapshots, type DiffEntry } from '../read/diff';
 import type { Snapshot } from '../read/types';
 import { compareCase, PARITY_FIELDS } from './compare';
 import { cellsInRanges } from './dsheet-steps';
-import type { ParityCase, ParityStep } from './model';
+import { stepLabel, type ParityCase, type ParityStep } from './model';
 import type { RegistryRow } from './registry';
 import type { CaseResult } from './report';
 
@@ -88,7 +88,7 @@ async function runSteps(
     google: {},
   };
   const run = async (name: 'dsheet' | 'google', step: ParityStep) => {
-    at(`${name} ${step.do} ${'at' in step ? step.at : step.to}`);
+    at(`${name} ${stepLabel(step)}`);
     Object.assign(edits[name], await on(name, sides[name].run([step])));
   };
 

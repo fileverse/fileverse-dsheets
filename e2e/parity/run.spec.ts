@@ -47,7 +47,7 @@ function googleSide(c: ParityCase, dir: string) {
   const needsUi =
     (c.googleSteps ?? c.steps)
       .flatMap(googleActions)
-      .some((a) => a.kind !== 'api-type') ||
+      .some((a) => a.kind !== 'api-type' && a.kind !== 'dirty') ||
     c.steps.some((s) => s.do === 'cross-paste');
   let id = '';
   let browser: Browser | undefined;

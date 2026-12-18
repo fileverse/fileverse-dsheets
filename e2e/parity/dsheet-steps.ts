@@ -18,6 +18,8 @@ import {
   chooseNumberFormat,
   clearFormat,
   pressClearFormat,
+  redo,
+  undo,
   decimalLess,
   decimalMore,
   setDateFormat,
@@ -25,27 +27,37 @@ import {
   setWrap,
   toolbarButton,
 } from '../ui/toolbar';
-import type { ParityStep } from './model';
+import {
+  customPattern,
+  repeatCount,
+  type DirtyStart,
+  type FormatKind,
+  type ParityStep,
+  type PasteMode,
+} from './model';
+import { spanOf } from '../ui/scope';
+import { applyDirtyDsheet, noDsheetControl } from './dsheet-dirty';
 
-export type FormatOp =
-  | 'percent'
-  | 'currency'
-  | 'decimal+'
-  | 'decimal-'
-  | 'number'
-  | 'plain'
-  | 'date'
-  | 'clear-format';
+export type FormatOp = FormatKind;
 
 export type DsheetAction =
   | { kind: 'type'; at: string; text: string }
-  | { kind: 'format'; at: string; op: FormatOp; noChangeOk?: boolean }
+  | {
+      kind: 'format';
+      at: string;
+      op: FormatOp;
+      pattern?: string;
+      noChangeOk?: boolean;
+    }
+  | { kind: 'undo'; times: number }
+  | { kind: 'redo'; times: number }
+  | { kind: 'dirty'; start: DirtyStart }
   | { kind: 'wrap'; at: string; mode: 'wrap' | 'clip' }
   | { kind: 'fill'; from: string; to: string }
   | { kind: 'move'; from: string; to: string }
   | { kind: 'clear'; at: string }
   | { kind: 'copy'; at: string }
-  | { kind: 'paste'; at: string; mode: 'normal' | 'values' | 'edit' }
+  | { kind: 'paste'; at: string; mode: PasteMode }
   | {
       kind: 'paste-text';
       at: string;
@@ -68,9 +80,16 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
           kind: 'format',
           at: step.at,
           op: step.kind,
+          ...(customPattern(step) && { pattern: step.pattern }),
           ...(step.noChangeOk && { noChangeOk: true }),
         },
       ];
+    case 'undo':
+      return [{ kind: 'undo', times: repeatCount(step.times) }];
+    case 'redo':
+      return [{ kind: 'redo', times: repeatCount(step.times) }];
+    case 'dirty':
+      return [{ kind: 'dirty', start: step.start }];
     case 'wrap':
       return [{ kind: 'wrap', at: step.at, mode: step.mode }];
     case 'fill':
@@ -109,12 +128,30 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
   }
 }
 
+// The number-format menu entries dSheet has. Google has more (financial,
+// rounded currency, duration, custom patterns); those stop with a message.
 const FORMAT_LABEL = {
   currency: 'Currency',
   number: 'Number',
   plain: 'Plain',
   date: 'Date',
+  scientific: 'Scientific',
+  accounting: 'Accounting',
+  time: 'Time',
+  'date-time': 'Date time',
 } as const;
+const NO_DSHEET_FORMAT: Partial<Record<FormatOp, string>> = {
+  financial: 'the Financial number format',
+  'currency-rounded': 'the Currency rounded number format',
+  duration: 'the Duration number format',
+  custom: 'custom number format patterns',
+};
+const NO_DSHEET_PASTE: Partial<Record<PasteMode, string>> = {
+  format: 'paste format only',
+  formula: 'paste formula only',
+  transpose: 'paste transposed',
+  'column-widths': 'paste column widths only',
+};
 
 // The toolbar buttons behind the helpers, pressed without their check.
 const BUTTON: Partial<Record<FormatOp, string>> = {
@@ -129,11 +166,15 @@ async function format(
   op: FormatOp,
   noChangeOk?: boolean,
 ) {
+  if (op in NO_DSHEET_FORMAT) return noDsheetControl(NO_DSHEET_FORMAT[op]!);
   await selectRange(page, at);
   if (noChangeOk) {
     if (op === 'clear-format') return pressClearFormat(page);
-    if (op === 'currency' || op === 'number' || op === 'plain' || op === 'date')
-      return chooseNumberFormat(page, FORMAT_LABEL[op]);
+    if (op in FORMAT_LABEL)
+      return chooseNumberFormat(
+        page,
+        FORMAT_LABEL[op as keyof typeof FORMAT_LABEL],
+      );
     const key = BUTTON[op];
     if (!key) throw new Error(`noChangeOk is not supported for ${op}`);
     return toolbarButton(page, key);
@@ -143,7 +184,7 @@ async function format(
   if (op === 'decimal-') return decimalLess(page);
   if (op === 'date') return setDateFormat(page);
   if (op === 'clear-format') return clearFormat(page);
-  return setNumberFormat(page, FORMAT_LABEL[op]);
+  return setNumberFormat(page, FORMAT_LABEL[op as keyof typeof FORMAT_LABEL]);
 }
 
 // Runs the steps in the open dSheet. Returns the editor text of every `edit`
@@ -175,12 +216,19 @@ export async function runDsheetSteps(
         await writeClipboard(page, { text: a.text, html: a.html });
         await (a.edit ? pasteInEditor : pasteAt)(page, a.at);
       } else if (a.kind === 'copy') await copySelection(page, a.at);
+      else if (a.kind === 'undo')
+        for (let i = 0; i < a.times; i += 1) await undo(page);
+      else if (a.kind === 'redo')
+        for (let i = 0; i < a.times; i += 1) await redo(page);
+      else if (a.kind === 'dirty') await applyDirtyDsheet(page, a.start);
+      else if (a.kind === 'paste' && a.mode in NO_DSHEET_PASTE)
+        noDsheetControl(NO_DSHEET_PASTE[a.mode]!);
       else if (a.kind === 'paste')
         await {
           normal: pasteAt,
           values: pasteValuesAt,
           edit: pasteInEditor,
-        }[a.mode](page, a.at);
+        }[a.mode as 'normal' | 'values' | 'edit'](page, a.at);
       else if (a.kind === 'clipboard') {
         await copySelection(page, a.at);
         Object.assign(edits, clipboardKeys(a.at, await readClipboard(page)));
@@ -188,19 +236,6 @@ export async function runDsheetSteps(
     }
   return edits;
 }
-
-const spanOf = (range: string) => {
-  const m = /^([A-Z]+\d+)(?::([A-Z]+\d+))?$/.exec(range);
-  if (!m) throw new Error(`Not an A1 range: ${range}`);
-  const a = parseRef(m[1]);
-  const b = parseRef(m[2] ?? m[1]);
-  return {
-    r1: Math.min(a.r, b.r),
-    r2: Math.max(a.r, b.r),
-    c1: Math.min(a.c, b.c),
-    c2: Math.max(a.c, b.c),
-  };
-};
 
 // The Google side reads only the case's ranges; the dSheet side must too, or
 // every cell outside them would show up as a difference.

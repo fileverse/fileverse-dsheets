@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { confirmDialog } from './menus';
-import { mustChange } from './guard';
+import { mustChange, type Guard } from './guard';
 
 export const RED = 'rgb(254, 0, 18)';
 export const GREEN = 'rgb(39, 253, 60)';
@@ -89,8 +89,9 @@ export const setBorder = (page: Page, kind: 'none' | 'all' | 'outside') =>
 export const mergeCells = (
   page: Page,
   how: 'Merge all' | 'Merge Horizontally' | 'Merge Vertically' | 'Unmerge',
+  guard: Guard = mustChange,
 ) =>
-  mustChange(page, how, async () => {
+  guard(page, how, async () => {
     await page
       .locator('[data-testid="toolbar-combo-merge-all"] button')
       .first()

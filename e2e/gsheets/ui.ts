@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { pressPastePlain } from '../ui/clipboard';
+import type { FormatKind, PasteMode } from '../parity/model';
 
 // Every Google Sheets selector lives in this file, so a toolbar change in
 // Google is fixed in one place. The probe in probe.gsheets.spec.ts checks them.
@@ -17,22 +18,30 @@ const SEL = {
   sideSheetClose: 'button[aria-label="Close side sheet"]',
 };
 
-export type GFormat =
-  | 'percent'
-  | 'currency'
-  | 'decimal+'
-  | 'decimal-'
-  | 'number'
-  | 'plain'
-  | 'date'
-  | 'clear-format';
+export type GFormat = FormatKind;
 
-// "More formats" menu entries. The sample text after the name tells apart
-// Date from Date time and Number from Percent.
+// "Format > Number" entries. The sample text after the name tells apart Date
+// from Date time and Number from Percent.
 export const MENU: Partial<Record<GFormat, RegExp>> = {
   number: /^\s*Number\s*\d/,
   plain: /^\s*Plain text\s*$/,
   date: /^\s*Date\s*\d/,
+  scientific: /^\s*Scientific\s*\d/,
+  accounting: /^\s*Accounting/,
+  financial: /^\s*Financial/,
+  'currency-rounded': /^\s*Currency rounded/,
+  time: /^\s*Time\s*\d/,
+  'date-time': /^\s*Date time\s*\d/,
+  duration: /^\s*Duration\s*\d/,
+  custom: /^\s*Custom number format/,
+};
+
+// "Edit > Paste special" entries.
+export const PASTE_SPECIAL: Partial<Record<PasteMode, RegExp>> = {
+  format: /^\s*Format only/,
+  formula: /^\s*Formula only/,
+  transpose: /^\s*Transposed/,
+  'column-widths': /^\s*Column width only/,
 };
 
 // Default grid size at 100% zoom, used to drag the fill handle.
@@ -83,23 +92,66 @@ export async function typeAtG(page: Page, ref: string, text: string) {
   await page.waitForTimeout(300);
 }
 
-export async function applyFormatG(page: Page, range: string, kind: GFormat) {
+async function chooseNumberFormatG(page: Page, kind: GFormat) {
+  await page.locator('#docs-format-menu').click();
+  await page
+    .locator(SEL.menuItem)
+    .filter({ hasText: /^\s*Number/ })
+    .first()
+    .hover();
+  await page
+    .locator(`${SEL.menuItem}:visible`)
+    .filter({ hasText: MENU[kind] })
+    .first()
+    .click();
+}
+
+export async function applyFormatG(
+  page: Page,
+  range: string,
+  kind: GFormat,
+  pattern?: string,
+) {
   await gotoCellG(page, range);
+  if (kind === 'custom') {
+    await chooseNumberFormatG(page, kind);
+    const dialog = page.getByRole('dialog');
+    await dialog
+      .locator('input[aria-label="Custom number format"]')
+      .fill(pattern!);
+    await dialog.getByRole('button', { name: 'Apply' }).click();
+    await page.waitForTimeout(400);
+    return;
+  }
   if (kind === 'clear-format') {
     await page.keyboard.press('ControlOrMeta+\\');
   } else if (kind === 'percent') await page.locator(SEL.percent).click();
   else if (kind === 'currency') await page.locator(SEL.currency).click();
   else if (kind === 'decimal+') await page.locator(SEL.decimalMore).click();
   else if (kind === 'decimal-') await page.locator(SEL.decimalLess).click();
-  else {
+  else if (kind === 'number' || kind === 'plain' || kind === 'date') {
     await page.locator(SEL.moreFormats).click();
     await page
       .locator(SEL.menuItem)
       .filter({ hasText: MENU[kind] })
       .first()
       .click();
-  }
+  } else await chooseNumberFormatG(page, kind);
   await page.waitForTimeout(400);
+}
+
+// The sheet's own history, as a user steps through it.
+export async function historyG(
+  page: Page,
+  which: 'undo' | 'redo',
+  times: number,
+) {
+  for (let i = 0; i < times; i += 1) {
+    await page.keyboard.press(
+      which === 'undo' ? 'ControlOrMeta+Z' : 'ControlOrMeta+Y',
+    );
+    await page.waitForTimeout(300);
+  }
 }
 
 export async function wrapG(page: Page, range: string, mode: 'wrap' | 'clip') {
@@ -179,9 +231,24 @@ export async function copyG(page: Page, range: string) {
 export async function pasteG(
   page: Page,
   at: string,
-  mode: 'normal' | 'values' | 'edit' = 'normal',
+  mode: PasteMode = 'normal',
 ) {
   await gotoCellG(page, at);
+  if (mode in PASTE_SPECIAL) {
+    await page.locator('#docs-edit-menu').click();
+    await page
+      .locator(SEL.menuItem)
+      .filter({ hasText: /Paste special/ })
+      .first()
+      .hover();
+    await page
+      .locator(`${SEL.menuItem}:visible`)
+      .filter({ hasText: PASTE_SPECIAL[mode] })
+      .first()
+      .click();
+    await page.waitForTimeout(600);
+    return;
+  }
   if (mode === 'edit') await page.keyboard.press('F2');
   if (mode === 'values') await pressPastePlain(page);
   else await page.keyboard.press('ControlOrMeta+V');

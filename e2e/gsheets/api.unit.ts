@@ -218,3 +218,93 @@ test('a missing token file names the file, not secrets', async () => {
   const file = path.join(tmpdir(), 'no-such-dir-xyz', 'token.json');
   await expect(accessToken(fakeFetch(200, {}), file)).rejects.toThrow(file);
 });
+
+import { dirtyRequest } from './api';
+
+test('a merge, a hidden row or column and a freeze become batchUpdate requests', () => {
+  expect(dirtyRequest({ kind: 'merge', at: 'A1:B2' })).toEqual({
+    mergeCells: {
+      range: {
+        sheetId: 0,
+        startRowIndex: 0,
+        endRowIndex: 2,
+        startColumnIndex: 0,
+        endColumnIndex: 2,
+      },
+      mergeType: 'MERGE_ALL',
+    },
+  });
+  expect(dirtyRequest({ kind: 'hide-row', row: 3 })).toEqual({
+    updateDimensionProperties: {
+      range: { sheetId: 0, dimension: 'ROWS', startIndex: 2, endIndex: 3 },
+      properties: { hiddenByUser: true },
+      fields: 'hiddenByUser',
+    },
+  });
+  expect(dirtyRequest({ kind: 'hide-col', col: 'C' })).toEqual({
+    updateDimensionProperties: {
+      range: { sheetId: 0, dimension: 'COLUMNS', startIndex: 2, endIndex: 3 },
+      properties: { hiddenByUser: true },
+      fields: 'hiddenByUser',
+    },
+  });
+  expect(dirtyRequest({ kind: 'freeze', rows: 1, cols: 2 })).toEqual({
+    updateSheetProperties: {
+      properties: {
+        sheetId: 0,
+        gridProperties: { frozenRowCount: 1, frozenColumnCount: 2 },
+      },
+      fields: 'gridProperties.frozenRowCount,gridProperties.frozenColumnCount',
+    },
+  });
+  expect(dirtyRequest({ kind: 'freeze', rows: 2 })).toEqual({
+    updateSheetProperties: {
+      properties: { sheetId: 0, gridProperties: { frozenRowCount: 2 } },
+      fields: 'gridProperties.frozenRowCount',
+    },
+  });
+});
+
+test('a filter and a rule become batchUpdate requests', () => {
+  expect(dirtyRequest({ kind: 'filter', at: 'A1:B5' })).toEqual({
+    setBasicFilter: {
+      filter: {
+        range: {
+          sheetId: 0,
+          startRowIndex: 0,
+          endRowIndex: 5,
+          startColumnIndex: 0,
+          endColumnIndex: 2,
+        },
+      },
+    },
+  });
+  const rule = dirtyRequest({
+    kind: 'rule',
+    at: 'A1:A5',
+    condition: 'Greater than',
+    value: '5',
+  }) as {
+    addConditionalFormatRule: {
+      rule: { booleanRule: { condition: unknown } };
+      index: number;
+    };
+  };
+  expect(rule.addConditionalFormatRule.index).toBe(0);
+  expect(rule.addConditionalFormatRule.rule.booleanRule.condition).toEqual({
+    type: 'NUMBER_GREATER',
+    values: [{ userEnteredValue: '5' }],
+  });
+});
+
+test('a rule condition Google has no name for is refused', () => {
+  expect(() =>
+    dirtyRequest({ kind: 'rule', at: 'A1', condition: 'Sparkly', value: '1' }),
+  ).toThrow('no Google rule type for "Sparkly"');
+});
+
+test('a freeze with neither rows nor columns is refused', () => {
+  expect(() => dirtyRequest({ kind: 'freeze' })).toThrow(
+    'freeze needs rows or cols',
+  );
+});

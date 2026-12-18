@@ -3,7 +3,7 @@ import { openCellMenu } from './menus';
 import { clickCell, home, selectRange } from './grid';
 import { gotoCell } from './sheet';
 import { toolbarButton } from './toolbar';
-import { mustChange } from './guard';
+import { mustChange, type Guard } from './guard';
 import { readDefinedNames, readSettled } from '../read/page';
 
 export async function closePanel(page: Page, title: string) {
@@ -60,8 +60,9 @@ export const addRule = (
   range: string,
   condition: string,
   value: string,
+  guard: Guard = mustChange,
 ) =>
-  mustChange(page, `rule ${condition} ${value} on ${range}`, async () => {
+  guard(page, `rule ${condition} ${value} on ${range}`, async () => {
     const panel = await openRules(page, range);
     const add = panel.locator('[data-testid="condition-rules-cta-add"]');
     if (await add.isVisible()) await add.click();
@@ -146,8 +147,12 @@ export const addCheckbox = (
     await panel.getByRole('button', { name: 'OK', exact: true }).click();
   });
 
-export const createFilter = (page: Page, range: string) =>
-  mustChange(page, `filter on ${range}`, async () => {
+export const createFilter = (
+  page: Page,
+  range: string,
+  guard: Guard = mustChange,
+) =>
+  guard(page, `filter on ${range}`, async () => {
     await selectRange(page, range);
     await toolbarButton(page, 'filter');
   });

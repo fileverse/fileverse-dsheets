@@ -8,6 +8,7 @@ import {
   readSelection,
 } from '../read/page';
 import { rowHeaderY } from './rows';
+import { scopeOf, spanOf } from './scope';
 
 export const colCenterX = (widths: number[], col: number) =>
   widths.slice(0, col).reduce((x, w) => x + w + 1, 0) +
@@ -78,7 +79,47 @@ export async function clickCell(
   await expectSelected(page, `click on ${ref}`, r, c);
 }
 
+// Whole columns or rows: click the first header, shift-click the last.
+async function selectWhole(page: Page, ref: string, kind: 'columns' | 'rows') {
+  await home(page);
+  const { r1, r2, c1, c2 } = spanOf(ref);
+  const modifiers: ('Shift' | 'ControlOrMeta')[] = [];
+  const heads =
+    kind === 'columns'
+      ? { area: '.fortune-col-header', from: c1, to: c2 }
+      : { area: '.fortune-row-header', from: r1, to: r2 };
+  const click = async (index: number, mods: typeof modifiers) => {
+    if (kind === 'columns')
+      await page.locator(heads.area).click({
+        position: {
+          x: colCenterX(await readColWidths(page, index + 1), index),
+          y: 12,
+        },
+        modifiers: mods,
+      });
+    else
+      await page.locator(heads.area).click({
+        position: {
+          x: 10,
+          y: rowHeaderY(await readRowHeights(page, index + 1), index + 1),
+        },
+        modifiers: mods,
+      });
+  };
+  await click(heads.from, modifiers);
+  if (heads.to !== heads.from) await click(heads.to, ['Shift']);
+  await expectSelected(
+    page,
+    `selecting ${ref}`,
+    kind === 'rows' ? r1 : null,
+    kind === 'columns' ? c1 : null,
+  );
+}
+
 export async function selectRange(page: Page, range: string) {
+  const scope = scopeOf(range);
+  if (scope === 'columns' || scope === 'rows')
+    return selectWhole(page, range, scope);
   const [from, to = from] = range.split(':');
   await gotoCell(page, from);
   const a = parseRef(from);

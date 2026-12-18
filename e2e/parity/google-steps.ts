@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { getGrid, typeValues } from '../gsheets/api';
+import { batchUpdate, dirtyRequest, getGrid, typeValues } from '../gsheets/api';
 import { snapshotFromGrid } from '../gsheets/read';
 import {
   applyFormatG,
@@ -8,6 +8,7 @@ import {
   copyG,
   editTextG,
   fillG,
+  historyG,
   pasteG,
   typeAtG,
   wrapG,
@@ -16,12 +17,21 @@ import {
 import type { Snapshot } from '../read/types';
 import { readClipboard, writeClipboard } from '../ui/clipboard';
 import { clipboardKeys } from './clipboard-shape';
-import type { ParityStep } from './model';
+import {
+  customPattern,
+  repeatCount,
+  type DirtyStart,
+  type ParityStep,
+  type PasteMode,
+} from './model';
 
 export type GoogleAction =
   | { kind: 'api-type'; at: string; text: string }
   | { kind: 'ui-type'; at: string; text: string }
-  | { kind: 'format'; at: string; fmt: GFormat }
+  | { kind: 'format'; at: string; fmt: GFormat; pattern?: string }
+  | { kind: 'undo'; times: number }
+  | { kind: 'redo'; times: number }
+  | { kind: 'dirty'; start: DirtyStart }
   | { kind: 'wrap'; at: string; mode: 'wrap' | 'clip' }
   | { kind: 'fill'; from: string; to: string }
   | { kind: 'move'; from: string; to: string }
@@ -35,7 +45,7 @@ export type GoogleAction =
     }
   | { kind: 'clipboard'; at: string }
   | { kind: 'copy'; at: string }
-  | { kind: 'paste'; at: string; mode: 'normal' | 'values' | 'edit' }
+  | { kind: 'paste'; at: string; mode: PasteMode }
   | { kind: 'edit'; at: string };
 
 // Pure: what the Google driver does for one step. Typed input goes through the
@@ -51,7 +61,20 @@ export function googleActions(step: ParityStep): GoogleAction[] {
         },
       ];
     case 'format':
-      return [{ kind: 'format', at: step.at, fmt: step.kind }];
+      return [
+        {
+          kind: 'format',
+          at: step.at,
+          fmt: step.kind,
+          ...(customPattern(step) && { pattern: step.pattern }),
+        },
+      ];
+    case 'undo':
+      return [{ kind: 'undo', times: repeatCount(step.times) }];
+    case 'redo':
+      return [{ kind: 'redo', times: repeatCount(step.times) }];
+    case 'dirty':
+      return [{ kind: 'dirty', start: step.start }];
     case 'wrap':
       return [{ kind: 'wrap', at: step.at, mode: step.mode }];
     case 'fill':
@@ -101,7 +124,12 @@ export async function runGoogleSteps(
     for (const a of googleActions(step)) {
       if (a.kind === 'api-type') await typeValues(ctx.id, a.at, [[a.text]]);
       else if (a.kind === 'ui-type') await typeAtG(ctx.page, a.at, a.text);
-      else if (a.kind === 'format') await applyFormatG(ctx.page, a.at, a.fmt);
+      else if (a.kind === 'format')
+        await applyFormatG(ctx.page, a.at, a.fmt, a.pattern);
+      else if (a.kind === 'undo' || a.kind === 'redo')
+        await historyG(ctx.page, a.kind, a.times);
+      else if (a.kind === 'dirty')
+        await batchUpdate(ctx.id, [dirtyRequest(a.start)]);
       else if (a.kind === 'wrap') await wrapG(ctx.page, a.at, a.mode);
       else if (a.kind === 'fill') await fillG(ctx.page, a.from, a.to);
       else if (a.kind === 'move') await moveG(ctx.page, a.from, a.to);
