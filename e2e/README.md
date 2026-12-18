@@ -89,6 +89,7 @@ a sheet URL.
 | `npm run gsheets:check` | checks the browser attach and the API sign-in |
 | `npm run parity` | all cases, then the summary |
 | `npm run parity -- --grep "ORC\|AREA-0"` | one area; **always include `ORC`** |
+| `npm run parity:bugs` | runs the cases, then writes the new differences as bug records to `../docs/parity/bugs/run-<n>.md` |
 | `npm run parity:report` | rebuilds the last summary (`-- 3` for run 3) |
 | `npm run parity:clean -- 3` | moves run 3's Google sheets to the trash |
 | `npm run unit` | unit tests, no browser |
