@@ -56,6 +56,7 @@ import {
   sliceRangeFragmentForOrigin,
   type RangePassCacheEntry,
 } from './formula-range-cache';
+import { cellReadByFormula } from './formula-blank-read';
 import { collectTransitiveFormulaDependents } from './formula-transitive-deps';
 import type { SnapshotEvalOutput } from './formula-snapshot-eval';
 import { resolveDefinedNameForFormula } from './namedRanges';
@@ -451,7 +452,7 @@ export class FormulaCache {
         const cell =
           context?.formulaCache.execFunctionGlobalData?.[cacheKey] ||
           flowdata?.[cellCoord.row.index]?.[cellCoord.column.index];
-        const v = that.tryGetCellAsNumber(cell);
+        const v = cellReadByFormula(cell, (c) => that.tryGetCellAsNumber(c));
         done(v);
       },
     );
@@ -671,7 +672,9 @@ export class FormulaCache {
         const cell =
           context?.formulaCache.execFunctionGlobalData?.[cacheKey] ||
           flowdata?.[startRow]?.[startCol];
-        done(that.tryGetCellAsNumber(cell));
+        // The parser reads `undefined` as "no such name" (#NAME?), so a
+        // blank cell is given as null, the blank value.
+        done(cellReadByFormula(cell, (c) => that.tryGetCellAsNumber(c)));
         return;
       }
 
@@ -807,6 +810,8 @@ export class FormulaCache {
     }
     // FLV crypto denomination --END--
     if (isNumericCellType(cell) && !String(cell?.m).includes('%')) {
+      // A missing value is not 0: Number(null) would read a blank as 0.
+      if (cell?.v == null) return cell?.v;
       const n = Number(cell?.v);
       return Number.isNaN(n) ? cell.v : n;
     }

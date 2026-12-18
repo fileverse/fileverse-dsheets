@@ -1,6 +1,7 @@
 // @ts-ignore
 import { Parser, ERROR_REF } from '@sheet-engine/formula-parser';
 import type { Cell, CellMatrix } from '../types';
+import { cellReadByFormula } from './formula-blank-read';
 import { isNumericCellType } from './validation';
 
 export type SnapshotSheet = {
@@ -47,6 +48,11 @@ export type SnapshotEvalOutput = {
 };
 
 function tryGetCellAsNumber(cell: Cell | null | undefined) {
+  // Inline rich-text cells keep their display text in `ct.s` segments, as on
+  // the main thread; `v` is not reliably a plain string.
+  if (cell?.ct?.t === 'inlineStr' && Array.isArray(cell.ct.s)) {
+    return (cell.ct.s as { v?: string }[]).map((s) => s?.v ?? '').join('');
+  }
   const rawV = cell?.v;
   const normalizedV =
     typeof rawV === 'string' ? rawV.trim().replace(/,/g, '') : rawV;
@@ -70,6 +76,8 @@ function tryGetCellAsNumber(cell: Cell | null | undefined) {
     return Number(cell.m.split(' ')[0]);
   }
   if (isNumericCellType(cell) && !String(cell?.m).includes('%')) {
+    // A missing value is not 0: Number(null) would read a blank as 0.
+    if (cell?.v == null) return cell?.v;
     const n = Number(cell?.v);
     return Number.isNaN(n) ? cell?.v : n;
   }
@@ -137,7 +145,7 @@ export function evalFormulasInSnapshot(
     const cacheKey = `${cellCoord.row.index}_${cellCoord.column.index}_${sheetId}`;
     const cell =
       globalData[cacheKey] || flowdata?.[cellCoord.row.index]?.[cellCoord.column.index];
-    done(tryGetCellAsNumber(cell as Cell));
+    done(cellReadByFormula(cell as Cell, tryGetCellAsNumber));
   });
 
   parser.on(
@@ -239,7 +247,7 @@ export function evalFormulasInSnapshot(
       const cell =
         globalData[`${startRow}_${startCol}_${sheetId}`] ||
         flowdata?.[startRow]?.[startCol];
-      done(tryGetCellAsNumber(cell as Cell));
+      done(cellReadByFormula(cell as Cell, tryGetCellAsNumber));
       return;
     }
 

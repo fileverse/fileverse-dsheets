@@ -1,7 +1,8 @@
 export const SYMBOL = "&";
 
 export default function func(...params) {
-  return params.reduce((acc, value) => acc + value.toString(), "");
+  // A blank cell joins as empty text.
+  return params.reduce((acc, value) => acc + (value == null ? "" : value.toString()), "");
 }
 
 func.SYMBOL = SYMBOL;
