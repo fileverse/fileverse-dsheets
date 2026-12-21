@@ -135,6 +135,7 @@ All commands run in `e2e/`.
 | `npm run parity -- --grep "ORC\|DEC-0"` | one area. **Always include `ORC`** |
 | `npm run parity:bugs` | runs the cases (all, or `-- --grep "<pattern>"`; `ORC` is added to a grep for you), then writes the new differences as bug records to `../docs/parity/bugs/run-<n>.md` |
 | `npm run parity:report` | rebuilds the last summary (`-- 17` for run 17) |
+| `npm run parity:metric` | the parity metric of the last run: case parity and cell parity per area. `-- 20 --area entry.number` for run 20 and one area (a whole area or a prefix such as `entry`); also written to `PARITY-METRIC.md` in the run folder |
 | `npm run parity:clean -- 17` | moves run 17's Google sheets to the trash |
 | `npm run unit` | unit tests, no browser |
 | `npm run typecheck` | TypeScript check |
