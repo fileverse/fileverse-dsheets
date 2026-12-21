@@ -155,7 +155,7 @@ export function splitFirstKey(text: string) {
 }
 
 // Sent as a keyboard with that key sends it: a keydown carrying the character.
-async function pressCharacter(page: Page, key: string) {
+export async function pressCharacter(page: Page, key: string) {
   const cdp = await page.context().newCDPSession(page);
   const event = { key, code: 'Digit3', windowsVirtualKeyCode: 51 };
   await cdp.send('Input.dispatchKeyEvent', {

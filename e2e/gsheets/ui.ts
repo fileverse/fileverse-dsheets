@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { pressPastePlain } from '../ui/clipboard';
+import { pressCharacter, splitFirstKey } from '../ui/sheet';
 import {
   structureRange,
   type Axis,
@@ -92,9 +93,16 @@ export async function gotoCellG(page: Page, ref: string) {
   await page.waitForTimeout(200);
 }
 
+// Playwright inserts a character no US keyboard has without a keydown, and
+// Google's grid opens its editor on keydown, so a leading é, emoji or CJK
+// character would be dropped. The dSheet driver splits it off the same way.
+export const keySplit = splitFirstKey;
+
 export async function typeAtG(page: Page, ref: string, text: string) {
   await gotoCellG(page, ref);
-  await page.keyboard.type(text, { delay: 20 });
+  const { key, rest } = keySplit(text);
+  if (key) await pressCharacter(page, key);
+  await page.keyboard.type(rest, { delay: 20 });
   await page.keyboard.press('Enter');
   await page.waitForTimeout(300);
 }
@@ -268,14 +276,19 @@ export async function pasteG(
   }
 }
 
+// Google's editor is contenteditable: it reports a trailing newline, and an
+// empty editor holds a U+FEFF placeholder. Neither is cell content.
+export function editorText(raw: string): string {
+  return raw.replace(/\n$/, '').replace(/^\uFEFF$/, '');
+}
+
 // What the cell editor holds in edit mode, which can differ from the shown text.
 export async function editTextG(page: Page, ref: string): Promise<string> {
   await gotoCellG(page, ref);
   await page.keyboard.press('F2');
   const editor = page.locator(SEL.cellEditor).first();
   await editor.waitFor({ state: 'visible', timeout: 5000 });
-  // Google's editor is contenteditable and reports a trailing newline.
-  const text = (await editor.innerText()).replace(/\n$/, '');
+  const text = editorText(await editor.innerText());
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   return text;
