@@ -16,6 +16,7 @@ import {
   isSixteenPlusDigitIntegerString,
 } from '../modules/format';
 import { normalizeSelection } from '../modules/selection';
+import { cleanPastedText } from './paste-text-clean';
 import { Cell, CellMatrix, HyperlinkEntry } from '../types';
 import { getSheetIndex, isAllowEdit } from '../utils';
 import { ensureSheetFlowdata } from '../api/sheet';
@@ -351,7 +352,9 @@ const handleFormulaOnPaste = (ctx: Context, d: any) => {
     const x = d[r];
     for (let c = 0; c < d[0].length; c += 1) {
       const value = _.isObject(d[r][c]) ? d[r][c]?.v : d[r][c];
-      if (value && String(value).startsWith('=')) {
+      // A quote-prefixed cell holds text that only looks like a formula.
+      const isQuotePrefixed = _.isObject(d[r][c]) && d[r][c]?.qp === 1;
+      if (value && String(value).startsWith('=') && !isQuotePrefixed) {
         const cell: Cell = {};
         const [, v, f] = execfunction(
           ctx,
@@ -766,6 +769,16 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
         const originCell = x[c + curC];
         const hadPersistedBefore = shouldPersistCelldataCell(originCell);
         let value = dataChe[r][c];
+        // Google trims a pasted field, unquotes a quoted one and reads a
+        // leading apostrophe as "text".
+        let quotePrefixed = false;
+        let quotedText = '';
+        if (typeof value === 'string') {
+          const cleaned = cleanPastedText(value);
+          value = cleaned.value;
+          quotePrefixed = cleaned.quotePrefixed;
+          quotedText = cleaned.value;
+        }
         // Google reads a pasted "+5" as the formula =+5.
         const pastedPlus = leadingPlusNumber(String(value));
         if (pastedPlus != null) {
@@ -811,7 +824,7 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
           // 如果单元格设置了纯文本格式，那么就不要转成数值类型了，防止数值过大自动转成科学计数法
           if (originCell && originCell.ct && originCell.ct.fa === '@') {
             value = normalizedNumericValueStr;
-          } else if (!/^0x?[a-fA-F0-9]+$/.test(value)) {
+          } else if (!/^0x[a-fA-F0-9]+$/i.test(value)) {
             value = roundToFifteenSignificant(
               parseFloat(normalizedNumericValueStr),
             );
@@ -827,6 +840,14 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
           // A plain value replaces rich text: its segments and link go too.
           originCell.ct = { fa: originCell.ct.fa ?? 'General', t: 'g' };
           delete originCell.hl;
+        }
+
+        if (originCell && !isUrl && originCell.ct?.fa?.includes('%')) {
+          // Google drops a percent format when plain text is pasted over it
+          // (other formats stay). [Inference] from run 037: apple, 007 and
+          // others over 50% all read no format; a scientific one was kept.
+          originCell.ct = { fa: 'General', t: 'g' };
+          if (String(originCell.ht) === '2') delete originCell.ht;
         }
 
         if (originCell) {
@@ -941,7 +962,7 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
             cell.ct = genCt;
           } else {
             // check if hex value to handle hex address
-            if (/^0x?[a-fA-F0-9]+$/.test(value)) {
+            if (/^0x[a-fA-F0-9]+$/i.test(value)) {
               cell.v = value;
               cell.m = value;
               cell.ct = { fa: '@', t: 's' };
@@ -979,6 +1000,21 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
             cell.tb = '1'; // overflow
           }
           x[c + curC] = cell;
+        }
+        if (quotePrefixed) {
+          const target = x[c + curC];
+          if (target) {
+            // Text however it reads: the same cell a typed apostrophe makes.
+            target.v = quotedText;
+            target.m = quotedText;
+            target.ct =
+              target.ct?.fa === '@'
+                ? { fa: '@', t: 's' }
+                : { fa: 'General', t: 's' };
+            target.qp = 1;
+            delete target.f;
+            if (String(target.ht) === '2') delete target.ht;
+          }
         }
         pushPasteCelldataChange(
           changes,

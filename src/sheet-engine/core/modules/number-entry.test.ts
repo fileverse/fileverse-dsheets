@@ -15,7 +15,15 @@ const makeCtx = () => {
     workbookContainer: { current: null },
   } as any);
   ctx.luckysheetfile = [
-    { id: 's', name: 's', order: 0, status: 1, data: [[null]], config: {}, calcChain: [] },
+    {
+      id: 's',
+      name: 's',
+      order: 0,
+      status: 1,
+      data: [[null]],
+      config: {},
+      calcChain: [],
+    },
   ] as any;
   ctx.currentSheetId = 's';
   return ctx;
@@ -225,12 +233,15 @@ describe('rounding applies in cells with a number format (parity run-028 bug 3)'
     ['#,##0.00', '0.30'],
     ['0.00E+00', '3.00E-01'],
     ['0.0', '0.3'],
-  ])('format %s: 0.30000000000000004 is stored as 0.3 and shown %s', (fa, shown) => {
-    const c = typeInto('0.30000000000000004', { fa, t: 'n' });
-    expect(c.v).toBe(0.3);
-    expect(c.m).toBe(shown);
-    expect(c.ct.fa).toBe(fa);
-  });
+  ])(
+    'format %s: 0.30000000000000004 is stored as 0.3 and shown %s',
+    (fa, shown) => {
+      const c = typeInto('0.30000000000000004', { fa, t: 'n' });
+      expect(c.v).toBe(0.3);
+      expect(c.m).toBe(shown);
+      expect(c.ct.fa).toBe(fa);
+    },
+  );
 });
 
 describe('the edit text of a number has no exponent (parity run-028 bug 6)', () => {
@@ -258,8 +269,14 @@ describe('a 16+ digit integer drops the right alignment a number format put on a
   beforeAll(() => loadLocale('en'));
   const LONG = '12345678901234567890';
   // The Number and Scientific formats store ht: 2 on a blank cell.
-  const typeIntoFormatted = (fa: string, text: string, ht: number | undefined) => {
-    const d: any[][] = [[{ ct: { fa, t: 'n' }, ...(ht != null ? { ht } : {}) }]];
+  const typeIntoFormatted = (
+    fa: string,
+    text: string,
+    ht: number | undefined,
+  ) => {
+    const d: any[][] = [
+      [{ ct: { fa, t: 'n' }, ...(ht != null ? { ht } : {}) }],
+    ];
     setCellValue(makeCtx(), 0, 0, d as any, text);
     return d[0][0];
   };
@@ -328,9 +345,11 @@ describe('text with a dot or percent keeps the Automatic format (parity run-029 
     expect(d[0][0].ct.fa).toBe('General');
   });
 
-  it('a leading apostrophe still makes plain text', () => {
+  it('a leading apostrophe still makes text (no Plain text format, as in Google; run 039 row 11)', () => {
     const c = typeInto("'1.5", GENERAL);
-    expect(c.ct.fa).toBe('@');
+    expect(c.ct.fa).toBe('General');
+    expect(c.ct.t).toBe('s');
+    expect(c.qp).toBe(1);
     expect(c.v).toBe('1.5');
   });
 });

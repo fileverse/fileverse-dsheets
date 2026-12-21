@@ -10,6 +10,7 @@ export type RawCellObject = {
   fc?: unknown;
   bg?: unknown;
   ht?: unknown;
+  qp?: unknown;
   vt?: unknown;
   tb?: unknown;
   cl?: unknown;

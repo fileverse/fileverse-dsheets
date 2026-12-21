@@ -149,7 +149,9 @@ export function normalizedCellAttr(
     // Spreadsheet-style default alignment:
     // - text: left
     // - number/date-time-like numeric cells: right
-    const isExplicitPlainText = (cell as Cell)?.ct?.fa === '@';
+    // A quote-prefixed cell is text even when it holds digits.
+    const isExplicitPlainText =
+      (cell as Cell)?.ct?.fa === '@' || (cell as Cell)?.qp === 1;
     // 16+ digits typed as an integer are held as text, so they sit on the left.
     const isLongDigitText =
       typeof (cell as Cell)?.v === 'string' &&
@@ -386,6 +388,14 @@ export function getCellValue(
   return retv;
 }
 
+// Text held by a quote prefix has no number format (Google shows Automatic),
+// unless the cell is formatted as Plain text, which it keeps.
+function quotePrefixedCt(cell: Cell): Cell['ct'] {
+  return cell.ct?.fa === '@'
+    ? { fa: '@', t: 's' }
+    : { fa: 'General', t: 's' };
+}
+
 export function setCellValue(
   ctx: Context,
   r: number,
@@ -557,13 +567,15 @@ export function setCellValue(
 
   if (vupdateStr.substr(0, 1) === "'") {
     cell.m = vupdateStr.substr(1);
-    cell.ct = { fa: '@', t: 's' };
+    cell.ct = quotePrefixedCt(cell);
     cell.v = vupdateStr.substr(1);
     cell.qp = 1;
+    if (String(cell.ht) === '2') delete cell.ht;
   } else if (cell.qp === 1) {
     cell.m = vupdateStr;
-    cell.ct = { fa: '@', t: 's' };
+    cell.ct = quotePrefixedCt(cell);
     cell.v = vupdateStr;
+    if (String(cell.ht) === '2') delete cell.ht;
   } else if (isCryptoResult && cell.ct?.fa !== '@') {
     cell.v = vupdateStr;
     storeCryptoResult(cell);
@@ -588,7 +600,8 @@ export function setCellValue(
   ) {
     cell.ct = { fa: '0%', t: 'n' };
     cell.v = vupdateStr.substring(0, vupdateStr.length - 1) / 100;
-    cell.m = vupdate;
+    // Leading zeros are not shown: 007% is 7%, as in Google.
+    cell.m = vupdateStr.replace(/^([+-]?)0+(?=\d)/, '$1');
   } else if (valueIsError(vupdate)) {
     cell.m = vupdateStr;
     // cell.ct = { "fa": "General", "t": "e" };
@@ -884,9 +897,26 @@ export function setCellValue(
           );
           if (gen) {
             const [m, ct, v] = gen;
-            cell.m = m == null ? '' : String(m);
-            cell.ct = ct as Cell['ct'];
-            cell.v = v as Cell['v'];
+            if (
+              typeof vupdate === 'string' &&
+              cell.ct?.t === 'n' &&
+              ct?.t !== 'n' &&
+              ct?.t !== 'd' &&
+              ct?.t !== 'b' &&
+              ct?.t !== 'e' &&
+              !fa.includes('%')
+            ) {
+              // Google keeps the cell's number format under typed text, so the
+              // next number still takes it, and shows the text on the left.
+              cell.v = vupdateStr;
+              cell.m = vupdateStr;
+              cell.ct = { fa, t: 's' };
+              if (String(cell.ht) === '2') delete cell.ht;
+            } else {
+              cell.m = m == null ? '' : String(m);
+              cell.ct = ct as Cell['ct'];
+              cell.v = v as Cell['v'];
+            }
           }
         } else {
           if (v.m) {

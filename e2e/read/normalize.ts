@@ -59,6 +59,7 @@ function drawnAlign(obj: RawCellObject): CellSnap['align'] {
     /^-?\d{16,}$/.test(obj.v.trim().replace(/,/g, ''));
   const numeric =
     obj.ct?.fa !== '@' &&
+    obj.qp !== 1 &&
     !longDigitText &&
     (obj.ct?.t === 'n' ||
       typeof obj.v === 'number' ||

@@ -645,7 +645,8 @@ export function getCellTextInfo(
     // numeric content should render right-aligned under General/Automatic.
     // But explicit Plain text format (@) must remain text-left.
     if (!_.isNil(cell) && _.isNil((cell as Cell).ht)) {
-      const isPlainTextFormat = (cell as Cell).ct?.fa === '@';
+      const isPlainTextFormat =
+        (cell as Cell).ct?.fa === '@' || (cell as Cell).qp === 1;
       const numericCandidate = !_.isNil((cell as Cell).v)
         ? (cell as Cell).v
         : value;

@@ -164,6 +164,28 @@ export function leadingPlusNumber(text: string): string | null {
   return m ? m[1] : null;
 }
 
+/**
+ * What the cell editor holds for a quote-prefixed cell (stored without its
+ * apostrophe). Google shows the apostrophe whenever the text would otherwise
+ * read as a number, a formula, a boolean or a percentage, so committing the
+ * editor unchanged keeps the cell as text.
+ */
+export function quotePrefixedEditorText(text: string): string {
+  if (!text) return text;
+  const upper = text.toUpperCase();
+  const percent =
+    text.endsWith('%') && isRealNum(text.substring(0, text.length - 1));
+  if (
+    text.startsWith('=') ||
+    isRealNum(text) ||
+    upper === 'TRUE' ||
+    upper === 'FALSE' ||
+    percent
+  )
+    return `'${text}`;
+  return text;
+}
+
 export function datenum_local(v: Date, date1904?: number) {
   let epoch = Date.UTC(
     v.getFullYear(),

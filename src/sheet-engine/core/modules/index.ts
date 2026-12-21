@@ -45,6 +45,7 @@ export {
   update,
   is_date,
   valueShowEs,
+  quotePrefixedEditorText,
   isTypedCurrencyDisplayFormat,
   isCurrencyLikeNumberFormat,
   buildFiatCurrencyFormat,

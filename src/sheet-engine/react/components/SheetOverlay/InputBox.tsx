@@ -11,6 +11,7 @@ import {
   moveHighlightCell,
   escapeScriptTag,
   valueShowEs,
+  quotePrefixedEditorText,
   createRangeHightlight,
   isShowHidenCR,
   israngeseleciton,
@@ -788,7 +789,7 @@ const InputBox: React.FC = () => {
         } else {
           value = valueShowEs(row_index, col_index, flowdata);
           if (Number(cell.qp) === 1) {
-            value = value ? `${value}` : value;
+            value = value ? quotePrefixedEditorText(`${value}`) : value;
           }
         }
       }
