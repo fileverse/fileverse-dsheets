@@ -1,6 +1,12 @@
 import type { Page } from '@playwright/test';
 import { pressPastePlain } from '../ui/clipboard';
-import type { FormatKind, PasteMode } from '../parity/model';
+import {
+  structureRange,
+  type Axis,
+  type FormatKind,
+  type PasteMode,
+} from '../parity/model';
+import { googleDeleteLabel, googleInsertLabel } from './structure-labels';
 import { googleSortLabel, type SortDir } from './sort-labels';
 
 // Every Google Sheets selector lives in this file, so a toolbar change in
@@ -291,6 +297,41 @@ export async function sortG(page: Page, range: string, dir: SortDir) {
   await page
     .locator(`${SEL.menuItem}:visible`)
     .filter({ hasText: googleSortLabel(range, dir) })
+    .first()
+    .click();
+  await page.waitForTimeout(600);
+}
+
+// Select whole rows or columns through the Name Box, then "Insert > Rows" (or
+// "Columns") or "Edit > Delete". Google names the entries after the selection.
+export async function structureG(
+  page: Page,
+  op: 'insert' | 'delete',
+  axis: Axis,
+  at: string,
+  count: number,
+) {
+  await gotoCellG(page, structureRange(axis, at, count));
+  const top = op === 'insert' ? 'Insert' : 'Edit';
+  await page
+    .locator('.menu-button')
+    .filter({ hasText: new RegExp(`^${top}$`) })
+    .click();
+  const parent =
+    op === 'insert' ? (axis === 'rows' ? 'Rows' : 'Columns') : 'Delete';
+  await page
+    .locator(`${SEL.menuItem}:visible`)
+    .filter({ hasText: new RegExp(`^\\s*${parent}`) })
+    .first()
+    .hover();
+  await page
+    .locator(`${SEL.menuItem}:visible`)
+    .filter({
+      hasText:
+        op === 'insert'
+          ? googleInsertLabel(axis, count)
+          : googleDeleteLabel(axis, at, count),
+    })
     .first()
     .click();
   await page.waitForTimeout(600);

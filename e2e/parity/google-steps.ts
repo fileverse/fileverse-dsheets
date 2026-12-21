@@ -1,5 +1,11 @@
 import type { Page } from '@playwright/test';
-import { batchUpdate, dirtyRequest, getGrid, typeValues } from '../gsheets/api';
+import {
+  batchUpdate,
+  dirtyRequest,
+  getGrid,
+  namedRangeRequest,
+  typeValues,
+} from '../gsheets/api';
 import { snapshotFromGrid } from '../gsheets/read';
 import {
   applyFormatG,
@@ -12,6 +18,7 @@ import {
   pasteG,
   replaceAllG,
   sortG,
+  structureG,
   typeAtG,
   wrapG,
   type GFormat,
@@ -25,7 +32,10 @@ import {
   findReplaceAction,
   resolveFindText,
   repeatCount,
+  structureAction,
   type FindReplaceAction,
+  type NameAction,
+  type StructureAction,
   type FindText,
   type DirtyStart,
   type ParityStep,
@@ -56,6 +66,8 @@ export type GoogleAction =
   | { kind: 'paste'; at: string; mode: PasteMode }
   | { kind: 'sort'; at: string; dir: 'asc' | 'desc' }
   | FindReplaceAction
+  | StructureAction
+  | NameAction
   | { kind: 'edit'; at: string };
 
 // Pure: what the Google driver does for one step. Typed input goes through the
@@ -130,6 +142,11 @@ export function googleActions(step: ParityStep): GoogleAction[] {
       return [{ kind: 'sort', at: step.at, dir: step.dir }];
     case 'find-replace':
       return [findReplaceAction(step)];
+    case 'insert':
+    case 'delete':
+      return [structureAction(step)];
+    case 'name':
+      return [{ kind: 'name', name: step.name, at: step.at }];
     case 'edit':
       return [{ kind: 'edit', at: step.at }];
   }
@@ -187,6 +204,10 @@ export async function runGoogleSteps(
       } else if (a.kind === 'copy') await copyG(ctx.page, a.at);
       else if (a.kind === 'paste') await pasteG(ctx.page, a.at, a.mode);
       else if (a.kind === 'sort') await sortG(ctx.page, a.at, a.dir);
+      else if (a.kind === 'structure')
+        await structureG(ctx.page, a.op, a.axis, a.at, a.count);
+      else if (a.kind === 'name')
+        await batchUpdate(ctx.id, [namedRangeRequest(a.name, a.at)]);
       else if (a.kind === 'find-replace') {
         const shownOf = await shownTextOf(ctx.id, [a.find, a.replace]);
         await replaceAllG(

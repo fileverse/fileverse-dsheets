@@ -51,6 +51,7 @@ function googleSide(c: ParityCase, dir: string) {
         (a) =>
           a.kind !== 'api-type' &&
           a.kind !== 'api-type-column' &&
+          a.kind !== 'name' &&
           a.kind !== 'dirty',
       ) || c.steps.some((s) => s.do === 'cross-paste');
   let id = '';

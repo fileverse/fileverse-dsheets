@@ -79,6 +79,8 @@ export function resolveFindText(
     : shown;
 }
 
+export type Axis = 'rows' | 'columns';
+
 export type ParityStep =
   | { do: 'type'; at: string; text: string; drive?: 'api' | 'ui' }
   // A column of typed texts from `at` down; `null` leaves a cell alone. One API
@@ -136,6 +138,18 @@ export type ParityStep =
       entireCell?: boolean;
       formulas?: boolean;
     }
+  // Insert rows above, or columns left of, `at` (a row number or a column
+  // letter), `count` at once; or delete `count` from `at` on. The selection is
+  // whole rows or columns, as a user makes it.
+  | {
+      do: 'insert' | 'delete';
+      axis: Axis;
+      at: string;
+      count?: number;
+    }
+  // A named range over `at`. Google gets it through the API, dSheet through
+  // its named ranges panel.
+  | { do: 'name'; name: string; at: string }
   | { do: 'edit'; at: string }; // enter edit mode, read the editor text
 
 export type ParityCase = {
@@ -186,6 +200,11 @@ export function stepLabel(step: ParityStep): string {
     return `${step.do} x${step.times ?? 1}`;
   if (step.do === 'dirty') return `dirty ${dirtyLabel(step.start)}`;
   if (step.do === 'find-replace') return `find-replace ${step.in}`;
+  if (step.do === 'insert' || step.do === 'delete')
+    return `${step.do} ${step.axis} ${step.at}${
+      step.count && step.count > 1 ? ` x${step.count}` : ''
+    }`;
+  if (step.do === 'name') return `name ${step.name} ${step.at}`;
   return `${step.do} ${'at' in step ? step.at : step.to}`;
 }
 
@@ -213,3 +232,57 @@ export function findReplaceAction(
     ...(step.formulas && { formulas: true }),
   };
 }
+
+const colNumber = (letters: string) =>
+  [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+
+const colLetters = (n: number): string =>
+  n <= 0
+    ? ''
+    : colLetters(Math.floor((n - 1) / 26)) +
+      String.fromCharCode(65 + ((n - 1) % 26));
+
+export function structureCount(count: number | undefined): number {
+  const n = count ?? 1;
+  if (!Number.isInteger(n) || n < 1 || n > 1000)
+    throw new Error('count must be a whole number from 1 to 1000');
+  return n;
+}
+
+// The whole rows or columns an insert or delete selects: 3 rows from 2 are
+// "2:4", 3 columns from B are "B:D".
+export function structureRange(axis: Axis, at: string, count?: number): string {
+  const n = structureCount(count);
+  if (axis === 'rows') {
+    if (!/^[1-9]\d*$/.test(at))
+      throw new Error(`a row step needs a row number, not "${at}"`);
+    return `${at}:${Number(at) + n - 1}`;
+  }
+  if (!/^[A-Z]{1,3}$/.test(at))
+    throw new Error(`a column step needs a column letter, not "${at}"`);
+  return `${at}:${colLetters(colNumber(at) + n - 1)}`;
+}
+
+export type StructureAction = {
+  kind: 'structure';
+  op: 'insert' | 'delete';
+  axis: Axis;
+  at: string;
+  count: number;
+};
+
+// The same action on both sides; the position and count are checked here.
+export function structureAction(
+  step: Extract<ParityStep, { do: 'insert' | 'delete' }>,
+): StructureAction {
+  structureRange(step.axis, step.at, step.count);
+  return {
+    kind: 'structure',
+    op: step.do,
+    axis: step.axis,
+    at: step.at,
+    count: structureCount(step.count),
+  };
+}
+
+export type NameAction = { kind: 'name'; name: string; at: string };

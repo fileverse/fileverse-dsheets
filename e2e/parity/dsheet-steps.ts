@@ -33,7 +33,10 @@ import {
   findReplaceAction,
   resolveFindText,
   repeatCount,
+  structureAction,
   type FindReplaceAction,
+  type NameAction,
+  type StructureAction,
   type DirtyStart,
   type FormatKind,
   type ParityStep,
@@ -41,6 +44,8 @@ import {
 } from './model';
 import { replaceAll } from '../ui/find';
 import { sortRange } from '../ui/sort';
+import { createName } from '../ui/panels';
+import { structureOp } from '../ui/structure';
 import { spanOf } from '../ui/scope';
 import { applyDirtyDsheet, noDsheetControl } from './dsheet-dirty';
 
@@ -74,6 +79,8 @@ export type DsheetAction =
   | { kind: 'clipboard'; at: string }
   | { kind: 'sort'; at: string; dir: 'asc' | 'desc' }
   | FindReplaceAction
+  | StructureAction
+  | NameAction
   | { kind: 'edit'; at: string };
 
 // Pure: what the dSheet driver does for one step. A step with no dSheet
@@ -141,6 +148,11 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
       return [{ kind: 'sort', at: step.at, dir: step.dir }];
     case 'find-replace':
       return [findReplaceAction(step)];
+    case 'insert':
+    case 'delete':
+      return [structureAction(step)];
+    case 'name':
+      return [{ kind: 'name', name: step.name, at: step.at }];
     case 'edit':
       return [{ kind: 'edit', at: step.at }];
   }
@@ -231,6 +243,9 @@ export async function runDsheetSteps(
         await dragMoveTo(page, a.to);
       } else if (a.kind === 'clear') await clearCells(page, a.at);
       else if (a.kind === 'sort') await sortRange(page, a.at, a.dir);
+      else if (a.kind === 'structure')
+        await structureOp(page, a.op, a.axis, a.at, a.count);
+      else if (a.kind === 'name') await createName(page, a.name, a.at);
       else if (a.kind === 'find-replace') {
         const cells = (await readSettled(page)).tabs[0]?.cells ?? {};
         const shownOf = (ref: string) => cells[ref]?.text ?? undefined;

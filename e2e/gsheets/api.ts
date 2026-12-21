@@ -135,6 +135,15 @@ export function dirtyRequest(start: DirtyStart, sheetId = 0): object {
   };
 }
 
+// A named range over `range`, as one batchUpdate request.
+export const namedRangeRequest = (
+  name: string,
+  range: string,
+  sheetId = 0,
+) => ({
+  addNamedRange: { namedRange: { name, range: gridRange(range, sheetId) } },
+});
+
 export const numberFormatRequest = (
   range: string,
   type: string,
