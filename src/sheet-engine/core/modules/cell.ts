@@ -68,6 +68,7 @@ import { storeCryptoResult } from './formula-common';
 import { getCellTextInfo } from './text';
 import { locale } from '../locale';
 import { spillSortResult } from './sort';
+import { isSpacedPercentText, parseTypedPercent } from './percent-entry';
 
 // TODO put these in context ref
 // let rangestart = false;
@@ -165,7 +166,18 @@ export function normalizedCellAttr(
         typeof (cell as Cell).v === 'number' ||
         isRealNum((cell as Cell).v) ||
         isRealNum((cell as Cell).m));
-    const defaultValue = attr === 'ht' ? (isNumericCell ? '2' : '1') : '0';
+    // Google centres TRUE and FALSE.
+    // A boolean in a Plain text cell stays on the left.
+    const isBooleanCell =
+      !!cell &&
+      !isExplicitPlainText &&
+      ((cell as Cell).ct?.t === 'b' || typeof (cell as Cell).v === 'boolean');
+    const horizontalDefault = isBooleanCell
+      ? '0'
+      : isNumericCell
+        ? '2'
+        : '1';
+    const defaultValue = attr === 'ht' ? horizontalDefault : '0';
     value = !_.isNil(value) ? value.toString() : defaultValue;
     if (['0', '1', '2'].indexOf(value.toString()) === -1) {
       value = defaultValue;
@@ -390,6 +402,15 @@ export function getCellValue(
 
 // Text held by a quote prefix has no number format (Google shows Automatic),
 // unless the cell is formatted as Plain text, which it keeps.
+// Google keeps a Number format under a typed TRUE or FALSE and draws it in the
+// centre; a percent or other format is dropped, as for typed text.
+function booleanCt(cell: Cell): Cell['ct'] {
+  const fa = cell.ct?.fa;
+  return cell.ct?.t === 'n' && fa && fa !== 'General' && !fa.includes('%')
+    ? { fa, t: 'b' }
+    : { fa: 'General', t: 'b' };
+}
+
 function quotePrefixedCt(cell: Cell): Cell['ct'] {
   return cell.ct?.fa === '@'
     ? { fa: '@', t: 's' }
@@ -558,8 +579,16 @@ export function setCellValue(
   }
 
   const vupdateStr = vupdate.toString();
+  let typedPercent: ReturnType<typeof parseTypedPercent> = null;
   const isCryptoResult =
     !_.isNil((cell as Cell).f) && parseCryptoShown(vupdate) != null;
+
+  // The apostrophe belongs to the entry that typed it: a value typed over a
+  // quote-prefixed cell without one is read afresh (True, 1), as in Google.
+  if (cell.qp === 1 && vupdateStr.substr(0, 1) !== "'") {
+    delete cell.qp;
+    cell.ct = cell.ct?.fa === '@' ? cell.ct : { fa: 'General', t: 'g' };
+  }
 
   // A value written over an error is no longer one.
   if (cell.ct?.t === 'e' && !valueIsError(vupdate))
@@ -571,11 +600,6 @@ export function setCellValue(
     cell.v = vupdateStr.substr(1);
     cell.qp = 1;
     if (String(cell.ht) === '2') delete cell.ht;
-  } else if (cell.qp === 1) {
-    cell.m = vupdateStr;
-    cell.ct = quotePrefixedCt(cell);
-    cell.v = vupdateStr;
-    if (String(cell.ht) === '2') delete cell.ht;
   } else if (isCryptoResult && cell.ct?.fa !== '@') {
     cell.v = vupdateStr;
     storeCryptoResult(cell);
@@ -584,24 +608,52 @@ export function setCellValue(
     (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')
   ) {
     cell.m = 'TRUE';
-    cell.ct = { fa: 'General', t: 'b' };
+    cell.ct = booleanCt(cell);
     cell.v = true;
+    if (String(cell.ht) === '2') delete cell.ht;
   } else if (
     vupdateStr.toUpperCase() === 'FALSE' &&
     (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')
   ) {
     cell.m = 'FALSE';
-    cell.ct = { fa: 'General', t: 'b' };
+    cell.ct = booleanCt(cell);
     cell.v = false;
+    if (String(cell.ht) === '2') delete cell.ht;
   } else if (
-    vupdateStr.substr(-1) === '%' &&
-    isRealNum(vupdateStr.substring(0, vupdateStr.length - 1)) &&
+    (typedPercent = parseTypedPercent(vupdateStr)) != null &&
     (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')
   ) {
-    cell.ct = { fa: '0%', t: 'n' };
-    cell.v = vupdateStr.substring(0, vupdateStr.length - 1) / 100;
-    // Leading zeros are not shown: 007% is 7%, as in Google.
-    cell.m = vupdateStr.replace(/^([+-]?)0+(?=\d)/, '$1');
+    // 0.5% shows 0.50%, (10%) is -10%, 1e2% is 1.00E+00: see percent-entry.ts.
+    const destFa = cell.ct?.t === 'n' ? cell.ct.fa : undefined;
+    const ownFormat = !!destFa && destFa !== 'General';
+    // Google keeps a Number format under 1e2%, and a percent format under (10%).
+    const keepDest =
+      ownFormat &&
+      ((typedPercent.fa === '0.00E+00' && !destFa.includes('%')) ||
+        (vupdateStr.trim().startsWith('(') && destFa.includes('%')));
+    if (keepDest) {
+      cell.ct = { fa: destFa, t: 'n' };
+      cell.v = typedPercent.v;
+      cell.m = String(update(destFa, typedPercent.v));
+    } else {
+      cell.ct = { fa: typedPercent.fa, t: 'n' };
+      cell.v = typedPercent.v;
+      cell.m = typedPercent.m;
+    }
+  } else if (
+    isSpacedPercentText(vupdateStr) &&
+    (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')
+  ) {
+    // 50 % (a space before the sign) is text in Google, left, in any format.
+    const keep =
+      cell.ct?.t === 'n' &&
+      cell.ct.fa &&
+      cell.ct.fa !== 'General' &&
+      !cell.ct.fa.includes('%');
+    cell.v = vupdateStr;
+    cell.m = vupdateStr;
+    cell.ct = { fa: keep ? cell.ct!.fa : 'General', t: 's' };
+    if (String(cell.ht) === '2') delete cell.ht;
   } else if (valueIsError(vupdate)) {
     cell.m = vupdateStr;
     // cell.ct = { "fa": "General", "t": "e" };
@@ -726,7 +778,9 @@ export function setCellValue(
         cell.m = String(update(fa, vRound));
       }
     } else if (!_.isNil(cell.ct) && cell.ct.fa === '@') {
-      cell.m = vupdateStr;
+      // A boolean result shows as TRUE or FALSE, not true or false.
+      cell.m =
+        typeof vupdate === 'boolean' ? vupdateStr.toUpperCase() : vupdateStr;
       cell.v = vupdate;
     } else if (cell.ct != null && cell.ct.t === 'd' && _.isString(vupdate)) {
       const mask = genarate(vupdate) as any;
@@ -916,6 +970,15 @@ export function setCellValue(
               cell.m = m == null ? '' : String(m);
               cell.ct = ct as Cell['ct'];
               cell.v = v as Cell['v'];
+              // Text typed into a percent cell is on the left: the format's
+              // explicit right alignment goes with the format.
+              if (
+                typeof cell.v === 'string' &&
+                !isRealNum(cell.v) &&
+                String(cell.ht) === '2'
+              ) {
+                delete cell.ht;
+              }
             }
           }
         } else {

@@ -147,7 +147,11 @@ test('a cell with no ht reports the alignment the grid draws', () => {
   expect(align({ v: '12', m: '12' })).toBe('right'); // a number held as text
   expect(align({ v: 46043, m: '21/01/2026', ct: { t: 'd' } })).toBe('right');
   expect(align({ v: 'abc', m: 'abc' })).toBe('left');
-  expect(align({ v: true, m: 'TRUE' })).toBe('left');
+  // Google centres TRUE and FALSE.
+  expect(align({ v: true, m: 'TRUE' })).toBe('center');
+  expect(align({ v: false, m: 'FALSE', ct: { t: 'b' } })).toBe('center');
+  // ...but a boolean in a Plain text cell stays on the left.
+  expect(align({ v: true, m: 'TRUE', ct: { fa: '@', t: 's' } })).toBe('left');
   expect(align({ v: '5', m: '5', ct: { fa: '@', t: 's' } })).toBe('left');
   expect(align({ f: '=1+1', v: 2, m: '2', ct: { t: 'n' } })).toBe('right');
   expect(align(5)).toBe('right');

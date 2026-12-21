@@ -21,3 +21,8 @@ Rules:
 
 | Case | Tab | Cell | Field | dSheet | Google | Class | Ref |
 |--|--|--|--|--|--|--|--|
+| entry.percentage.retype-over-other-type | Sheet1 | A7 | numberFormat | "\"$\"#,##0" | null | intended | Owner decision, 2026-12-21: text typed over a currency cell keeps the currency format (TEC-3504 R6). Google drops a format it detected from typing; whether it keeps one set from the toolbar was not probed |
+| entry.percentage.retype-over-other-type | Sheet1 | B7 | numberFormat | "\"$\"#,##0" | null | intended | Owner decision, 2026-12-21: same as A7 (TEC-3504 R6) |
+| entry.percentage.retype-over-other-type | Sheet1 | C7 | numberFormat | "\"$\"#,##0" | null | intended | Owner decision, 2026-12-21: same as A7, for pasted text (TEC-3504 R6) |
+| entry.percentage.retype-over-other-type | Sheet1 | C7 | text | "$NaN" | "5%%" | bug | TEC-3504 |
+| entry.percentage.retype-over-other-type | Sheet1 | C7 | align | "right" | "left" | bug | TEC-3504 |

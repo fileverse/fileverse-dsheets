@@ -1,3 +1,4 @@
+import { percentEditorText } from './percent-entry';
 import numeral from 'numeral';
 import _ from 'lodash';
 import { isRealNum, valueIsError, detectDateFormat } from './validation';
@@ -800,6 +801,15 @@ function fuzzynum(s: string | number) {
 }
 
 export function valueShowEs(r: number, c: number, d: CellMatrix) {
+  // A percent cell opens as the shortest number: 0.005 is 0.5%, not 0.50%.
+  const pc = d[r]?.[c];
+  if (
+    typeof pc?.v === 'number' &&
+    pc.ct?.t === 'n' &&
+    /^0(\.0+)?%$/.test(pc.ct.fa ?? '')
+  ) {
+    return percentEditorText(pc.v);
+  }
   let value = getCellValue(r, c, d, 'm');
   if (value == null) {
     value = getCellValue(r, c, d, 'v');

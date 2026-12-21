@@ -57,6 +57,9 @@ function drawnAlign(obj: RawCellObject): CellSnap['align'] {
     typeof obj.v === 'string' &&
     obj.ct?.t !== 'n' &&
     /^-?\d{16,}$/.test(obj.v.trim().replace(/,/g, ''));
+  // Google centres TRUE and FALSE.
+  if (obj.ct?.fa !== '@' && (obj.ct?.t === 'b' || typeof obj.v === 'boolean'))
+    return 'center';
   const numeric =
     obj.ct?.fa !== '@' &&
     obj.qp !== 1 &&
