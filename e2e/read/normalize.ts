@@ -52,8 +52,14 @@ const isRealNum = (v: unknown) =>
 function drawnAlign(obj: RawCellObject): CellSnap['align'] {
   if (obj.ht != null && String(obj.ht) in ALIGN)
     return ALIGN[String(obj.ht) as unknown as keyof typeof ALIGN];
+  // 16+ digits typed as an integer are held as text and drawn on the left.
+  const longDigitText =
+    typeof obj.v === 'string' &&
+    obj.ct?.t !== 'n' &&
+    /^-?\d{16,}$/.test(obj.v.trim().replace(/,/g, ''));
   const numeric =
     obj.ct?.fa !== '@' &&
+    !longDigitText &&
     (obj.ct?.t === 'n' ||
       typeof obj.v === 'number' ||
       isRealNum(obj.v) ||

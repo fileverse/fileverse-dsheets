@@ -153,6 +153,16 @@ test('a cell with no ht reports the alignment the grid draws', () => {
   expect(align(5)).toBe('right');
 });
 
+test('a 16+ digit integer held as text is drawn on the left', () => {
+  const long = '12345678901234567890';
+  const align = (raw: Parameters<typeof cellSnap>[0]) => cellSnap(raw)?.align;
+  expect(align({ v: long, m: long })).toBe('left');
+  expect(align({ v: long, m: long, ct: { fa: '#,##0.00', t: 's' } })).toBe(
+    'left',
+  );
+  expect(align({ v: 123456789012345, m: '123456789012345' })).toBe('right');
+});
+
 test('a cell that shows nothing has no alignment', () => {
   expect(cellSnap({ bl: 1 })?.align).toBeUndefined();
 });

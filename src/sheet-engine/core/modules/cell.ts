@@ -15,6 +15,9 @@ import { ensureSheetFlowdata } from '../api/sheet';
 import { checkCF, getComputeMap } from './ConditionFormat';
 import { getFailureText, validateCellData } from './dataVerification';
 import {
+  AUTO_SCIENTIFIC_FORMAT,
+  needsAutoScientific,
+  roundToFifteenSignificant,
   datenum_local,
   formatScientificForComputedNumber,
   formatMForNumericCellAvoidingGsRules,
@@ -23,6 +26,7 @@ import {
   is_date,
   isCurrencyLikeNumberFormat,
   isSixteenPlusDigitIntegerString,
+  leadingPlusNumber,
   refreshGeneralNumericDisplay,
   shouldUseScientificForComputedNumber,
   update,
@@ -146,9 +150,15 @@ export function normalizedCellAttr(
     // - text: left
     // - number/date-time-like numeric cells: right
     const isExplicitPlainText = (cell as Cell)?.ct?.fa === '@';
+    // 16+ digits typed as an integer are held as text, so they sit on the left.
+    const isLongDigitText =
+      typeof (cell as Cell)?.v === 'string' &&
+      (cell as Cell).ct?.t !== 'n' &&
+      isSixteenPlusDigitIntegerString((cell as Cell).v);
     const isNumericCell =
       !!cell &&
       !isExplicitPlainText &&
+      !isLongDigitText &&
       ((cell as Cell).ct?.t === 'n' ||
         typeof (cell as Cell).v === 'number' ||
         isRealNum((cell as Cell).v) ||
@@ -281,6 +291,18 @@ function normalizeEditorChildrenToSpans(editor: HTMLDivElement) {
   editor.innerHTML = out.innerHTML;
 }
 
+// The editor holds a number in plain digits (1e-7 is 0.0000001), as Google does.
+// A number too small to write in 20 decimals keeps its exponent.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function plainNumberText(v: any): any {
+  if (typeof v !== 'number' || !/e/i.test(String(v))) return v;
+  const plain = v.toLocaleString('en-US', {
+    useGrouping: false,
+    maximumFractionDigits: 20,
+  });
+  return Number(plain) === v ? plain : v;
+}
+
 export function getCellValue(
   r: number,
   c: number,
@@ -346,7 +368,7 @@ export function getCellValue(
           (d as Cell).v as any,
         );
       } else {
-        retv = (d as Cell).v;
+        retv = plainNumberText((d as Cell).v);
       }
     } else if (d && d.ct && d.ct.t === 'd') {
       retv = d.m;
@@ -449,6 +471,17 @@ export function setCellValue(
   }
 
   const cellObj = _.isPlainObject(cell) ? (cell as Cell) : null;
+  // A thousand-grouped number typed into a number-formatted cell is that number
+  // (1,234.5 is 1234.5), shown in the cell's own format.
+  if (
+    typeof vupdate === 'string' &&
+    cellObj?.ct?.t === 'n' &&
+    cellObj.ct.fa !== 'General' &&
+    /^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(vupdate)
+  ) {
+    vupdate = Number(vupdate.replace(/,/g, ''));
+    commaPresent = false;
+  }
   const isTextFormattedCell =
     cellObj != null && (cellObj.ct?.fa === '@' || cellObj.qp === 1);
   if (
@@ -570,8 +603,18 @@ export function setCellValue(
       const raw = vupdateStr.trim().replace(/,/g, '');
       cell.m = raw;
       cell.v = raw;
+      // A number format puts ht 2 (right) on a blank cell. These digits are text
+      // and sit on the left, so that default goes; left and center stay.
+      if (String(cell.ht) === '2') delete cell.ht;
       if (cell.ct?.fa === '@') {
         cell.ct = { fa: '@', t: 's' };
+      } else if (
+        cell.ct?.t === 'n' &&
+        cell.ct.fa &&
+        cell.ct.fa !== 'General'
+      ) {
+        // Google keeps the cell's number format and shows the digits as text.
+        cell.ct = { fa: cell.ct.fa, t: 's' };
       } else {
         cell.ct = { fa: 'General', t: 'g' };
       }
@@ -779,7 +822,7 @@ export function setCellValue(
         if (commaPresent && !fa.includes(',')) {
           fa = getNumberFormat(String(vupdate), commaPresent);
         }
-        vupdate = parseFloat(vupdate);
+        vupdate = roundToFifteenSignificant(parseFloat(vupdate));
         if (
           fa.includes('%') &&
           !vupdateStr.includes('%') &&
@@ -831,7 +874,8 @@ export function setCellValue(
       } else {
         const mask: any = update(fa, vupdate);
 
-        if (mask === vupdate) {
+        // A string the format cannot take (1,23.5) is text, not NaN.00.
+        if (mask === vupdate || /NaN/.test(String(mask))) {
           // 若原来单元格格式 应用不了 要更新的值，则获取更新值的 格式
           const gen = genarateOrCurrencyPrefixed(
             vupdateStr,
@@ -860,26 +904,30 @@ export function setCellValue(
           vupdate,
         )
       ) {
+        // A typed number is a number, held to 15 significant digits (Google).
+        const typedText = typeof vupdate === 'string' ? vupdate : null;
         if (typeof vupdate === 'string') {
-          const flag = vupdate
-            .split('')
-            .every((ele) => ele === '0' || ele === '.');
-          // Convert to number if: all zeros/dots, or has leading zeros that should be stripped
-          if (flag || /^0+\d/.test(vupdate)) {
-            vupdate = parseFloat(vupdate);
+          const typedNumber = Number(vupdate.trim());
+          if (Number.isFinite(typedNumber)) {
+            vupdate = roundToFifteenSignificant(typedNumber);
           }
         }
-        cell.v =
-          vupdate; /* 备注：如果使用parseFloat，1.1111111111111111会转换为1.1111111111111112 ? */
+        cell.v = vupdate;
         const preserveDp = cell.ct?.dp;
-        cell.ct = { fa: 'General', t: 'g' };
-        if (preserveDp != null && typeof preserveDp === 'number') {
-          cell.ct.dp = preserveDp;
-        }
-        if (v.m) {
-          cell.m = v.m;
+        if (needsAutoScientific(typedText, vupdate as number)) {
+          // 1e15 and 1E-7 take the scientific format, as in Google.
+          cell.ct = { fa: AUTO_SCIENTIFIC_FORMAT, t: 'n' };
+          cell.m = String(update(AUTO_SCIENTIFIC_FORMAT, vupdate));
         } else {
-          refreshGeneralNumericDisplay(cell as Cell);
+          cell.ct = { fa: 'General', t: 'g' };
+          if (preserveDp != null && typeof preserveDp === 'number') {
+            cell.ct.dp = preserveDp;
+          }
+          if (v.m) {
+            cell.m = v.m;
+          } else {
+            refreshGeneralNumericDisplay(cell as Cell);
+          }
         }
       } else {
         const mask = genarateOrCurrencyPrefixed(
@@ -1512,6 +1560,9 @@ export function updateCell(
 
     // API, we get value from user
     value = value || inputText;
+    // Google reads a leading + before a number as a formula: +5 is =5.
+    const typedPlusNumber = _.isString(value) ? leadingPlusNumber(value) : null;
+    if (typedPlusNumber != null) value = `=${typedPlusNumber}`;
     if (_.isString(value) && value.startsWith('=')) {
       value = quoteSheetNamesInFormula(
         normalizeFormulaExecText(value),

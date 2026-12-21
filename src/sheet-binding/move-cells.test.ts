@@ -111,7 +111,7 @@ describe('moving cells on this engine', () => {
           [2, 2],
         ].map(([r, c]) => cell(engine, 0, r, c)),
       ).toEqual([null, null, null, null]);
-      expect(shown(engine, 0, 5, 3)).toBe('5');
+      expect(shown(engine, 0, 5, 3)).toBe(5);
       expect(cell(engine, 0, 5, 3)?.bl).toBe(1);
       expect(shown(engine, 0, 5, 4)).toBe('x');
       expect(shown(engine, 0, 6, 3)).toBe('=D6*2 -> 10');

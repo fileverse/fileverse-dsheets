@@ -147,7 +147,7 @@ describe("a collaborator's rows and columns", () => {
     await settled(a, b);
     for (const engine of [a, b]) {
       expect(rowIds(engine)!.slice(0, 4)).toEqual(['r1', 'r2', 'r3', 'r0']);
-      expect(cellOf(engine, 3, 0)).toMatchObject({ v: '1' });
+      expect(cellOf(engine, 3, 0)).toMatchObject({ v: 1 });
       expect(formulaAt(engine, 8, 0)).toBe('=A4*10');
     }
     expect(gridOf(b)).toEqual(gridOf(a));
@@ -170,7 +170,7 @@ describe("a collaborator's rows and columns", () => {
     sync();
     await settled(a, b);
     for (const engine of [a, b]) {
-      expect(cellOf(engine, 0, 0)).toMatchObject({ v: '4' });
+      expect(cellOf(engine, 0, 0)).toMatchObject({ v: 4 });
       expect(formulaAt(engine, 6, 0)).toBe('=A1');
     }
     expect(gridOf(b)).toEqual(gridOf(a));

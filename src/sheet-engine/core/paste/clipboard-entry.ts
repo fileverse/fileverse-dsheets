@@ -7,6 +7,7 @@ import type { Context } from '../context';
 import { isAllowEdit } from '../utils';
 import { selectionCache } from '../modules/selection';
 import { cancelNormalSelected } from '../modules/cell';
+import { leadingPlusNumber } from '../modules/format';
 import {
   sanitizeDuneUrl,
   pasteImageItem,
@@ -159,9 +160,13 @@ export function handlePaste(ctx: Context, e: ClipboardEvent) {
       } else {
         txtdata = clipboardData.getData('text/plain');
         const isExcelFormula = txtdata.startsWith('=');
+        // Google reads a pasted "+5" as the formula =+5.
+        const plusNumber = leadingPlusNumber(txtdata);
 
         if (isExcelFormula) {
           handleFormulaStringPaste(ctx, txtdata);
+        } else if (plusNumber != null) {
+          handleFormulaStringPaste(ctx, `=+${plusNumber}`);
         } else {
           pasteHandler(ctx, txtdata);
 
@@ -262,9 +267,12 @@ export function handlePasteByClick(
     pasteImageItem(ctx, data);
   } else if (triggerType !== 'btn') {
     const isExcelFormula = clipboardData.startsWith('=');
+    const plusNumber = leadingPlusNumber(clipboardData);
 
     if (isExcelFormula) {
       handleFormulaStringPaste(ctx, clipboardData);
+    } else if (plusNumber != null) {
+      handleFormulaStringPaste(ctx, `=+${plusNumber}`);
     } else {
       pasteHandler(ctx, clipboardData);
     }

@@ -20,6 +20,18 @@ test('a value the engine reformats only has to land when not exact', () => {
   expect(holdsTyped({ v: null, m: '' }, '1/2/2026', false)).toBe(false);
 });
 
+// A typed link is held as rich text: the cell has no v or m, its text is in ct.s.
+test('a typed link, held as rich text, counts as typed', () => {
+  const link = { ct: { t: 'inlineStr', s: [{ v: 'www.example.com' }] } };
+  expect(holdsTyped(link, 'www.example.com')).toBe(true);
+  expect(holdsTyped(link, 'www.example.com', false)).toBe(true);
+  expect(holdsTyped(link, 'example.org')).toBe(false);
+  expect(
+    holdsTyped({ ct: { s: [{ v: 'www.' }, { v: 'example.com' }] } }, 'www.example.com'),
+  ).toBe(true);
+  expect(holdsTyped({ ct: { s: [] } }, 'x', false)).toBe(false);
+});
+
 test('arrow presses to a cell skip the hidden rows or columns before it', () => {
   expect(arrowPresses(25, [])).toBe(25);
   expect(arrowPresses(25, [2, 4])).toBe(23);

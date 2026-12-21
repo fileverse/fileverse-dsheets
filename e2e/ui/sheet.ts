@@ -138,9 +138,11 @@ export function holdsTyped(cell: RawCell, text: string, exact = true) {
   if (text.startsWith('=')) return obj.f === text;
   const shown = obj.m == null ? '' : String(obj.m);
   const stored = obj.v == null ? '' : String(obj.v);
+  // A typed link is rich text: no v or m, its text is in ct.s.
+  const rich = (obj.ct?.s ?? []).map((part) => String(part.v ?? '')).join('');
   return exact
-    ? shown === text || stored === text
-    : shown !== '' || stored !== '';
+    ? shown === text || stored === text || rich === text
+    : shown !== '' || stored !== '' || rich !== '';
 }
 
 // Playwright inserts a character no US keyboard has without a keydown, and the

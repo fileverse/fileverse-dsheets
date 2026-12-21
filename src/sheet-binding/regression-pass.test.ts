@@ -574,7 +574,7 @@ describe("a recorded edit React runs again keeps a collaborator's concurrent con
       rebase(a, base, under, []);
       expect(cellOf(a, r, 1)).toMatchObject({ v: 'theirs' });
       expect(cellOf(a, r, 1)).not.toHaveProperty('f');
-      expect(cellOf(a, r, 0)).toMatchObject({ v: '5' });
+      expect(cellOf(a, r, 0)).toMatchObject({ v: 5 });
       for (const recipe of echoes) a.ctx = runRecipe(a.ctx, recipe).ctx;
       await a.binding.idle();
       const store = await reopened(a);

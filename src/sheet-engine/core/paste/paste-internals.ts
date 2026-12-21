@@ -8,7 +8,13 @@ import {
 } from '../modules/formula';
 import { getdatabyselection } from '../modules/cell';
 import { storeCryptoResult } from '../modules/formula-common';
-import { update, genarate } from '../modules/format';
+import {
+  update,
+  genarate,
+  roundToFifteenSignificant,
+  leadingPlusNumber,
+  isSixteenPlusDigitIntegerString,
+} from '../modules/format';
 import { normalizeSelection } from '../modules/selection';
 import { Cell, CellMatrix, HyperlinkEntry } from '../types';
 import { getSheetIndex, isAllowEdit } from '../utils';
@@ -752,6 +758,7 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
       cell.tb = '2';
     };
 
+    let hasPastedPlus = false;
     const changes: any = [];
     for (let r = 0; r < rlen; r += 1) {
       const x = d[r + curR];
@@ -759,6 +766,12 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
         const originCell = x[c + curC];
         const hadPersistedBefore = shouldPersistCelldataCell(originCell);
         let value = dataChe[r][c];
+        // Google reads a pasted "+5" as the formula =+5.
+        const pastedPlus = leadingPlusNumber(String(value));
+        if (pastedPlus != null) {
+          value = `=+${pastedPlus}`;
+          hasPastedPlus = true;
+        }
         const originalValueStr = String(value);
         const normalizedValueStr = originalValueStr
           .replace(/\r\n/g, '\n')
@@ -777,13 +790,43 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
           !isUrl && !isMultilineValue ? genarate(normalizedValueStr) : null;
         const isGeneratedDate = generatedDateValue?.[1]?.t === 'd';
 
-        if (!isUrl && !isMultilineValue && isRealNum(value)) {
+        const groupedNumber =
+          !isUrl &&
+          !isMultilineValue &&
+          /^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(normalizedValueStr.trim());
+        const longDigits =
+          !isUrl &&
+          !isMultilineValue &&
+          isSixteenPlusDigitIntegerString(normalizedValueStr.trim());
+        if (groupedNumber && !(originCell?.ct?.fa === '@')) {
+          value = roundToFifteenSignificant(
+            Number(normalizedValueStr.trim().replace(/,/g, '')),
+          );
+        } else if (
+          !isUrl &&
+          !isMultilineValue &&
+          !longDigits &&
+          isRealNum(value)
+        ) {
           // 如果单元格设置了纯文本格式，那么就不要转成数值类型了，防止数值过大自动转成科学计数法
           if (originCell && originCell.ct && originCell.ct.fa === '@') {
             value = normalizedNumericValueStr;
           } else if (!/^0x?[a-fA-F0-9]+$/.test(value)) {
-            value = parseFloat(normalizedNumericValueStr);
+            value = roundToFifteenSignificant(
+              parseFloat(normalizedNumericValueStr),
+            );
           }
+        }
+
+        if (
+          originCell &&
+          !isUrl &&
+          !isMultilineValue &&
+          originCell.ct?.t === 'inlineStr'
+        ) {
+          // A plain value replaces rich text: its segments and link go too.
+          originCell.ct = { fa: originCell.ct.fa ?? 'General', t: 'g' };
+          delete originCell.hl;
         }
 
         if (originCell) {
@@ -806,7 +849,21 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
               } else {
                 // Not a date: preserve destination format, just update value
                 originCell.v = value;
-                if (originCell.ct != null && originCell.ct.fa != null) {
+                const destIsGeneral =
+                  originCell.ct == null ||
+                  originCell.ct.fa == null ||
+                  originCell.ct.fa === 'General';
+                // Scientific and grouped numbers carry their own format, as
+                // when typed, unless the destination already has one.
+                if (
+                  destIsGeneral &&
+                  typeof value === 'number' &&
+                  genCt?.t === 'n' &&
+                  /^(0\.0+E\+00|#,##0)/.test(genCt.fa ?? '')
+                ) {
+                  originCell.ct = { fa: genCt.fa, t: 'n' };
+                  originCell.m = update(genCt.fa, value);
+                } else if (originCell.ct != null && originCell.ct.fa != null) {
                   if (
                     originCell.ct.t === 'd' &&
                     typeof originCell.v !== 'number'
@@ -952,7 +1009,7 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
     //   selectHightlightShow();
     // }
     jfrefreshgrid(ctx, null, undefined);
-    if (data.includes('=')) {
+    if (data.includes('=') || hasPastedPlus) {
       handleFormulaOnPaste(ctx, d);
     }
 
