@@ -789,7 +789,9 @@ const InputBox: React.FC = () => {
         } else {
           value = valueShowEs(row_index, col_index, flowdata);
           if (Number(cell.qp) === 1) {
-            value = value ? quotePrefixedEditorText(`${value}`) : value;
+            // A lone apostrophe leaves an empty quote-prefixed cell; Google
+            // opens it showing that apostrophe.
+            value = value ? quotePrefixedEditorText(`${value}`) : "'";
           }
         }
       }

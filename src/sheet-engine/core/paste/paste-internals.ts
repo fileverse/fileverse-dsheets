@@ -936,9 +936,9 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
               ctx,
               targetRow,
               targetCol,
-              url,
-              'webpage',
               originalValueStr,
+              'webpage',
+              url,
             );
             // Set hyperlink marker and styling
             originCell.hl = {
@@ -993,9 +993,9 @@ export function pasteHandler(ctx: Context, data: any, borderInfo?: any) {
               ctx,
               targetRow,
               targetCol,
-              url,
-              'webpage',
               originalValueStr,
+              'webpage',
+              url,
             );
             // Set hyperlink marker and styling
             cell.hl = { r: targetRow, c: targetCol, id: ctx.currentSheetId };

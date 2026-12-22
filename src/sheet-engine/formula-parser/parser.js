@@ -228,6 +228,11 @@ class Parser extends Emitter {
       }
       return row.index + 1;
     } else if (row?.index === -1) {
+      // A0, B00: a cell label with no row 0 is a parse error (#ERROR!), not an
+      // unknown name.
+      if (/\d/.test(sheetName != null ? label.slice(label.lastIndexOf("!") + 1) : label)) {
+        throw Error(ERROR);
+      }
       // Letter-only tokens (`Custom`, `TRUE`, …) match RELATIVE_CELL because the
       // cell regex allows optional row digits. Resolve as variables (builtins +
       // named ranges) instead of throwing #NAME?.

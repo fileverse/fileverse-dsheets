@@ -180,6 +180,9 @@ export async function typeAt(
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
   if (opts.concurrent) return;
+  // A lone apostrophe is the quote prefix with nothing after it: Google keeps
+  // no text, and nor does dSheet.
+  if (text === "'") return;
   const { r, c } = parseRef(ref);
   if (!holdsTyped(await readActiveCell(page, r, c), text, opts.exact ?? true))
     throw new Error(`typed ${text} into ${ref}, but the cell does not hold it`);

@@ -1,7 +1,7 @@
 import _ from 'lodash';
 import { parseCryptoShown } from '../../formula-parser/helper/crypto-unit';
 import type { Cell } from '../types';
-import { error, isNumericCellType } from './validation';
+import { error, isNumericCellType, valueIsError } from './validation';
 
 /**
  * Formula handling shared by the main thread and the formula worker, so a
@@ -294,10 +294,26 @@ const cryptoAmountText = (amount: number, decimals: number): string => {
   return text.slice(0, text[end - 1] === '.' ? end - 1 : end);
 };
 
+/** The parser's text for an unknown function or name, which Google shows as `#NAME?`. */
+const NAME_ERROR_MESSAGE = 'Wrong function name or parameter';
+
+/**
+ * The error code a cell shows for the parser's error, as Google Sheets writes
+ * it: `#DIV/0!`, `#N/A`, `#NAME?`, `#NUM!`, `#REF!`, `#VALUE!`, `#NULL!`.
+ * A circular reference stays `#CIRC!`. Anything else, such as a formula that
+ * does not parse, is `#ERROR!`.
+ */
+export function formulaErrorCode(formulaError: unknown): string {
+  const text = String(formulaError);
+  if (valueIsError(text)) return text;
+  if (text === NAME_ERROR_MESSAGE) return error.n;
+  return error.er;
+}
+
 /**
  * The value a formula shows from the parser's error and result: a date as
- * text, a crypto denomination appended, and any error but a circular
- * reference shown as `#ERROR`.
+ * text, a crypto denomination appended, and an error as its Google Sheets code
+ * (see `formulaErrorCode`).
  */
 export function formulaOutput<T>(
   formulaError: unknown,
@@ -315,10 +331,6 @@ export function formulaOutput<T>(
     shown = `${cryptoAmountText(Number(result), crypto.decimals ?? 0)} ${crypto.denomination}`;
   }
   const isError = !_.isNil(formulaError);
-  const value = !isError
-    ? shown
-    : formulaError === CIRCULAR_REF_ERROR
-      ? CIRCULAR_REF_ERROR
-      : '#ERROR';
+  const value = !isError ? shown : formulaErrorCode(formulaError);
   return { value, isError, shown };
 }

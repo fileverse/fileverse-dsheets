@@ -103,7 +103,22 @@ export async function editText(page: Page, ref: string): Promise<string> {
   await page.keyboard.press('F2');
   const editor = page.locator('#luckysheet-rich-text-editor');
   await editor.waitFor({ state: 'visible', timeout: 5000 });
-  const text = await editor.innerText();
+  // dSheet adds a no-break space after a link so the caret can leave it
+  // (data-no-link-anchor). It is not cell text, so it is not read.
+  const text = await editor.evaluate((el) => {
+    const anchors = Array.from(
+      el.querySelectorAll<HTMLElement>('[data-no-link-anchor]'),
+    );
+    const shown = anchors.map((a) => a.style.display);
+    anchors.forEach((a) => {
+      a.style.display = 'none';
+    });
+    const out = (el as HTMLElement).innerText;
+    anchors.forEach((a, i) => {
+      a.style.display = shown[i];
+    });
+    return out;
+  });
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
   return text;

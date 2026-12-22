@@ -127,6 +127,14 @@ export function recalcAutoRowHeightForRow(
   ctx.config = cfg;
 }
 
+/**
+ * Spaces and nothing else, typed into a cell. Google keeps `" "` as text
+ * (LEN is 1, ISBLANK is FALSE); the blank check would drop it.
+ */
+export function isSpaceOnlyText(value: unknown): value is string {
+  return typeof value === 'string' && /^[ \u00a0]+$/.test(value);
+}
+
 export function normalizedCellAttr(
   cell: Cell,
   attr: keyof Cell,
@@ -172,11 +180,14 @@ export function normalizedCellAttr(
       !!cell &&
       !isExplicitPlainText &&
       ((cell as Cell).ct?.t === 'b' || typeof (cell as Cell).v === 'boolean');
-    const horizontalDefault = isBooleanCell
-      ? '0'
-      : isNumericCell
-        ? '2'
-        : '1';
+    // Google centres an error, a formula's or typed (#DIV/0!), but a Plain
+    // text cell keeps it on the left.
+    const isFormulaErrorCell =
+      !!cell &&
+      !isExplicitPlainText &&
+      valueIsError(String((cell as Cell).v));
+    const horizontalDefault =
+      isBooleanCell || isFormulaErrorCell ? '0' : isNumericCell ? '2' : '1';
     const defaultValue = attr === 'ht' ? horizontalDefault : '0';
     value = !_.isNil(value) ? value.toString() : defaultValue;
     if (['0', '1', '2'].indexOf(value.toString()) === -1) {
@@ -528,11 +539,17 @@ export function setCellValue(
     }
   }
 
-  if (isRealNull(vupdate)) {
+  if (isSpaceOnlyText(vupdate)) vupdate = vupdate.replace(/\u00a0/g, ' ');
+
+  if (isRealNull(vupdate) && !isSpaceOnlyText(vupdate)) {
     if (_.isPlainObject(cell)) {
       delete cell!.m;
       // @ts-ignore
       delete cell.v;
+      // A value cleared over an error is no longer one, and a formula that
+      // returns nothing sits on the left, not on a number format's right edge.
+      if (cell!.ct?.t === 'e') cell!.ct = { ...cell!.ct, t: 'g' };
+      if (!_.isNil(cell!.f) && String(cell!.ht) === '2') delete cell!.ht;
     } else {
       cell = null;
     }
@@ -663,6 +680,9 @@ export function setCellValue(
       cell.ct = { fa: 'General', t: 'e' };
     }
     cell.v = vupdate;
+    // A number format puts ht 2 on a blank cell; an error sits in the middle,
+    // not on that right edge.
+    if (String(cell.ht) === '2') delete cell.ht;
   } else {
     if (isSixteenPlusDigitIntegerString(vupdateStr) && _.isNil(cell.f)) {
       const raw = vupdateStr.trim().replace(/,/g, '');
@@ -938,6 +958,8 @@ export function setCellValue(
         cell.v = vupdateStr;
         cell.m = vupdateStr;
         cell.ct = { fa, t: 's' };
+        // Text sits on the left; the format's right alignment goes with the number.
+        if (String(cell.ht) === '2') delete cell.ht;
       } else {
         const mask: any = update(fa, vupdate);
 
@@ -1628,6 +1650,9 @@ export function updateCell(
       }
 
       curv.ct.t = 'inlineStr';
+      // Rich text that is not a number sits on the left; a number format put
+      // ht 2 on the blank cell.
+      if (String(curv.ht) === '2' && !isRealNum(inputText)) delete curv.ht;
 
       normalizeEditorChildrenToSpans($input!);
       curv.ct.s = convertSpanToShareString(
@@ -1723,7 +1748,7 @@ export function updateCell(
     }
 
     if (!isCurInline) {
-      if (isRealNull(value) && !isPrevInline) {
+      if (isRealNull(value) && !isSpaceOnlyText(value) && !isPrevInline) {
         if (!curv || (isRealNull(curv.v) && !curv.spl && !curv.f)) {
           cancelNormalSelected(ctx);
           return;

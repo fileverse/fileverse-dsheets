@@ -116,6 +116,45 @@ test('an inline-string cell reads its rich text even with a stale shown text', (
   expect(snap.tabs[0].cells.A1.text).toBe('ab');
 });
 
+test('an inline-string cell with no v has its rich text as its value', () => {
+  const snap = snapshotOf([
+    sheet({
+      data: [
+        [{ ct: { t: 'inlineStr', s: [{ v: 'www.' }, { v: 'example.com' }] } }],
+        [{ v: 'plain', ct: { t: 'inlineStr', s: [{ v: 'rich' }] } }],
+        [{ f: '=1+1', ct: { t: 'inlineStr', s: [{ v: 'rich' }] } }],
+      ],
+    }),
+  ]);
+  expect(snap.tabs[0].cells.A1.value).toBe('www.example.com');
+  expect(snap.tabs[0].cells.A2.value).toBe('plain');
+  expect(snap.tabs[0].cells.A3.value).toBeNull();
+});
+
+test('an error is centred, typed or from a formula; in a Plain text cell it is not', () => {
+  const snap = snapshotOf([
+    sheet({
+      data: [
+        [
+          {
+            f: '=1/0',
+            v: '#DIV/0!',
+            m: '#DIV/0!',
+            ct: { fa: 'General', t: 'e' },
+          },
+        ],
+        [{ f: '=A0', v: '#ERROR!', m: '#ERROR!' }],
+        [{ v: '#DIV/0!', m: '#DIV/0!', ct: { fa: 'General', t: 'e' } }],
+        [{ v: '#DIV/0!', m: '#DIV/0!', ct: { fa: '@', t: 'e' } }],
+      ],
+    }),
+  ]);
+  expect(snap.tabs[0].cells.A1.align).toBe('center');
+  expect(snap.tabs[0].cells.A2.align).toBe('center');
+  expect(snap.tabs[0].cells.A3.align).toBe('center');
+  expect(snap.tabs[0].cells.A4.align).toBe('left');
+});
+
 test('a cell with no value and an empty shown text is empty', () => {
   expect(
     snapshotOf([sheet({ data: [[{ v: '', m: '' }]] })]).tabs[0].cells,

@@ -49,6 +49,9 @@ const isRealNum = (v: unknown) =>
   !/^0x[a-f0-9]+$/i.test(String(v)) &&
   !Number.isNaN(Number(v));
 
+const ERROR_CODE =
+  /^#(DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|CIRC!|ERROR!)$/;
+
 function drawnAlign(obj: RawCellObject): CellSnap['align'] {
   if (obj.ht != null && String(obj.ht) in ALIGN)
     return ALIGN[String(obj.ht) as unknown as keyof typeof ALIGN];
@@ -59,6 +62,14 @@ function drawnAlign(obj: RawCellObject): CellSnap['align'] {
     /^-?\d{16,}$/.test(obj.v.trim().replace(/,/g, ''));
   // Google centres TRUE and FALSE.
   if (obj.ct?.fa !== '@' && (obj.ct?.t === 'b' || typeof obj.v === 'boolean'))
+    return 'center';
+  // Google centres an error, a formula's or typed (#DIV/0!), but a Plain text
+  // cell keeps it on the left.
+  if (
+    obj.ct?.fa !== '@' &&
+    obj.qp !== 1 &&
+    ERROR_CODE.test(String(obj.v))
+  )
     return 'center';
   const numeric =
     obj.ct?.fa !== '@' &&
@@ -116,8 +127,14 @@ export function cellSnap(raw: RawCell): CellSnap | null {
   const formula = typeof obj.f === 'string' && obj.f !== '' ? obj.f : null;
   if (formula && VOLATILE.test(formula))
     return withStyle({ text: null, formula, value: null });
-  const value = scalar(obj.v);
   const rich = obj.ct?.s?.map((part) => String(part.v ?? '')).join('');
+  // Rich text typed in the editor (a link such as www.example.com) keeps its
+  // text in ct.s and leaves v empty; the cell's value is that text, as the
+  // formula engine reads it (cellAsFormulaValue) and as Google reports it.
+  const value =
+    obj.ct?.t === 'inlineStr' && formula == null && obj.v == null && rich
+      ? scalar(rich)
+      : scalar(obj.v);
   const useRich = rich != null && (obj.ct?.t === 'inlineStr' || obj.m == null);
   const shown = useRich ? rich : obj.m != null ? String(obj.m) : null;
   const text = shown ?? (value == null ? null : String(value));

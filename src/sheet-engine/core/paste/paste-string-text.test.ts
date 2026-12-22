@@ -53,7 +53,9 @@ describe('cleanPastedText', () => {
     ['say "hi"', 'say "hi"', false],
     ["'007", '007', true],
     ["'=x", '=x', true],
-    ["'", "'", false],
+    // Run 047, entry.empty.retype-over-other-type: Google leaves a pasted lone
+    // apostrophe empty (this row used to expect "'").
+    ["'", '', false],
     ["it's", "it's", false],
     ['apple', 'apple', false],
     ['line\nbreak', 'line\nbreak', false],

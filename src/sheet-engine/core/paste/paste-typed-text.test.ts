@@ -189,3 +189,31 @@ describe('a pasted boolean formula (run 043, R4)', () => {
     expect(c.ct.t).toBe('b');
   });
 });
+
+// TEC-3505, N6: link text pasted over an existing cell stays as pasted. The
+// link address gets "https://", the cell text does not.
+describe('pasted link text over an existing cell (run 047, N6)', () => {
+  beforeAll(() => loadLocale('en'));
+
+  it.each([
+    ['www.example.com'],
+    ['HTTPS://EXAMPLE.COM'],
+    ['https://example.com'],
+    ['http://x.io'],
+  ])('%s keeps its text', (text) => {
+    const cell = pasteInto(
+      { v: true, m: 'TRUE', ct: { fa: 'General', t: 'b' } },
+      text,
+    );
+    expect(cell.v).toBe(text);
+    expect(cell.m).toBe(text);
+  });
+
+  it('a multi-line block fills one cell per line', () => {
+    const ctx = pasteCtx(null);
+    pasteHandler(ctx, '=1+1\nx');
+    const data = (ctx.luckysheetfile[0] as any).data;
+    expect(data[0][0].f).toBe('=1+1');
+    expect(data[1][0].v).toBe('x');
+  });
+});

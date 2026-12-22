@@ -16,6 +16,8 @@ export function cleanPastedText(raw: string): {
     value = value.slice(1, -1).replace(/""/g, '"');
     return { value, quotePrefixed: false };
   }
+  // A lone apostrophe is the text marker with no text: Google leaves it empty.
+  if (value === "'") return { value: '', quotePrefixed: false };
   if (value.length > 1 && value.startsWith("'")) {
     return { value: value.slice(1), quotePrefixed: true };
   }
@@ -40,4 +42,12 @@ export function readTypedPaste(text: string): TypedPaste | null {
   if (percent) return { kind: 'percent', ...percent };
   if (isSpacedPercentText(text)) return { kind: 'spaced-percent' };
   return null;
+}
+
+/**
+ * One "=" formula is a single cell. Text with several fields (rows or tabs) is
+ * a block: each field is read on its own, as Google does.
+ */
+export function isSingleFormulaPaste(text: string): boolean {
+  return text.startsWith('=') && !/[\r\n\t]/.test(text);
 }

@@ -26,6 +26,7 @@ import {
   resizePastedCellsToContent,
   shouldHandleNonTableHtml,
 } from './paste-internals';
+import { isSingleFormulaPaste } from './paste-text-clean';
 
 function hasPendingCellCopy(ctx: Context): boolean {
   return (
@@ -159,7 +160,7 @@ export function handlePaste(ctx: Context, e: ClipboardEvent) {
         // Image files are async — handled in Workbook onPaste before this path.
       } else {
         txtdata = clipboardData.getData('text/plain');
-        const isExcelFormula = txtdata.startsWith('=');
+        const isExcelFormula = isSingleFormulaPaste(txtdata);
         // Google reads a pasted "+5" as the formula =+5.
         const plusNumber = leadingPlusNumber(txtdata);
 
