@@ -14,10 +14,15 @@ import {
   dsheetInsertLabel,
   clickPoint,
   selectionIs,
+  blocksSelected,
+  cellsSelected,
 } from '../ui/structure';
+import { cellPicks, headerPicks, lastPickRef, pickedAction } from './model';
 import {
   googleDeleteLabel,
   googleInsertLabel,
+  googleRowDeleteEntry,
+  shortcutRowDeleteEntry,
 } from '../gsheets/structure-labels';
 import { namedRangeRequest } from '../gsheets/api';
 
@@ -348,4 +353,130 @@ test('a selection is the wanted rows or columns or nothing is clicked', () => {
     false,
   );
   expect(selectionIs(null, 'rows', '3', 1)).toBe(false);
+});
+
+const pickedRows: ParityStep = {
+  do: 'delete-picked',
+  rows: [{ at: '3' }, { at: '6', count: 3 }],
+  via: 'header-menu',
+};
+const pickedCells: ParityStep = {
+  do: 'delete-picked',
+  cells: ['B3', 'A7:B8'],
+  via: 'shortcut',
+};
+
+test('delete-picked means the same action on both sides', () => {
+  const rows = {
+    kind: 'delete-picked',
+    via: 'header-menu',
+    rows: [
+      { at: '3', count: 1 },
+      { at: '6', count: 3 },
+    ],
+  };
+  const cells = {
+    kind: 'delete-picked',
+    via: 'shortcut',
+    cells: ['B3', 'A7:B8'],
+  };
+  expect(dsheetActions(pickedRows)).toEqual([rows]);
+  expect(googleActions(pickedRows)).toEqual([rows]);
+  expect(dsheetActions(pickedCells)).toEqual([cells]);
+  expect(googleActions(pickedCells)).toEqual([cells]);
+  expect(stepLabel(pickedRows)).toBe(
+    'delete picked rows 3 + 6 x3 by header-menu',
+  );
+  expect(stepLabel(pickedCells)).toBe(
+    'delete picked cells B3 + A7:B8 by shortcut',
+  );
+});
+
+test('delete-picked takes rows or cells, and only picks that make sense', () => {
+  const bad = (more: object) => () =>
+    dsheetActions({
+      do: 'delete-picked',
+      via: 'cell-menu',
+      ...more,
+    } as ParityStep);
+  expect(bad({})).toThrow(/rows or cells/);
+  expect(bad({ rows: [{ at: '3' }], cells: ['B3'] })).toThrow(/rows or cells/);
+  expect(bad({ rows: [] })).toThrow(/rows or cells/);
+  expect(bad({ rows: [{ at: '3', count: 4 }, { at: '6' }] })).toThrow(
+    /overlap/,
+  );
+  expect(bad({ rows: [{ at: 'B' }] })).toThrow(/row number/);
+  expect(bad({ cells: ['3'] })).toThrow(/cell/);
+  expect(bad({ cells: ['B5:B3'] })).toThrow(/cell/);
+  expect(bad({ cells: ['B3'], via: 'header-menu' })).toThrow(/header/);
+  // blocks that touch are two picks, not one block
+  expect(bad({ rows: [{ at: '3' }, { at: '4' }] })).not.toThrow();
+});
+
+test('one pick per block, dragged to its end, Ctrl/Cmd after the first', () => {
+  expect(
+    headerPicks([
+      { at: '3', count: 1 },
+      { at: '6', count: 3 },
+    ]),
+  ).toEqual([
+    { from: 3, to: 3, add: false },
+    { from: 6, to: 8, add: true },
+  ]);
+  expect(cellPicks(['B3', 'A7:B8'])).toEqual([
+    { from: 'B3', to: 'B3', add: false },
+    { from: 'A7', to: 'B8', add: true },
+  ]);
+});
+
+const sel = (r1: number, r2: number, c1: number, c2: number) => ({
+  row: [r1, r2] as [number, number],
+  column: [c1, c2] as [number, number],
+});
+
+test('the picked rows are selected, one selection per block, or nothing goes', () => {
+  const blocks = [
+    { at: '3', count: 1 },
+    { at: '6', count: 3 },
+  ];
+  expect(blocksSelected([sel(2, 2, 0, 59), sel(5, 7, 0, 59)], blocks)).toBe(
+    true,
+  );
+  expect(blocksSelected([sel(5, 7, 0, 59)], blocks)).toBe(false);
+  expect(blocksSelected([sel(2, 2, 0, 59), sel(5, 6, 0, 59)], blocks)).toBe(
+    false,
+  );
+  expect(blocksSelected(null, blocks)).toBe(false);
+});
+
+test('the picked cells are selected, in the order picked', () => {
+  const cells = ['B3', 'A7:B8'];
+  expect(cellsSelected([sel(2, 2, 1, 1), sel(6, 7, 0, 1)], cells)).toBe(true);
+  expect(cellsSelected([sel(6, 7, 0, 1), sel(2, 2, 1, 1)], cells)).toBe(false);
+  expect(cellsSelected([sel(2, 2, 1, 1)], cells)).toBe(false);
+  expect(cellsSelected(null, cells)).toBe(false);
+});
+
+test('the row delete entries of the menus', () => {
+  // header and cell menus, one block picked
+  for (const label of ['Delete row', 'Delete rows 3 - 5'])
+    expect(googleRowDeleteEntry(1).test(label)).toBe(true);
+  for (const label of ['Delete column', 'Delete cells', 'Clear selected rows'])
+    expect(googleRowDeleteEntry(1).test(label)).toBe(false);
+  // with several picks "Delete row" would mean the others were dropped
+  expect(googleRowDeleteEntry(2).test('Delete selected rows')).toBe(true);
+  expect(googleRowDeleteEntry(2).test('Delete row')).toBe(false);
+  // the menu the shortcut opens, the same words in both products
+  for (const label of ['Delete row 3', 'Delete row 3 - 5'])
+    expect(shortcutRowDeleteEntry.test(label)).toBe(true);
+  for (const label of ['Delete column B', 'Delete cells and shift up'])
+    expect(shortcutRowDeleteEntry.test(label)).toBe(false);
+});
+
+test('the Name Box shows the last pick, which tells whether the picks took', () => {
+  expect(lastPickRef(pickedAction(pickedCells as never))).toBe('A7:B8');
+  expect(lastPickRef(pickedAction(pickedRows as never))).toBe('6:8');
+  expect(
+    lastPickRef({ kind: 'delete-picked', via: 'shortcut', cells: ['B5'] }),
+  ).toBe('B5');
 });

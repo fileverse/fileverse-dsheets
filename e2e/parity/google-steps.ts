@@ -19,6 +19,7 @@ import {
   replaceAllG,
   sortG,
   structureG,
+  deletePickedG,
   typeAtG,
   wrapG,
   type GFormat,
@@ -32,9 +33,11 @@ import {
   findReplaceAction,
   resolveFindText,
   repeatCount,
+  pickedAction,
   structureAction,
   type FindReplaceAction,
   type NameAction,
+  type PickedAction,
   type StructureAction,
   type FindText,
   type DirtyStart,
@@ -67,6 +70,7 @@ export type GoogleAction =
   | { kind: 'sort'; at: string; dir: 'asc' | 'desc' }
   | FindReplaceAction
   | StructureAction
+  | PickedAction
   | NameAction
   | { kind: 'edit'; at: string };
 
@@ -145,6 +149,8 @@ export function googleActions(step: ParityStep): GoogleAction[] {
     case 'insert':
     case 'delete':
       return [structureAction(step)];
+    case 'delete-picked':
+      return [pickedAction(step)];
     case 'name':
       return [{ kind: 'name', name: step.name, at: step.at }];
     case 'edit':
@@ -204,6 +210,7 @@ export async function runGoogleSteps(
       } else if (a.kind === 'copy') await copyG(ctx.page, a.at);
       else if (a.kind === 'paste') await pasteG(ctx.page, a.at, a.mode);
       else if (a.kind === 'sort') await sortG(ctx.page, a.at, a.dir);
+      else if (a.kind === 'delete-picked') await deletePickedG(ctx.page, a);
       else if (a.kind === 'structure')
         await structureG(ctx.page, a.op, a.axis, a.at, a.count);
       else if (a.kind === 'name')

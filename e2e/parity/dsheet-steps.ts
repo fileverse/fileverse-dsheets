@@ -33,9 +33,11 @@ import {
   findReplaceAction,
   resolveFindText,
   repeatCount,
+  pickedAction,
   structureAction,
   type FindReplaceAction,
   type NameAction,
+  type PickedAction,
   type StructureAction,
   type DirtyStart,
   type FormatKind,
@@ -45,7 +47,7 @@ import {
 import { replaceAll } from '../ui/find';
 import { sortRange } from '../ui/sort';
 import { createName } from '../ui/panels';
-import { structureOp } from '../ui/structure';
+import { deletePicked, structureOp } from '../ui/structure';
 import { spanOf } from '../ui/scope';
 import { applyDirtyDsheet, noDsheetControl } from './dsheet-dirty';
 
@@ -80,6 +82,7 @@ export type DsheetAction =
   | { kind: 'sort'; at: string; dir: 'asc' | 'desc' }
   | FindReplaceAction
   | StructureAction
+  | PickedAction
   | NameAction
   | { kind: 'edit'; at: string };
 
@@ -151,6 +154,8 @@ export function dsheetActions(step: ParityStep): DsheetAction[] {
     case 'insert':
     case 'delete':
       return [structureAction(step)];
+    case 'delete-picked':
+      return [pickedAction(step)];
     case 'name':
       return [{ kind: 'name', name: step.name, at: step.at }];
     case 'edit':
@@ -243,6 +248,7 @@ export async function runDsheetSteps(
         await dragMoveTo(page, a.to);
       } else if (a.kind === 'clear') await clearCells(page, a.at);
       else if (a.kind === 'sort') await sortRange(page, a.at, a.dir);
+      else if (a.kind === 'delete-picked') await deletePicked(page, a);
       else if (a.kind === 'structure')
         await structureOp(page, a.op, a.axis, a.at, a.count);
       else if (a.kind === 'name') await createName(page, a.name, a.at);

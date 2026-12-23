@@ -1,13 +1,22 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { pressPastePlain } from '../ui/clipboard';
 import { pressCharacter, splitFirstKey } from '../ui/sheet';
 import {
+  cellPicks,
+  headerPicks,
+  lastPickRef,
   structureRange,
   type Axis,
   type FormatKind,
   type PasteMode,
+  type PickedAction,
 } from '../parity/model';
-import { googleDeleteLabel, googleInsertLabel } from './structure-labels';
+import {
+  googleDeleteLabel,
+  googleInsertLabel,
+  googleRowDeleteEntry,
+  shortcutRowDeleteEntry,
+} from './structure-labels';
 import { googleSortLabel, type SortDir } from './sort-labels';
 
 // Every Google Sheets selector lives in this file, so a toolbar change in
@@ -347,6 +356,72 @@ export async function structureG(
     })
     .first()
     .click();
+  await page.waitForTimeout(600);
+}
+
+// Make the picks, delete the rows by the gesture asked for. Google draws the
+// grid and headers on a canvas, so each place is taken from the fill handle of
+// a cell; the row header is left of column A.
+export async function deletePickedG(page: Page, action: PickedAction) {
+  const { rows, cells, via } = action;
+  const picks = rows ? headerPicks(rows) : cellPicks(cells!);
+  // A paste of the fixture can still be landing: it takes the selection with it.
+  await page.waitForTimeout(2000);
+  const points = new Map<number | string, { x: number; y: number }>();
+  for (const pick of picks.flatMap((p) => [p.from, p.to])) {
+    await gotoCellG(page, typeof pick === 'number' ? `A${pick}` : pick);
+    const box = await page.locator(SEL.autofillHandle).first().boundingBox();
+    if (!box) throw new Error(`${pick} is not on screen to be picked`);
+    const x = box.x + box.width / 2 - CELL.width / 2;
+    points.set(pick, {
+      x: typeof pick === 'number' ? x - CELL.width / 2 - 20 : x,
+      y: box.y + box.height / 2 - CELL.height / 2,
+    });
+  }
+  // back to the top, where every place was measured if none scrolled the grid
+  await gotoCellG(page, 'A1');
+  for (const { from, to, add } of picks) {
+    const start = points.get(from)!;
+    const end = points.get(to)!;
+    if (add) await page.keyboard.down('ControlOrMeta');
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 6 });
+    await page.mouse.up();
+    if (add) await page.keyboard.up('ControlOrMeta');
+  }
+  // Google tells nothing else about its selection, so a lost pick stops here
+  // rather than delete some other rows.
+  const got = await page.locator(SEL.nameBox).inputValue();
+  if (got !== lastPickRef(action))
+    throw new Error(`picking ${lastPickRef(action)} selected ${got}`);
+  const entries = page.locator(`${SEL.menuItem}:visible`);
+  const shown = (entry: Locator) =>
+    entry
+      .waitFor({ state: 'visible', timeout: 2000 })
+      .then(() => true)
+      .catch(() => false);
+  if (via === 'shortcut') {
+    await page.keyboard.press('ControlOrMeta+Alt+Minus');
+    // Row headers delete at once; cells open a menu to choose from, which
+    // names the first pick only.
+    const entry = entries.filter({ hasText: shortcutRowDeleteEntry }).first();
+    if (await shown(entry)) await entry.click();
+    else if (cells) throw new Error('the delete shortcut opened no menu');
+  } else {
+    // On the last pick: a right-click on an earlier one drops the others.
+    const at = points.get(picks[picks.length - 1].from)!;
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    // the menu is up (the header menu lists no Copy among these items)
+    await entries.first().waitFor();
+    const entry = entries
+      .filter({ hasText: googleRowDeleteEntry(picks.length) })
+      .first();
+    if (await shown(entry)) await entry.click();
+    // With separate cells picked Google's cell menu has no row delete.
+    else if (cells && cells.length > 1) await page.keyboard.press('Escape');
+    else throw new Error('the menu has no entry to delete the rows');
+  }
   await page.waitForTimeout(600);
 }
 

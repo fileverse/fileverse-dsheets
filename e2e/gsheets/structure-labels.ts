@@ -23,6 +23,17 @@ const colLetters = (n: number): string =>
 // The element's text ends in its accelerator, as in "Row 43(D)".
 const KEY = '\\s*(\\([A-Za-z]\\))?\\s*';
 
+// The row delete entry of the header and cell menus. With several picks only
+// "selected rows" will do: the other wordings mean the right-click dropped them.
+export const googleRowDeleteEntry = (picks: number) =>
+  picks > 1
+    ? /^\s*Delete selected rows\s*$/
+    : /^\s*Delete (row|rows \d+ - \d+)\s*$/;
+
+// The row delete entry of the menu the delete shortcut opens. dSheet's words
+// are the same.
+export const shortcutRowDeleteEntry = /^\s*Delete rows? \d+( - \d+)?\s*$/;
+
 // "Edit > Delete" entries: "Row 3", "Rows 2 - 4", "Column B", "Columns B - D".
 export const googleDeleteLabel = (
   axis: Axis,

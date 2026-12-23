@@ -147,10 +147,23 @@ export type ParityStep =
       at: string;
       count?: number;
     }
+  // Delete the rows of separate picks, made with Ctrl/Cmd in the order given:
+  // row blocks on the row headers, or cells and ranges in the grid. All of
+  // them must be on screen at once.
+  | {
+      do: 'delete-picked';
+      rows?: RowBlock[];
+      cells?: string[];
+      via: PickedVia;
+    }
   // A named range over `at`. Google gets it through the API, dSheet through
   // its named ranges panel.
   | { do: 'name'; name: string; at: string }
   | { do: 'edit'; at: string }; // enter edit mode, read the editor text
+
+export type RowBlock = { at: string; count?: number };
+export type PickedBlock = { at: string; count: number };
+export type PickedVia = 'header-menu' | 'cell-menu' | 'shortcut';
 
 export type ParityCase = {
   id: string;
@@ -204,6 +217,15 @@ export function stepLabel(step: ParityStep): string {
     return `${step.do} ${step.axis} ${step.at}${
       step.count && step.count > 1 ? ` x${step.count}` : ''
     }`;
+  if (step.do === 'delete-picked') {
+    const picks =
+      step.cells ??
+      (step.rows ?? []).map(
+        (b) => `${b.at}${b.count && b.count > 1 ? ` x${b.count}` : ''}`,
+      );
+    const what = step.cells ? 'cells' : 'rows';
+    return `delete picked ${what} ${picks.join(' + ')} by ${step.via}`;
+  }
   if (step.do === 'name') return `name ${step.name} ${step.at}`;
   return `${step.do} ${'at' in step ? step.at : step.to}`;
 }
@@ -270,6 +292,77 @@ export type StructureAction = {
   at: string;
   count: number;
 };
+
+export type PickedAction = {
+  kind: 'delete-picked';
+  via: PickedVia;
+  rows?: PickedBlock[];
+  cells?: string[];
+};
+
+function pickedBlocks(rows: RowBlock[]): PickedBlock[] {
+  const taken = new Set<number>();
+  return rows.map(({ at, count }) => {
+    structureRange('rows', at, count);
+    const n = structureCount(count);
+    for (let row = Number(at); row < Number(at) + n; row += 1) {
+      if (taken.has(row)) throw new Error(`row blocks overlap at row ${row}`);
+      taken.add(row);
+    }
+    return { at, count: n };
+  });
+}
+
+function checkCells(cells: string[]) {
+  for (const pick of cells) {
+    const m = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(pick);
+    const ordered =
+      m &&
+      (!m[3] ||
+        (colNumber(m[1]) <= colNumber(m[3]) && Number(m[2]) <= Number(m[4])));
+    if (!ordered)
+      throw new Error(`Not a cell or a range, top left first: ${pick}`);
+  }
+}
+
+export function pickedAction(
+  step: Extract<ParityStep, { do: 'delete-picked' }>,
+): PickedAction {
+  const { via, rows, cells } = step;
+  if (!rows?.length === !cells?.length)
+    throw new Error('delete-picked takes either rows or cells');
+  if (cells) {
+    if (via === 'header-menu')
+      throw new Error('the header menu needs rows picked on the row headers');
+    checkCells(cells);
+    return { kind: 'delete-picked', via, cells };
+  }
+  return { kind: 'delete-picked', via, rows: pickedBlocks(rows!) };
+}
+
+// What Google's Name Box reads once the picks are made: the last one.
+export function lastPickRef({ rows, cells }: PickedAction): string {
+  if (cells) return cells[cells.length - 1];
+  const { from, to } = headerPicks(rows!).at(-1)!;
+  return `${from}:${to}`;
+}
+
+export type DragPick<T> = { from: T; to: T; add: boolean };
+
+// One drag per pick, from its first row or cell to its last, with Ctrl/Cmd for
+// every pick after the first.
+export const headerPicks = (blocks: PickedBlock[]): DragPick<number>[] =>
+  blocks.map(({ at, count }, i) => ({
+    from: Number(at),
+    to: Number(at) + count - 1,
+    add: i > 0,
+  }));
+
+export const cellPicks = (cells: string[]): DragPick<string>[] =>
+  cells.map((range, i) => {
+    const [from, to = from] = range.split(':');
+    return { from, to, add: i > 0 };
+  });
 
 // The same action on both sides; the position and count are checked here.
 export function structureAction(

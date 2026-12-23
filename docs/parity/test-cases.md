@@ -54,13 +54,16 @@ Companion to [gsheets-parity.md](gsheets-parity.md), which holds the goals, rule
 | 3. Other features: Formula engine behaviour | 18 |
 | 3. Other features: Locale and settings | 8 |
 | 3. Other features: Scale | 4 |
+| 3. Other features: SUM and selection calculator | 16 |
+| 3. Other features: Text colour | 14 |
+| 3. Other features: Delete non-adjacent rows | 12 |
 | 4. Interaction: Data entry | 27 |
 | 4. Interaction: Writing a formula | 31 |
 | 4. Interaction: Changing a formula | 20 |
 | 4. Interaction: Selection and navigation | 24 |
 | 4. Interaction: Menus, mouse and shortcuts | 40 |
 | 5. Functions: 515 functions × 10 kinds | 5150 |
-| **Total** | **6060** |
+| **Total** | **6102** |
 
 ## 0. Depth rules, input pools and fixtures
 
@@ -120,6 +123,9 @@ Pool use by operation:
 | `F-GRID` | A1:E10: header `ID`, `Name`, `Qty`, `Price`, `Total`; rows 2 to 10 hold ids `1`..`9`, names, quantities, prices in currency, `Total` = `=C2*D2`. B5:C5 merged. Conditional format on D2:D10 greater than 5. Validation on C2:C10 number greater than 0. Name `Prices` = D2:D10. G1 `=SUM(Prices)`. Sheet2!A1 `=Sheet1!E2` |
 | `F-WB` | Sheet1 = `F-GRID`. Sheet2 = `F-SORT` table. Sheet3 empty with a tab colour. Name `Prices`. A note on Sheet1!A1, a comment on B2, a link in A12, an image over G3:H6, a chart on Sheet3 |
 | `F-SELECT` | A1:E20: a header row, then numbers, text, dates, blanks and formulas in a regular pattern; row 1 frozen for the frozen-pane variants |
+| `F-SUM` | A1:A5 = `10`, `20`, `slot`, `30`, `-5.5`, where `slot` is set by the case. B1 = `=SUM(A1:A5)` |
+| `F-COLOR` | A1 `apple pie with cream`, A2 `42`, A3 `2026-01-15`, A4 `TRUE`, A5 `=A2*2`, A6 `=A1&"!"`, A7 `=1/0`, A8 `https://example.com`, A9 text on two lines, A10 `-5` with format `#,##0;[Red]-#,##0`, A11 text with one word coloured and one bold, A12 empty. B1:B2 merged, holding `merged` |
+| `F-ROWS` | A1:E20: header `ID`, `Name`, `Qty`, `Note`, `Double`; rows 2 to 20 hold ids `1`..`19`, names, numbers, text with blanks, and `=C2*2`. Rows 3 and 9 have their own fill and height. G1 `=SUM(C2:C20)`, G2 `=C5`. A second sheet holds `=Sheet1!C6`. Name `Qty` = C2:C20 |
 
 ### 0.4 Dirty starts (D3)
 
@@ -1073,6 +1079,105 @@ Each base-grid case also runs from each of these starts, one at a time, and the 
 | `scale.paste-50-000-cells` | P2 | a 50,000-cell block on the clipboard | paste 50,000 numbers; 50,000 mixed cells; with formulas; into a filtered range | completes with the same result; time is recorded but not scored |
 | `scale.sort-10-000-rows` | P2 | 10,000 rows x 5 columns with ties, blanks and mixed types | sort by one column; by three keys; with formulas pointing outside | completes with the same result; time is recorded but not scored |
 | `scale.recalculate-10-000-dependent-formulas` | P2 | A1 = `1`; A2:A10000 = `=A1+1`; B1 `=SUM(A:A)` | edit A1; edit A5000; insert a row at the top; undo | completes with the same result; time is recorded but not scored |
+
+## 3. Other features: SUM and selection calculator
+
+From a user report: "When you want to get the sum of various cells in a column and one of the cells is blank, the sum calculator at bottom right of the sheet does not work."
+
+These cases cover only blank and string cells under the selection calculator and `SUM`. The full set of `SUM` cases is still to be written.
+
+- **Calculator** means the statistics shown at the bottom right when more than one cell is selected.
+- **Read all** means: whether the calculator is shown at all; `Sum`, `Avg`, `Min`, `Max`, `Count` and `Count Numbers`; and the value, type and shown text of the `SUM` formula.
+- Every case uses fixture `F-SUM`. Its `slot` is the cell under test. Each variant runs with the slot first, middle and last in the range, and with two slots together.
+- A blank that looks the same can be stored differently. Run each way of making it as its own variant.
+- The harness does not read the calculator yet. It needs a new compared field before these cases can run.
+
+| ID | P | Setup | Action | Check |
+|---|---|---|---|---|
+| `selection.sum.blank-never-typed` | P0 | fixture `F-SUM`, slot never touched | select A1:A5; then the whole column A; then A1:A1000 | read all |
+| `selection.sum.blank-after-delete` | P0 | fixture `F-SUM`, slot holds `40` | clear the slot with Delete; then retype and clear with Backspace; then by erasing all text in edit mode; then by cut; repeat with the slot first holding `apple`; select A1:A5 after each | read all, after each way and after undo and redo |
+| `selection.sum.blank-string-type` | P0 | fixture `F-SUM`, slot empty but of text type | make the slot: format it Plain text and leave it empty; format Plain text, type `40`, delete; type a lone apostrophe `'`; enter `=""`; format Plain text after clearing a number. Select A1:A5 after each | read all, slot type, edit-mode text |
+| `selection.sum.blank-pasted` | P0 | fixture `F-SUM`, slot empty | paste into the slot: a copied never-typed cell; a copied empty Plain text cell; a copied `=""` cell as values only, then as all; outside text `10`, empty line, `30` over A1:A3; an HTML table with an empty cell; the same HTML cell marked as text | read all, slot type, edit-mode text |
+| `selection.sum.blank-formatted` | P0 | fixture `F-SUM`, column A formatted before the values go in | with each format on column A (Number, Currency, Accounting, Percent, Scientific, Date, Time, Plain text): leave the slot empty; then type `40` and delete it; then clear it after pasting a number. Select A1:A5 after each | read all |
+| `selection.sum.space-only` | P0 | fixture `F-SUM` | put in the slot, typed and then pasted: one space, three spaces, a tab, a non-breaking space, a zero-width space, a line break only | read all, slot type, edit-mode text |
+| `selection.sum.string-typed` | P0 | fixture `F-SUM` | type in the slot: `apple`, `N/A`, `-`, `TRUE`, `#N/A`, emoji, a 1,000-character string, two lines, `a@b.com`, `https://example.com` | read all, slot type, alignment |
+| `selection.sum.string-pasted` | P0 | fixture `F-SUM` | paste each value of `selection.sum.string-typed` into the slot: as plain text, as an HTML table cell, copied from another cell (all, then values only), and into the cell editor | read all, slot type, alignment |
+| `selection.sum.string-starts-with-digit` | P0 | fixture `F-SUM` | type, then paste: `5 apples`, `1st`, `12abc`, `3-4 days`, `10 - 20`, `1.2.3`, `5%%`, `1e`, `10` + line break + `boxes` | read all, slot type |
+| `selection.sum.number-as-text` | P0 | fixture `F-SUM` | put `40` in the slot as text: `'40` typed; `40` typed into a Plain text cell; `40` pasted into a Plain text cell; `="40"`; `007`, `'1,234`, `'$5`, `'50%` | read all, slot type, alignment |
+| `selection.sum.only-strings-and-blanks` | P0 | fixture `F-SUM`, every cell of A1:A5 replaced | select A1:A5 holding: all never typed; all text; text and blanks; all empty Plain text; one number and four text; one number and four blanks. Then select one blank cell alone | read all |
+| `selection.sum.after-edit` | P0 | fixture `F-SUM`, A1:A5 selected and kept selected | without selecting again: delete the slot; paste a string; paste an empty value; type a number; undo; redo | read all after each step |
+| `selection.sum.selection-shape` | P1 | fixture `F-SUM` copied into columns A and C and rows 7 and 8, blank and text slots | select by drag down, drag up, Shift+click, column header, row header, two separate ranges with Ctrl/Cmd, Ctrl/Cmd+A, a range with a hidden row, a filtered range, a merged cell inside the range | read all |
+| `formula.sum.blank-reference` | P0 | fixture `F-SUM`; `C1` = `=SUM(A1,A2,A3,A4,A5)`, `C2` = the slot reference alone inside `SUM` | make the slot blank in each way of the `selection.sum.blank-*` cases | value, type, shown text and alignment of `B1`, `C1`, `C2` |
+| `formula.sum.string-reference` | P0 | fixture `F-SUM`; `C1` = `=SUM(A1,A2,A3,A4,A5)`, `C2` = `SUM` of the slot alone, `C3` = `SUM` of a whole column | put in the slot each value of `selection.sum.string-typed`, `selection.sum.string-starts-with-digit` and `selection.sum.number-as-text`; then `=SUM("40",1)` and `=SUM("apple",1)` as literals | value, type, shown text and error code of each formula |
+| `formula.sum.pasted-string-reference` | P0 | fixture `F-SUM` with the formulas of `formula.sum.string-reference` | paste strings and empty values into the slot with the formulas already there; then paste the strings first and add the formulas after; then paste over `A1:A5` as one block | same as above; recalculation after each paste, after undo and redo |
+
+## 3. Other features: Text colour
+
+From a user report: "Trying to change the color of font in a cell sometimes does not work. Actually it usually does not work."
+
+`format.style.text-color` covers the basic colours. These cases cover the states and steps in which the change may be lost.
+
+- **Selected** means the cell is selected but not being edited. **Editing** means the text editor is open in the cell or the formula bar.
+- **Read all** means: the colour drawn in the cell; the colour of each part of the text; the colour in the editor when reopened; the value, type and number format (unchanged); and the same after clicking another cell, after undo and redo, and after reload.
+- Every case uses fixture `F-COLOR`. Unless a case says otherwise, it applies red, then blue, then reset, from the toolbar palette.
+- Each variant is repeated ten times on fresh cells, because the report is that it fails only sometimes. Record how many of the ten worked.
+- The harness does not compare colours yet. It needs a new compared field before these cases can run.
+
+| ID | P | Setup | Action | Check |
+|---|---|---|---|---|
+| `text-color.apply.selected-cell` | P0 | fixture `F-COLOR` | select one cell and pick a colour, for each cell of the fixture in turn: the first, a middle, the last and `Z80` | read all |
+| `text-color.apply.picker-controls` | P0 | fixture `F-COLOR`, A1 selected | pick from the palette; from the custom colour input; a typed hex; reset; click the toolbar button again to reuse the last colour; open the picker and close it without picking; pick the colour the cell already has | read all, which colour the button shows |
+| `text-color.apply.after-editing` | P0 | fixture `F-COLOR` | type in a cell and commit with Enter, Tab, an arrow key, a click on another cell; then select it again and pick a colour; also double-click the cell, press Escape, pick a colour | read all |
+| `text-color.apply.editing-no-selection` | P0 | fixture `F-COLOR`, A1 being edited, cursor in the text and nothing highlighted | pick a colour with the cursor at the start, middle and end; after double-click; after F2; with the formula bar focused; then type more text and commit | read all, colour of the old and the newly typed text |
+| `text-color.apply.editing-part-selected` | P0 | fixture `F-COLOR`, A1 being edited | highlight and colour: one letter, the first word, the middle, the last word; all text with Ctrl/Cmd+A, by drag and by triple-click; backwards selection; across two lines; across two parts that already differ in colour; in the formula bar | read all |
+| `text-color.apply.editing-twice` | P0 | fixture `F-COLOR`, A1 being edited | colour a part, then a second colour on the same part, then on an overlapping part, then reset, without leaving the editor | read all |
+| `text-color.apply.new-empty-cell` | P0 | fixture `F-COLOR`, an empty cell | pick a colour, then type text, a number, a date, a formula; pick a colour while the empty editor is open, then type; colour, delete the content, type again | read all |
+| `text-color.apply.formula-cell` | P0 | fixture `F-COLOR` | colour formula cells that show a number, text and an error; selected and while editing the formula; then change an input so the formula recalculates | read all, formula text unchanged |
+| `text-color.apply.range` | P0 | fixture `F-COLOR` | select a range of mixed cells, a row, a column, two separate ranges, all cells, a range with a merge, with a hidden row, with a filter; pick a colour, then type in an empty cell of the range | read all for every cell in the range and one outside it |
+| `text-color.apply.styled-content` | P0 | fixture `F-COLOR` | colour a whole cell that holds: partly coloured text, partly bold text, a hyperlink, pasted rich text, text with a line break | read all, other styles kept |
+| `text-color.apply.pasted-content` | P0 | fixture `F-COLOR` | paste into cells: plain text, coloured HTML, a cell copied from another spreadsheet, a copied link; then pick a new colour, selected and while editing | read all |
+| `text-color.override.rules` | P1 | fixture `F-COLOR` | pick a colour on a cell with: a conditional format that sets text colour, one that sets only fill, alternating colours, a number format with `[Red]` on a negative and on a positive number; then remove the rule | read all, which colour wins |
+| `text-color.visibility.theme` | P1 | fixture `F-COLOR` | pick black, white and a mid colour in light and in dark theme, on a filled and an unfilled cell; switch theme afterwards | read all, drawn colour in each theme |
+| `text-color.persist.after-actions` | P1 | fixture `F-COLOR`, colours applied | retype the value; change the number format; sort; fill down; copy and paste; insert a row above; switch sheet and back; reload; export to xlsx and import | read all |
+
+## 3. Other features: Delete non-adjacent rows
+
+From a user request: "Allow removing non-adjacent rows, to be able to remove rows that are not followed by each other."
+
+dSheet does not have this yet. These cases define parity with Google Sheets: run them on Google first and build the feature to match. They are a deliberate exception to the rule that only what dSheet has is tested.
+
+`structure.layout.delete-several-non-adjacent-rows` stays as the short layout case. These cases go deeper.
+
+- **Picked rows** means rows selected together with Ctrl/Cmd, with other rows between them.
+- **Read all** means: which rows remain and in what order; value, formula, shown text and format of every remaining cell; row heights; the selection after the delete; and the same after undo, redo and reload.
+- Every case uses fixture `F-ROWS`. Each delete is one action, so one undo must be enough to check.
+- The harness `delete-picked` step covers header and cell picks, deleted by header menu, cell menu or shortcut, for rows on screen. It cannot right-click an unpicked row or use the Edit menu. No scripts for these cases are written yet.
+
+**BLOCKED, unblock before any further work on these cases.** Two harness checks on `delete-picked` with the separate cells B3 and B5, after pasting data into A1:B14:
+
+| Step | Status |
+|--|--|
+| `cells: ['B3', 'B5'], via: 'cell-menu'` | BLOCKED |
+| `cells: ['B3', 'B5'], via: 'shortcut'` | BLOCKED |
+
+Both stop on Google with `picking B5 selected A1:B14`. Seen cause: after a paste, Google's floating paste-options button follows the selection, lies over column B and takes the click. Escape does not close it. Not yet tried: find the button and hide it before the picks. This affects `rows.delete-picked.cell-selection` and the shortcut part of `rows.delete-picked.menu-and-shortcut`.
+
+Google behaviour seen in manual probes only, without a paste, so confirm it in a harness run once unblocked: the cell menu offers no row delete; the shortcut menu says "Delete row 3" and deletes both picked rows.
+
+| ID | P | Setup | Action | Check |
+|---|---|---|---|---|
+| `rows.delete-picked.header-click` | P0 | fixture `F-ROWS` | Ctrl/Cmd-click row headers, then delete from the header right-click menu: rows 3 and 5; rows 3, 6 and 9; every other row from 2 to 20; rows 1 and 20; rows 2 and 80 (empty) | read all |
+| `rows.delete-picked.pick-order` | P0 | fixture `F-ROWS` | pick the same rows 3, 6 and 9 in the order 3-6-9, 9-6-3 and 6-3-9; pick a row twice to unpick it; pick a row, then plain-click another | which rows are highlighted, read all |
+| `rows.delete-picked.mixed-blocks` | P0 | fixture `F-ROWS` | pick blocks and single rows: 2 to 4 and 7; 2, 5 to 6 and 9 to 12; a block made by drag and one by Shift+click; two blocks that touch (2 to 3, 4 to 5); two that overlap (2 to 5, 4 to 8) | read all, each row deleted once |
+| `rows.delete-picked.cell-selection` | P0 | fixture `F-ROWS` | Ctrl/Cmd-pick cells instead of headers, then delete rows from the cell menu: B3 and B5; A2 and D9; two ranges A2:B3 and C7:D8; two cells in the same row; three cells with the active cell last | menu entry offered, its wording, read all |
+| `rows.delete-picked.menu-and-shortcut` | P0 | fixture `F-ROWS`, rows 3 and 6 picked | delete by header menu; by cell menu; by right-click on the first picked row, the last and an unpicked row; by the toolbar or Edit menu; by keyboard shortcut; press the Delete key | menu label and count, which rows go, Delete key clears or removes |
+| `rows.delete-picked.references` | P0 | fixture `F-ROWS` | delete rows that: hold a referenced cell; sit inside a summed range; are the first and last row of a range; are a whole range; hold the formula itself. Also references from a second sheet and a named range | formula text, result, `#REF!`, named range |
+| `rows.delete-picked.merged-rows` | P0 | fixture `F-ROWS` with a merge over rows 7 and 8 | pick and delete: row 7 and row 3; row 8 and row 3; rows 7, 8 and 3; rows on both sides of the merge | whether refused, merge kept or broken, message, read all |
+| `rows.delete-picked.hidden-and-filtered` | P0 | fixture `F-ROWS` | with rows 4 and 5 hidden, pick 3 and 6; with a filter on, pick two visible rows that have hidden rows between them; pick rows as one block across hidden rows | whether hidden rows survive, filter range, read all |
+| `rows.delete-picked.frozen` | P1 | fixture `F-ROWS`, rows 1 to 2 frozen | pick a frozen and an unfrozen row; both frozen rows; all frozen rows plus one more | freeze line, any message, read all |
+| `rows.delete-picked.rules-notes-links` | P1 | fixture `F-ROWS` with a conditional format, validation, a note and a link on rows 3 to 10 | delete picked rows with and between them | rule ranges, note and link positions, read all |
+| `rows.delete-picked.limits` | P1 | fixture `F-ROWS` | pick every row; every row but one; 50 separate rows; rows scrolled far apart | whether refused, message, rows that remain |
+| `rows.delete-picked.undo-redo` | P0 | fixture `F-ROWS` | delete rows 3, 6 and 9; undo once; redo once; repeat three times; delete, type, then undo twice | rows return to their places with values, formulas, formats and heights |
 
 ## 4. Interaction: Data entry
 
