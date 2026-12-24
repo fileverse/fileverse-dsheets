@@ -90,7 +90,12 @@ import {
   setLiveQueries,
   type DataBlock,
 } from './queries';
-import { CommentBook, movesAnchors, type CommentThreadRef } from './comments';
+import {
+  CommentBook,
+  movesAnchors,
+  parseKey,
+  type CommentThreadRef,
+} from './comments';
 import { RuleBook, retick, setValidation, validatedTabs } from './validation';
 
 export type SheetStoreEvent =
@@ -647,6 +652,17 @@ export class SheetBinding implements StoreBinding {
   /** Each comment thread's cell key (`<tab>_<row>_<col>`), or `WITHOUT_CELL_<alias>` when it has no shown cell. */
   commentKeys(): Record<string, string> {
     return this.comments.keys(this.positions(), this.tabIds);
+  }
+
+  /**
+   * The `<tab>_<row>_<col>` a comment key names, older order-based and
+   * two-part keys included, read as anchoring reads it; null when it names none.
+   */
+  cellKey(key: string): string | null {
+    const cell = parseKey(key, this.tabIds);
+    return cell && this.tabIds.includes(cell.tab)
+      ? `${cell.tab}_${cell.r}_${cell.c}`
+      : null;
   }
 
   /** Listens for changes that can move comment threads; returns a function that stops listening. */

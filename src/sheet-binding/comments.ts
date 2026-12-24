@@ -30,7 +30,7 @@ const detachedKey = (alias: string) => `WITHOUT_CELL_${alias}`;
  * order given, a prefix that is no tab ID but a whole number names the tab at
  * that position, and a two-part `<row>_<col>` names the first tab.
  */
-function parseKey(
+export function parseKey(
   key: string,
   tabs?: readonly TabId[],
 ): { tab: string; r: number; c: number } | null {

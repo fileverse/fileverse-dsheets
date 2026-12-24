@@ -20,7 +20,11 @@ vi.mock('../constants/shared-constants', () => ({
     width: null,
   },
 }));
-import { setCommentMarkers, threadRefs } from './store-comments';
+import {
+  placeStoreThreads,
+  setCommentMarkers,
+  threadRefs,
+} from './store-comments';
 
 const sheets = () => [
   {
@@ -69,5 +73,49 @@ describe('comments in store mode', () => {
       { aliases: ['c2'], key: 's1_1_1' },
       { aliases: ['c3'], key: 'WITHOUT_CELL_3' },
     ]);
+  });
+
+  // `cellKey` as the binding answers it: tab s2 is second in the tab order.
+  const cellKey = (key: string) =>
+    ({ '1_0_1': 's2_0_1', s1_0_0: 's1_0_0', '0_0_0': 's1_0_0' })[key] ?? null;
+
+  it('a thread with no anchor and an older key is listed on the cell that key names', () => {
+    const placed = placeStoreThreads(
+      { '1_0_1': { id: 'c1', key: '1_0_1' } },
+      {},
+      cellKey,
+    );
+    expect(placed).toEqual({ s2_0_1: { id: 'c1', key: 's2_0_1' } });
+  });
+
+  it("an anchored thread is listed where its anchor is, not on its key's cell", () => {
+    expect(
+      placeStoreThreads(
+        { '0_0_0': { id: 'c1', key: '0_0_0' } },
+        { c1: 's1_4_0' },
+        cellKey,
+      ),
+    ).toEqual({ s1_4_0: { id: 'c1', key: 's1_4_0' } });
+  });
+
+  it("a current key keeps its cell over an older key's thread, whichever comes first", () => {
+    const legacy = { id: 'old', key: '0_0_0' };
+    const current = { id: 'new', key: 's1_0_0' };
+    for (const data of [
+      { '0_0_0': legacy, s1_0_0: current },
+      { s1_0_0: current, '0_0_0': legacy },
+    ])
+      expect(placeStoreThreads(data, {}, cellKey)).toEqual({
+        s1_0_0: current,
+        '0_0_0': legacy,
+      });
+  });
+
+  it('a detached thread and a key naming no cell stay as they are', () => {
+    const data = {
+      WITHOUT_CELL_c1: { id: 'c1', key: 'WITHOUT_CELL_c1' },
+      nowhere: { id: 'c2', key: 'nowhere' },
+    };
+    expect(placeStoreThreads(data, {}, cellKey)).toEqual(data);
   });
 });

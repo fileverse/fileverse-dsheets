@@ -34,11 +34,10 @@ import { CommentsContent } from './components/comments/comment-sidebar';
 import { setEnsResolutionUrl } from './components/comments/ens/ens-cache';
 import { CommentsConfig } from './types/comments';
 import {
-  applyCommentAnchorMap,
   applyYdocCommentAnchors,
   getCommentAnchorsYMap,
 } from './utils/comment-anchors-ydoc';
-import { setCommentMarkers } from './utils/store-comments';
+import { placeStoreThreads, setCommentMarkers } from './utils/store-comments';
 import { SmartContractModal } from './components/smart-contract/smart-contract-modal';
 import { SmartContractListView } from './components/smart-contract/smart-contract-view-list';
 import { SmartContractReadingIntro } from './components/smart-contract/smart-contract-reading-intro';
@@ -194,9 +193,10 @@ const EditorContent = ({
   const anchoredCommentsData = useMemo(
     () =>
       storeBinding
-        ? applyCommentAnchorMap(
-            commentsConfig?.commentsData ?? {},
+        ? placeStoreThreads(
+            commentsConfig?.commentsData,
             storeBinding.commentKeys(),
+            (key) => storeBinding.cellKey(key),
           )
         : applyYdocCommentAnchors(
             commentsConfig?.commentsData,
@@ -214,7 +214,8 @@ const EditorContent = ({
 
   // Store mode: comment markers are drawn from where threads sit now, after
   // every anchor or order change and every read-back.
-  const allowCommentMarkers = !!commentsConfig && !commentsConfig.disabled;
+  // `disabled` comments are read-only, not hidden: v1 keeps their markers.
+  const allowCommentMarkers = !!commentsConfig;
   useEffect(() => {
     if (!storeBinding) return;
     storeBinding.decorate((draft) =>
