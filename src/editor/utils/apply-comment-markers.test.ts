@@ -15,6 +15,7 @@ vi.mock('../constants/shared-constants', () => ({
 }));
 import {
   applyCommentMarkers,
+  restampV1CommentMarkers,
   stampLiveCommentMarkers,
 } from './apply-comment-markers';
 import { ySheetArrayToPlain } from './update-ydoc';
@@ -109,5 +110,49 @@ describe('applyCommentMarkers (B4)', () => {
       expect.any(Function),
       { noHistory: true },
     ]);
+  });
+});
+
+describe('restampV1CommentMarkers', () => {
+  // A store sheet after a row was inserted above the thread: the store put the
+  // marker on row 2, while the thread's key still names row 1.
+  const run = (sheetMode: 'v1' | 'store' | 'locked') => {
+    const ctx: any = {
+      luckysheetfile: [
+        { id: 's', data: [[null], [null], [{ v: 'x', ps: {} }]] },
+      ],
+    };
+    const done = restampV1CommentMarkers({
+      sheetMode,
+      setContext: (recipe) => recipe(ctx),
+      commentData: { s_1_0: { id: 'c1', key: 's_1_0' } },
+      allowComments: true,
+    });
+    const marked = ctx.luckysheetfile[0].data.flatMap(
+      (row: any[], r: number) => (row[0]?.ps ? [r] : []),
+    );
+    return { done, marked };
+  };
+
+  it.each(['store', 'locked'] as const)(
+    "leaves a %s sheet's markers alone and asks for no retry",
+    (mode) => {
+      expect(run(mode)).toEqual({ done: true, marked: [2] });
+    },
+  );
+
+  it('stamps a v1 sheet from the comment keys', () => {
+    expect(run('v1')).toEqual({ done: true, marked: [1] });
+  });
+
+  it('asks for a retry on a v1 sheet whose workbook is not mounted', () => {
+    expect(
+      restampV1CommentMarkers({
+        sheetMode: 'v1',
+        setContext: undefined,
+        commentData: { s_1_0: {} },
+        allowComments: true,
+      }),
+    ).toBe(false);
   });
 });
