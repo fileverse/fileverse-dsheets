@@ -62,6 +62,15 @@ describe('comment anchors', () => {
     expect([...a.events, ...b.events]).toEqual([]);
   });
 
+  it('names the cell of an older order-based or two-part key by tab ID, as anchoring does', async () => {
+    const { a } = await makeBoundPair();
+    expect(a.binding.cellKey('0_3_2')).toBe(`${TAB}_3_2`);
+    expect(a.binding.cellKey('3_2')).toBe(`${TAB}_3_2`);
+    expect(a.binding.cellKey(`${TAB}_3_2`)).toBe(`${TAB}_3_2`);
+    expect(a.binding.cellKey('9_0_0')).toBeNull();
+    expect(a.binding.cellKey('WITHOUT_CELL_c1')).toBeNull();
+  });
+
   it("an anchor already written, or a key that names no cell, is not written; a thread's other alias gets the anchor it already has", async () => {
     const { a } = await makeBoundPair();
     a.binding.anchorComments([{ aliases: ['c1'], key: `${TAB}_2_0` }]);

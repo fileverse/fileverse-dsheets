@@ -62,11 +62,10 @@ import { detachWorkbookData } from '../utils/detach-workbook-data';
 import { getWorkbookControlItems } from './editor-workbook-controls';
 import { applyCommentAnchorMove } from '../utils/comment-anchor-history';
 import {
-  applyCommentAnchorMap,
   applyYdocCommentAnchors,
   writeCommentAnchorsToYdoc,
 } from '../utils/comment-anchors-ydoc';
-import { threadRefs } from '../utils/store-comments';
+import { placeStoreThreads, threadRefs } from '../utils/store-comments';
 import {
   bindingMountKey,
   syncEditorDataBlocks,
@@ -259,7 +258,9 @@ const EditorWorkbookComponent: React.FC<EditorWorkbookProps> = ({
       const key = `${sheetId}_${row}_${col}`;
       const binding = storeBindingRef.current;
       const commentsData = binding
-        ? applyCommentAnchorMap(cfg.commentsData ?? {}, binding.commentKeys())
+        ? placeStoreThreads(cfg.commentsData, binding.commentKeys(), (k) =>
+            binding.cellKey(k),
+          )
         : applyYdocCommentAnchors(cfg.commentsData, ydocRef.current, dsheetId);
       const comment = commentsData[key];
       return (

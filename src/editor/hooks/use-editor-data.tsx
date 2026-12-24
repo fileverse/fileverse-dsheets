@@ -15,7 +15,7 @@ import { readBootstrapSheets } from '../utils/bootstrap-sheets';
 import type { SheetMode } from '../utils/sheet-mode';
 import {
   applyCommentMarkers,
-  stampLiveCommentMarkers,
+  restampV1CommentMarkers,
 } from '../utils/apply-comment-markers';
 import {
   applyYdocCommentAnchors,
@@ -107,20 +107,19 @@ export const useEditorData = (
     [dsheetId, ydocRef],
   );
 
-  const restampCommentMarkers = useCallback((): boolean => {
-    const anchored = commentsForMarkers();
-    const allow = allowCommentsRef.current;
-    const skipEmpty = !anchored || Object.keys(anchored).length === 0;
-    const setContext = sheetEditorRef?.current?.getWorkbookSetContext?.();
-    const appliedLive = typeof setContext === 'function';
-    if (skipEmpty) return appliedLive;
-    if (!appliedLive) return false;
-    // Overlay only: mutate `ps` on the live Immer draft. Never replace
-    // luckysheetfile / currentDataRef or remount — that rewrites cell data
-    // after row/column drag and duplicates or drops values.
-    stampLiveCommentMarkers(setContext, anchored, allow);
-    return true;
-  }, [commentsForMarkers, sheetEditorRef]);
+  // Overlay only: mutates `ps` on the live Immer draft. Never replace
+  // luckysheetfile / currentDataRef or remount — that rewrites cell data
+  // after row/column drag and duplicates or drops values.
+  const restampCommentMarkers = useCallback(
+    (): boolean =>
+      restampV1CommentMarkers({
+        sheetMode,
+        setContext: sheetEditorRef?.current?.getWorkbookSetContext?.(),
+        commentData: commentsForMarkers(),
+        allowComments: allowCommentsRef.current,
+      }),
+    [commentsForMarkers, sheetEditorRef, sheetMode],
+  );
 
   const { handleLiveQuery, initialiseLiveQueryData } = useLiveQuery(
     sheetEditorRef,
