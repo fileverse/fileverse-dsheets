@@ -19,6 +19,7 @@ import {
   type ExcelDefinedNameEntry,
 } from './xlsx-defined-names';
 import { normalizeXlsxNamespaces } from './xlsx-normalize-namespaces';
+import { hiddenFlags } from './sheet-visibility';
 
 /**
  * Pure xlsx parse/decorate/compact pipeline. No DOM, no React, no Yjs, no UI —
@@ -716,6 +717,8 @@ export async function parseXlsxWorkbook(
   > = {};
   /** Formula cells whose cached result is a number (a date is one too). */
   const numericFormulasBySheet: Record<number, Set<string>> = {};
+  /** Tab positions of hidden and very hidden sheets. */
+  const hiddenSheets = new Set<number>();
   // Raw image data keyed by 0-based sheet index.
   // Pixel positions are deferred to sheets.map where FortuneSheet
   // column/row dimensions are available.
@@ -729,6 +732,10 @@ export async function parseXlsxWorkbook(
       string,
       { linkType: string; linkAddress: string }[]
     > = {};
+
+    if (ws.state === 'hidden' || ws.state === 'veryHidden') {
+      hiddenSheets.add(idx);
+    }
 
     // Freeze panes from worksheet views
     const views = ws.views;
@@ -957,6 +964,7 @@ export async function parseXlsxWorkbook(
       sheet.id = generateImportSheetId();
       generatedSheetIds.push(sheet.id);
     }
+    if (hiddenSheets.has(sheetIndex)) sheet.hide = 1;
     // Attach freeze pane info
     if (frozenBySheet[sheetIndex]) {
       sheet.frozen = frozenBySheet[sheetIndex];
@@ -1282,6 +1290,12 @@ export async function parseXlsxWorkbook(
     compactImportedSheetFormatting(sheet);
 
     return sheet;
+  });
+
+  // A file with every tab hidden still has to open on one.
+  const hidden = hiddenFlags(sheets);
+  sheets.forEach((sheet, i) => {
+    if (!hidden[i]) delete sheet.hide;
   });
 
   return {

@@ -6,6 +6,8 @@ import { Workbook as ExcelJSWorkbook } from 'exceljs';
 import { applyBordersToWorksheet } from './xlsx-border-utils';
 import { addFortuneImagesToWorksheet } from './xlsx-image-utils';
 import { withShownCryptoAmounts } from './xlsx-crypto-cells';
+import { hiddenFlags } from './sheet-visibility';
+import { hideOdsSheets } from './ods-hidden-sheets';
 import { exportConditionalFormatting } from './xlsx-cf-export-utils';
 import { patchXlsxCf, type SheetCfPatch } from './xlsx-cf-postprocess';
 import {
@@ -456,6 +458,15 @@ export const buildWorkbookFile = async (
     XLSXUtil.book_append_sheet(sheetJsWorkbook, worksheet, subSheetName);
   });
 
+  // For XLSX: the ExcelJS pass below keeps the state this writes.
+  const hiddenTabs = hiddenFlags(sheetWithData);
+  sheetJsWorkbook.Workbook = {
+    ...sheetJsWorkbook.Workbook,
+    Sheets: hiddenTabs.map((hidden) => ({
+      Hidden: hidden ? 1 : 0,
+    })),
+  };
+
   // ODS: SheetJS can write OpenDocument directly. Skip the ExcelJS pass
   // (validations / CF / images) — those are XLSX-specific today.
   if (format === 'ods') {
@@ -465,7 +476,8 @@ export const buildWorkbookFile = async (
       compression: true,
     });
     return {
-      data: toBytes(odsBuffer),
+      // SheetJS writes no hidden state into ODS.
+      data: await hideOdsSheets(toBytes(odsBuffer), hiddenTabs),
       mimeType: 'application/vnd.oasis.opendocument.spreadsheet',
       extension: 'ods',
     };
