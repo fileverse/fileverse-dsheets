@@ -6,6 +6,7 @@ import {
   handleContextMenu,
   handleRowHeaderMouseDown,
   handleRowSizeHandleMouseDown,
+  handleRowSizeHandleDoubleClick,
   fixRowStyleOverflowInFreeze,
   handleRowFreezeHandleMouseDown,
   getSheetIndex,
@@ -252,6 +253,22 @@ const RowHeader: React.FC = () => {
       e.stopPropagation();
     },
     [refs.cellArea, refs.globalCache, refs.workbookContainer, setContext],
+  );
+
+  const onRowSizeHandleDoubleClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
+      const { nativeEvent } = e;
+      setContext((draftCtx) => {
+        handleRowSizeHandleDoubleClick(
+          draftCtx,
+          refs.globalCache,
+          nativeEvent,
+          containerRef.current!,
+        );
+      });
+      e.stopPropagation();
+    },
+    [refs.globalCache, setContext],
   );
 
   const onRowFreezeHandleMouseDown = useCallback(
@@ -502,6 +519,7 @@ const RowHeader: React.FC = () => {
         className="fortune-rows-change-size"
         ref={rowChangeSizeRef}
         onMouseDown={onRowSizeHandleMouseDown}
+        onDoubleClick={onRowSizeHandleDoubleClick}
         style={{
           top: hoverLocation.row - 3 + (hoverInFreeze ? context.scrollTop : 0),
           opacity: context.luckysheet_rows_change_size ? 1 : 0,

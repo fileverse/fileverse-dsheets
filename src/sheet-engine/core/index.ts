@@ -44,16 +44,21 @@ export {
   handleColSizeHandleMouseDown,
   handleColSizeHandleDoubleClick,
   handleRowSizeHandleMouseDown,
+  handleRowSizeHandleDoubleClick,
   handleColFreezeHandleMouseDown,
   handleRowFreezeHandleMouseDown,
   describeMatchedShortcut,
   isBrowserZoomShortcut,
   isOpenShortcutsModalShortcut,
   isFormulaListShortcut,
+  isInCellLineBreakKey,
 } from './events';
 
 // locale
 export * from './locale';
+
+// row height
+export { fitRowsToContent, getFitRowHeight } from './modules/fit-row-height';
 
 // modules
 export {

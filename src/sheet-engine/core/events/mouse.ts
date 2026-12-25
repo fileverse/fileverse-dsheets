@@ -86,6 +86,7 @@ import {
   onSearchDialogMoveEnd,
 } from '../modules/searchReplace';
 import { getColumnAutoFitWidth } from '../paste-helpers/calculate-range-cell-size';
+import { fitRowsToContent } from '../modules/fit-row-height';
 
 let mouseWheelUniqueTimeout: ReturnType<typeof setTimeout>;
 let scrollLockTimeout: ReturnType<typeof setTimeout>;
@@ -4259,6 +4260,16 @@ export function handleOverlayMouseUp(
     */
 
   // 改变行高
+  // A press and release without movement (each half of a double-click) is not a
+  // resize.
+  if (
+    ctx.luckysheet_rows_change_size &&
+    e.pageY === globalCache.rowResizePressPageY
+  ) {
+    delete globalCache.rowResizeLiveBottomPx;
+    ctx.luckysheet_rows_change_size = false;
+  }
+
   if (ctx.luckysheet_rows_change_size) {
     delete globalCache.rowResizeLiveBottomPx;
     ctx.luckysheet_rows_change_size = false;
@@ -5577,6 +5588,41 @@ export function handleColSizeHandleDoubleClick(
   e.stopPropagation();
 }
 
+export function handleRowSizeHandleDoubleClick(
+  ctx: Context,
+  globalCache: GlobalCache,
+  e: MouseEvent,
+  headerContainer: HTMLDivElement,
+) {
+  if (ctx.isFlvReadOnly) return;
+
+  const mouseY =
+    e.pageY - headerContainer.getBoundingClientRect().top - window.scrollY;
+  const freeze = globalCache.freezen?.[ctx.currentSheetId];
+  const { y } = fixPositionOnFrozenCells(
+    freeze,
+    0,
+    mouseY + ctx.scrollTop,
+    0,
+    mouseY,
+  );
+  const rowIndex = rowLocation(y, ctx.visibledatarow)[2];
+
+  const selections =
+    ctx.luckysheet_select_save?.filter((select) => select.row_select) ?? [];
+  const inSelection = selections.some(
+    ({ row }) => rowIndex >= row[0] && rowIndex <= row[1],
+  );
+  fitRowsToContent(
+    ctx,
+    inSelection
+      ? selections.flatMap(({ row }) => _.range(row[0], row[1] + 1))
+      : [rowIndex],
+  );
+
+  e.stopPropagation();
+}
+
 export function handleRowSizeHandleMouseDown(
   ctx: Context,
   globalCache: GlobalCache,
@@ -5621,6 +5667,7 @@ export function handleRowSizeHandleMouseDown(
   const row_index = row_location[2];
 
   delete globalCache.rowResizeLiveBottomPx;
+  globalCache.rowResizePressPageY = e.pageY;
   ctx.luckysheet_rows_change_size = true;
   ctx.luckysheet_scroll_status = true;
   globalCache.rowResizeLiveBottomPx = row;

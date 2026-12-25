@@ -7,6 +7,7 @@ export {
   isBrowserZoomShortcut,
   isOpenShortcutsModalShortcut,
   isFormulaListShortcut,
+  isInCellLineBreakKey,
 } from './keyboard-shortcut-utils';
 
 export {
@@ -23,6 +24,7 @@ export {
   handleColSizeHandleMouseDown,
   handleColSizeHandleDoubleClick,
   handleRowSizeHandleMouseDown,
+  handleRowSizeHandleDoubleClick,
   handleColFreezeHandleMouseDown,
   handleRowFreezeHandleMouseDown,
 } from './mouse';

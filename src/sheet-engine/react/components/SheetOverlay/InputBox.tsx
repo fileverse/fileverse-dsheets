@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-non-null-asserted-optional-chain */
 import {
+  isInCellLineBreakKey,
   cancelNormalSelected,
   getCellValue,
   getInlineStringHTML,
@@ -1875,9 +1876,16 @@ const InputBox: React.FC = () => {
         });
         e.preventDefault();
       } else if (e.key === 'Enter' && context.luckysheetCellUpdate.length > 0) {
-        if (e.altKey) {
-          // In-cell line break: Alt+Enter (Win) / Ctrl+Option+Return (Mac).
-          // Cmd/Ctrl+Enter (fill range) must bubble to the workbook handler.
+        const [editRow, editCol] = context.luckysheetCellUpdate;
+        if (
+          isInCellLineBreakKey(
+            e,
+            context.luckysheet_select_save,
+            getFlowdata(context)?.[editRow]?.[editCol],
+          )
+        ) {
+          // In-cell line break: Alt/Option+Enter, or Cmd/Ctrl+Enter on one cell.
+          // Cmd/Ctrl+Enter on a range (fill) must bubble to the workbook handler.
           e.preventDefault();
           // Match Space behavior in multiline mode too: link the token before caret first.
           autoLinkUrlsInEditorRef.current('commit', {
