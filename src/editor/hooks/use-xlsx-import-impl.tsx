@@ -6,6 +6,7 @@ import { Sheet, WorkbookInstance } from '@sheet-engine/react';
 import { migrateSheetFactoryForImport } from '../utils/migrate-new-yjs';
 import { importTarget } from '../utils/import-target';
 import { markImportFailureShown } from '../utils/import-failure';
+import { firstShownPosition } from '../utils/sheet-visibility';
 import { ySheetArrayToPlain } from '../utils/update-ydoc';
 import {
   parseXlsxWorkbook,
@@ -281,7 +282,7 @@ export async function runXlsxFileUpload(
         usedNames.add(sheet.name);
       });
     }
-    const [added] = binding.importSheets(sheets as never, {
+    const tabs = binding.importSheets(sheets as never, {
       replace,
       names: excelEntriesToDefinedNames(
         parsed.definedNameEntries ?? [],
@@ -289,6 +290,8 @@ export async function runXlsxFileUpload(
       ) as never,
     });
     await binding.idle();
+    // The new tabs come back in tab order.
+    const added = tabs[firstShownPosition(sheets)];
     if (added) sheetEditorRef.current?.activateSheet({ id: added });
     setTimeout(() => {
       handleContentPortal?.();
