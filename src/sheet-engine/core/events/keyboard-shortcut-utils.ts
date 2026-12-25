@@ -444,3 +444,22 @@ export function describeMatchedShortcut(e: KeyboardEvent): string | null {
   if (isOpenShortcutsModalShortcut(e)) return 'shortcuts-modal';
   return null;
 }
+
+/**
+ * Enter pressed in the cell editor that adds a line break. Cmd/Ctrl+Enter does
+ * so only when one cell is selected; with more it fills the range.
+ */
+export function isInCellLineBreakKey(
+  e: Pick<KeyboardEvent, 'altKey' | 'metaKey' | 'ctrlKey' | 'shiftKey'>,
+  selections: { row: number[]; column: number[] }[] | undefined,
+  activeCell?: { mc?: { rs?: number; cs?: number } } | null,
+): boolean {
+  if (e.altKey) return true;
+  if (!(e.metaKey || e.ctrlKey) || e.shiftKey) return false;
+  if (selections?.length !== 1) return false;
+  const [{ row, column }] = selections;
+  return (
+    row[1] - row[0] + 1 <= (activeCell?.mc?.rs ?? 1) &&
+    column[1] - column[0] + 1 <= (activeCell?.mc?.cs ?? 1)
+  );
+}

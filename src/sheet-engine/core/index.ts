@@ -50,6 +50,7 @@ export {
   isBrowserZoomShortcut,
   isOpenShortcutsModalShortcut,
   isFormulaListShortcut,
+  isInCellLineBreakKey,
 } from './events';
 
 // locale

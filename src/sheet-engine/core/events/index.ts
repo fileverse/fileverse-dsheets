@@ -7,6 +7,7 @@ export {
   isBrowserZoomShortcut,
   isOpenShortcutsModalShortcut,
   isFormulaListShortcut,
+  isInCellLineBreakKey,
 } from './keyboard-shortcut-utils';
 
 export {
