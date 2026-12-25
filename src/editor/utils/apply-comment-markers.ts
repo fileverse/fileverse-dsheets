@@ -1,4 +1,5 @@
 import { CELL_COMMENT_DEFAULT_VALUE } from '../constants/shared-constants';
+import type { SheetMode } from './sheet-mode';
 
 type CommentData = object | null | undefined;
 
@@ -173,4 +174,30 @@ export const stampLiveCommentMarkers = (
     },
     { noHistory: true },
   );
+};
+
+/**
+ * Restamps a v1 sheet's markers from `commentData`; returns false when the
+ * workbook is not mounted yet, so the caller retries. A store sheet's markers
+ * follow its own anchors: the v1 keys still name the cell a comment was made
+ * on, so stamping them would undo every row or column move.
+ */
+export const restampV1CommentMarkers = ({
+  sheetMode,
+  setContext,
+  commentData,
+  allowComments,
+}: {
+  sheetMode: SheetMode;
+  setContext: Parameters<typeof stampLiveCommentMarkers>[0] | undefined;
+  commentData: CommentData;
+  allowComments: boolean | undefined;
+}): boolean => {
+  if (sheetMode !== 'v1') return true;
+  if (typeof setContext !== 'function') return false;
+  // Empty commentData is "not loaded yet": nothing to stamp.
+  if (commentData && Object.keys(commentData).length > 0) {
+    stampLiveCommentMarkers(setContext, commentData, allowComments);
+  }
+  return true;
 };
