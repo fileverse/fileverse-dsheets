@@ -44,6 +44,7 @@ export {
   handleColSizeHandleMouseDown,
   handleColSizeHandleDoubleClick,
   handleRowSizeHandleMouseDown,
+  handleRowSizeHandleDoubleClick,
   handleColFreezeHandleMouseDown,
   handleRowFreezeHandleMouseDown,
   describeMatchedShortcut,
@@ -55,6 +56,9 @@ export {
 
 // locale
 export * from './locale';
+
+// row height
+export { fitRowsToContent, getFitRowHeight } from './modules/fit-row-height';
 
 // modules
 export {

@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/control-has-associated-label */
-import { getFlowdata, locale, api } from '@sheet-engine/core';
+import { locale, api, fitRowsToContent } from '@sheet-engine/core';
 import {
   Button,
   RadioGroup,
@@ -21,28 +21,6 @@ export const ResetRowHeight: React.FC = () => {
 
   const [radioValue, setRadioValue] = useState('number');
   const [numberValue, setNumberValue] = useState(19);
-
-  const getMaxRowHeight = (row: number) => {
-    const data = getFlowdata(context);
-    const defaultHeight = context.defaultrowlen || 19;
-    let maxHeight = defaultHeight;
-    if (!data?.[row]) return maxHeight;
-
-    for (let col = 0; col < data[row].length; col += 1) {
-      const cell = data[row][col];
-      if (!cell) continue;
-      const raw = typeof cell === 'string' ? cell : cell.v || cell.m;
-      if (_.isNil(raw)) continue;
-      const text = String(raw);
-      const lines = text.split('\n').length;
-      const approxHeight = Math.max(defaultHeight, Math.ceil(lines * 19));
-      if (approxHeight > maxHeight) {
-        maxHeight = approxHeight;
-      }
-    }
-
-    return maxHeight;
-  };
 
   return (
     <div id="fortune-split-column">
@@ -119,17 +97,12 @@ export const ResetRowHeight: React.FC = () => {
               });
             } else {
               setContext((draftCtx) => {
-                const rowHeightList: Record<string, number> = {};
-                _.forEach(draftCtx.luckysheet_select_save, (section) => {
-                  for (
-                    let rowNum = section.row[0];
-                    rowNum <= section.row[1];
-                    rowNum += 1
-                  ) {
-                    rowHeightList[rowNum] = getMaxRowHeight(rowNum);
-                  }
-                });
-                api.setRowHeight(draftCtx, rowHeightList, {}, true);
+                fitRowsToContent(
+                  draftCtx,
+                  _.flatMap(draftCtx.luckysheet_select_save, ({ row }) =>
+                    _.range(row[0], row[1] + 1),
+                  ),
+                );
                 draftCtx.contextMenu = {};
               });
             }

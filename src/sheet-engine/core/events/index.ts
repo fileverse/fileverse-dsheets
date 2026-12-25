@@ -24,6 +24,7 @@ export {
   handleColSizeHandleMouseDown,
   handleColSizeHandleDoubleClick,
   handleRowSizeHandleMouseDown,
+  handleRowSizeHandleDoubleClick,
   handleColFreezeHandleMouseDown,
   handleRowFreezeHandleMouseDown,
 } from './mouse';

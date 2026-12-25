@@ -451,6 +451,8 @@ export type GlobalCache = {
   colResizeLiveRightPx?: number;
   /** Live row bottom edge (px) while dragging row resize; not in Immer context. */
   rowResizeLiveBottomPx?: number;
+  /** Pointer `pageY` at the press on a row resize border. */
+  rowResizePressPageY?: number;
 };
 
 export type SingleRange = { row: number[]; column: number[] };

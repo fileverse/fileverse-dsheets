@@ -71,7 +71,7 @@ import { spillSortResult } from './sort';
 // let rangedrag_row_start = false;
 
 /** Extra px below measured text for auto row height (wrap + multiline edits). */
-const AUTO_ROW_HEIGHT_VERTICAL_PADDING = 8;
+export const AUTO_ROW_HEIGHT_VERTICAL_PADDING = 8;
 
 /**
  * Recompute auto row height for one row from wrap/inline cells; updates cfg.rowlen and ctx.config.
