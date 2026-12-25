@@ -61,7 +61,7 @@ import {
 } from './validation';
 import { parseCryptoShown } from '../../formula-parser/helper/crypto-unit';
 import { storeCryptoResult } from './formula-common';
-import { getCellTextInfo } from './text';
+import { getCellTextInfo, clearMeasureTextCache } from './text';
 import { locale } from '../locale';
 import { spillSortResult } from './sort';
 
@@ -71,10 +71,69 @@ import { spillSortResult } from './sort';
 // let rangedrag_row_start = false;
 
 /** Extra px below measured text for auto row height (wrap + multiline edits). */
-export const AUTO_ROW_HEIGHT_VERTICAL_PADDING = 8;
+const AUTO_ROW_HEIGHT_VERTICAL_PADDING = 8;
+
+export function isWrapOrInlineCell(cell: Cell | null | undefined) {
+  // Import saves `tb` as a number.
+  return String(cell?.tb) === '2' || isInlineStringCell(cell);
+}
 
 /**
- * Recompute auto row height for one row from wrap/inline cells; updates cfg.rowlen and ctx.config.
+ * Single-line text in the default font fits the default row height, although
+ * measuring it with padding comes out a few pixels taller.
+ */
+function canExceedDefaultHeight(ctx: Context, cell: Cell) {
+  return (
+    isWrapOrInlineCell(cell) ||
+    Number(cell.fs ?? 0) > ctx.defaultFontSize ||
+    normalizedCellAttr(cell, 'tr') !== '0' ||
+    Number(cell.rt ?? 0) !== 0
+  );
+}
+
+/** Height in unzoomed px that shows the content of a row's cells. */
+export function measureRowHeight(
+  ctx: Context,
+  r: number,
+  rowData: CellMatrix[number],
+  canvas: CanvasRenderingContext2D,
+  { skipMerged = false } = {},
+): number {
+  const zoom = ctx.zoomRatio;
+  let height = ctx.defaultrowlen;
+
+  // The cache is keyed by cell position only, so it may hold another width.
+  clearMeasureTextCache();
+  for (let c = 0; c < rowData.length; c += 1) {
+    const cell = rowData[c];
+    if (!cell || (skipMerged && cell.mc)) continue;
+    if (!canExceedDefaultHeight(ctx, cell)) continue;
+
+    const cellWidth = (ctx.config.columnlen?.[c] ?? ctx.defaultcollen) * zoom;
+    // The last argument makes the text measure in the cell's own font.
+    const textInfo = getCellTextInfo(
+      cell,
+      canvas,
+      ctx,
+      { r, c, cellWidth },
+      ctx,
+    );
+    if (textInfo) {
+      height = Math.max(
+        height,
+        Math.ceil(
+          textInfo.textHeightAll / zoom + AUTO_ROW_HEIGHT_VERTICAL_PADDING,
+        ),
+      );
+    }
+  }
+  clearMeasureTextCache();
+
+  return height;
+}
+
+/**
+ * Recompute auto row height for one row; updates cfg.rowlen and ctx.config.
  * Used from updateCell and deleteSelectedCellText (bulk clear).
  */
 export function recalcAutoRowHeightForRow(
@@ -90,27 +149,7 @@ export function recalcAutoRowHeightForRow(
   if (cfg.customHeight?.[r]) return;
 
   const { defaultrowlen } = ctx;
-  let nextRowLen = defaultrowlen;
-  const rowData = d[r] || [];
-
-  for (let col = 0; col < rowData.length; col += 1) {
-    const rowCell = rowData[col];
-    if (!rowCell) continue;
-    if (!(rowCell?.tb === '2' || isInlineStringCell(rowCell))) continue;
-
-    const cellWidth = cfg.columnlen?.[col] || ctx.defaultcollen;
-    const textInfo = getCellTextInfo(rowCell as Cell, canvas, ctx, {
-      r,
-      c: col,
-      cellWidth,
-    });
-    if (textInfo) {
-      nextRowLen = Math.max(
-        nextRowLen,
-        textInfo.textHeightAll + AUTO_ROW_HEIGHT_VERTICAL_PADDING,
-      );
-    }
-  }
+  const nextRowLen = measureRowHeight(ctx, r, d[r] || [], canvas);
 
   if (_.isNil(cfg.rowlen)) cfg.rowlen = {};
   if (nextRowLen > defaultrowlen) {
@@ -160,7 +199,9 @@ export function normalizedCellAttr(
     }
   } else if (attr === 'fs') {
     value ||= defaultFontSize.toString();
-  } else if (attr === 'tb' || attr === 'tr') {
+  } else if (attr === 'tb') {
+    value = String(value || '0');
+  } else if (attr === 'tr') {
     value ||= '0';
   }
 
@@ -2017,12 +2058,16 @@ export function updateCell(
     // oldValue = cell before this edit. When content is deleted, new cell may be empty;
     // still recompute row height if the previous cell had wrap (tb "2") or inlineStr.
     const prevHadWrapOrInline =
-      (oldValue?.tb === '2' && !_.isNil(oldValue?.v) && oldValue?.v !== '') ||
+      (isWrapOrInlineCell(oldValue) &&
+        !_.isNil(oldValue?.v) &&
+        oldValue?.v !== '') ||
       isInlineStringCell(oldValue);
 
     const newCell = d[r][c];
     const newHasWrapOrInline =
-      (newCell?.tb === '2' && !_.isNil(newCell?.v) && newCell?.v !== '') ||
+      (isWrapOrInlineCell(newCell) &&
+        !_.isNil(newCell?.v) &&
+        newCell?.v !== '') ||
       isInlineStringCell(newCell);
 
     if (

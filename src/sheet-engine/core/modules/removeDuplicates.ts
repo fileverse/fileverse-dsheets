@@ -11,7 +11,7 @@ import {
   isRealNull,
 } from '..';
 import { locale } from '../locale';
-import { recalcAutoRowHeightForRow } from './cell';
+import { isWrapOrInlineCell, recalcAutoRowHeightForRow } from './cell';
 import { delFunctionGroup } from './formula';
 import { isInlineStringCell } from './inline-string';
 import { clearCellError } from './error-state-helpers';
@@ -393,7 +393,7 @@ function clearAnalyzedCellsInRows(
       const oldCell = d[row]?.[column];
       const prevHadWrapOrInline =
         oldCell != null &&
-        ((oldCell.tb === '2' &&
+        ((isWrapOrInlineCell(oldCell) &&
           !_.isNil(oldCell.v) &&
           oldCell.v !== '') ||
           isInlineStringCell(oldCell));
@@ -510,7 +510,7 @@ function applyDuplicateRemoval(
       const oldCell = d[row]?.[column];
       const prevHadWrapOrInline =
         oldCell != null &&
-        ((oldCell.tb === '2' &&
+        ((isWrapOrInlineCell(oldCell) &&
           !_.isNil(oldCell.v) &&
           oldCell.v !== '') ||
           isInlineStringCell(oldCell));

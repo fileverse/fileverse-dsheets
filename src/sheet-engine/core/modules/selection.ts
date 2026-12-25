@@ -17,6 +17,7 @@ import {
   mergeBorder,
   mergeMoveMain,
   recalcAutoRowHeightForRow,
+  isWrapOrInlineCell,
   updateCell,
 } from './cell';
 import { isInlineStringCell } from './inline-string';
@@ -2670,7 +2671,7 @@ export function deleteSelectedCellText(ctx: Context): string {
             d[r][c] != null ? (_.cloneDeep(d[r][c]) as any) : null;
           const prevHadWrapOrInline =
             oldCellBefore != null &&
-            ((oldCellBefore.tb === '2' &&
+            ((isWrapOrInlineCell(oldCellBefore) &&
               !_.isNil(oldCellBefore.v) &&
               oldCellBefore.v !== '') ||
               isInlineStringCell(oldCellBefore));

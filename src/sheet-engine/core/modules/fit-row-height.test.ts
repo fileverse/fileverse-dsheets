@@ -8,6 +8,8 @@ import {
   handleRowSizeHandleMouseDown,
 } from '../events/mouse';
 import { fitRowsToContent, getFitRowHeight } from './fit-row-height';
+import { recalcAutoRowHeightForRow } from './cell';
+import { deleteSelectedCellText } from './selection';
 
 beforeAll(() => {
   loadLocale('en');
@@ -31,8 +33,10 @@ const canvas = () => {
     textAlign: 'start',
     measureText: (t: string) => {
       const scale = Number(/(\d+)pt/.exec(c.font)?.[1] ?? 10) / 10;
+      // Courier is wider than the fallback fonts.
+      const charWidth = c.font.includes('Courier') ? 10 : 7;
       return {
-        width: t.length * 7 * scale,
+        width: t.length * charWidth * scale,
         actualBoundingBoxAscent: 10 * scale,
         actualBoundingBoxDescent: 3 * scale,
       };
@@ -136,8 +140,60 @@ describe('getFitRowHeight', () => {
     ).toBeLessThanOrEqual(3);
   });
 
-  it('never goes past the largest height the resize dialog allows', () => {
-    expect(height(makeCtx([[wrapped(LONG.repeat(40))]]))).toBe(545);
+  it("measures with the cell's own font", () => {
+    const courier = { ...wrapped(LONG), ff: 'Courier New' };
+    expect(height(makeCtx([[courier]]))).toBeGreaterThan(
+      height(makeCtx([[wrapped(LONG)]])),
+    );
+  });
+
+  it('wraps imported text, which stores the wrap mode as a number', () => {
+    const imported = { ...wrapped(LONG), tb: 2 };
+    expect(height(makeCtx([[imported]]))).toBe(
+      height(makeCtx([[wrapped(LONG)]])),
+    );
+  });
+
+  it('has no upper limit, like automatic row height', () => {
+    expect(height(makeCtx([[wrapped(LONG.repeat(40))]]))).toBeGreaterThan(545);
+  });
+});
+
+describe('automatic row height after an edit', () => {
+  const recalc = (ctx: any) => {
+    recalcAutoRowHeightForRow(ctx, 0, ctx.luckysheetfile[0].data, canvas());
+    return ctx.config.rowlen[0];
+  };
+  const fitted = (ctx: any) => getFitRowHeight(ctx, 0, canvas());
+
+  it('counts a large font next to the edited wrapped cell', () => {
+    const ctx = makeCtx([[wrapped('a'), plain('Title', { fs: 36 })]]);
+    expect(recalc(ctx)).toBe(fitted(ctx));
+    expect(recalc(ctx)).toBeGreaterThan(40);
+  });
+
+  it("measures with the cell's own font", () => {
+    const ctx = makeCtx([[{ ...wrapped(LONG), ff: 'Courier New' }]]);
+    expect(recalc(ctx)).toBe(fitted(ctx));
+  });
+
+  it('gives the same height at another zoom', () => {
+    const ctx = makeCtx([[wrapped(LONG)]]);
+    ctx.zoomRatio = 2;
+    expect(recalc(ctx)).toBe(fitted(ctx));
+  });
+
+  it('still counts merged wrapped cells', () => {
+    const merged = { ...wrapped(LONG), mc: { r: 0, c: 0, rs: 1, cs: 2 } };
+    expect(recalc(makeCtx([[merged]]))).toBeGreaterThan(60);
+  });
+
+  it('shrinks the row after imported wrapped text is deleted', () => {
+    const ctx = makeCtx([[{ ...wrapped(LONG), tb: 2 }]]);
+    ctx.config.rowlen = { 0: 200 };
+    ctx.luckysheet_select_save = [{ row: [0, 0], column: [0, 0] }];
+    deleteSelectedCellText(ctx);
+    expect(ctx.config.rowlen[0]).toBeUndefined();
   });
 });
 
