@@ -63,10 +63,10 @@ describe('sorting and moving rows on this engine', () => {
     expect(localOrders(a)).toEqual(['rows']);
     for (const engine of [a, b]) {
       expect([0, 1, 2, 3].map((r) => shown(engine, r, 0))).toEqual([
-        '1',
-        '2',
-        '3',
-        '4',
+        1,
+        2,
+        3,
+        4,
       ]);
       expect(shown(engine, 2, 1)).toBe('x3');
       expect(shown(engine, 2, 2)).toBe('=A3*10 -> 30');
@@ -98,11 +98,11 @@ describe('sorting and moving rows on this engine', () => {
     const reopened = await bindEngine(a.doc);
     for (const engine of [a, b, reopened]) {
       expect([0, 1, 2, 3, 4].map((r) => shown(engine, r, 0))).toEqual([
-        '1',
-        '2',
-        '99',
-        '4',
-        '5',
+        1,
+        2,
+        99,
+        4,
+        5,
       ]);
       expect([0, 1, 2, 3, 4].map((r) => shown(engine, r, 2))).toEqual([
         undefined,
@@ -128,7 +128,7 @@ describe('sorting and moving rows on this engine', () => {
     sync();
     await a.binding.idle();
     expect(localOrders(a)).toEqual([]);
-    expect(shown(a, 0, 0)).toBe('1');
+    expect(shown(a, 0, 0)).toBe(1);
     expect(shown(a, 0, 4)).toBe('stays');
     for (const engine of [a, b]) {
       expect(shown(engine, 8, 0)).toBe('=A1 -> 1');

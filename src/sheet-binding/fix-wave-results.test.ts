@@ -238,7 +238,7 @@ describe('the self-check', () => {
       d.luckysheetfile[0].data![0][1]!.v = 10 as never;
     });
     expect(await a.binding.selfCheck()).toBe(1);
-    expect(shown(a, 0, 0)).toBe('2');
+    expect(shown(a, 0, 0)).toBe(2);
     expect(shown(a, 0, 1)).toBe(4);
     a.binding.flushRepairs();
     expect(await stored(a, 0, 1)).toBe(4);

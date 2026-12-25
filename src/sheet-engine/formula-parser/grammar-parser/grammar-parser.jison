@@ -115,6 +115,11 @@ expression
       $$ = yy.evaluateByOperator('^', [$1, $3]);
     }
   | '-' expression {
+      // An error stays the result: -(1/0) is #DIV/0!, not 0.
+      if ($2 instanceof Error) {
+        $$ = $2;
+        return;
+      }
       var n1 = yy.invertNumber($2);
 
       $$ = n1;
@@ -124,6 +129,10 @@ expression
       }
     }
   | '+' expression {
+      if ($2 instanceof Error) {
+        $$ = $2;
+        return;
+      }
       var n1 = yy.toNumber($2);
 
       $$ = n1;

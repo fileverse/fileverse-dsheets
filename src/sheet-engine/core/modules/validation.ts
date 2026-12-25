@@ -25,6 +25,7 @@ export const error = {
   nl: '#NULL!', // 交叉运算符（空格）使用不正确
   sp: '#SPILL!', // 数组范围有其它值
   circ: '#CIRC!', // 循环引用
+  er: '#ERROR!', // formula cannot be parsed
 };
 
 export const errorMessagesFromValue: Record<string, string> = {

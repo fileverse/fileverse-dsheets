@@ -12,9 +12,18 @@ import minus from "./operator/minus";
 import multiply from "./operator/multiply";
 import notEqual from "./operator/not-equal";
 import power from "./operator/power";
+import hyperlink from "./operator/hyperlink";
 import { ERROR_NAME } from "./../error";
+import { firstErrorOf } from "./../helper/error-values";
 
 const availableOperators = Object.create(null);
+
+// An error on either side of one of these is the result, first one wins, as in
+// Google Sheets: =1/0+NA() is #DIV/0!. Functions are left out: ISERROR and
+// IFERROR read their error arguments.
+const ERROR_PASSING_OPERATORS = new Set([
+  "+", "-", "*", "/", "^", "&", "=", "<>", "<", ">", "<=", ">=",
+]);
 
 /**
  * Evaluate values by operator id.git
@@ -28,6 +37,11 @@ export default function evaluateByOperator(operator, params = []) {
 
   if (!availableOperators[operator]) {
     throw Error(ERROR_NAME);
+  }
+
+  if (ERROR_PASSING_OPERATORS.has(operator)) {
+    const passed = firstErrorOf(params);
+    if (passed) return passed;
   }
 
   return availableOperators[operator](...params);
@@ -65,3 +79,4 @@ registerOperation(lessThanOrEqual.SYMBOL, lessThanOrEqual);
 registerOperation(multiply.SYMBOL, multiply);
 registerOperation(notEqual.SYMBOL, notEqual);
 registerOperation(minus.SYMBOL, minus);
+registerOperation(hyperlink.SYMBOL, hyperlink);

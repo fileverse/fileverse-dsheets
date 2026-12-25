@@ -15,6 +15,9 @@ import { ensureSheetFlowdata } from '../api/sheet';
 import { checkCF, getComputeMap } from './ConditionFormat';
 import { getFailureText, validateCellData } from './dataVerification';
 import {
+  AUTO_SCIENTIFIC_FORMAT,
+  needsAutoScientific,
+  roundToFifteenSignificant,
   datenum_local,
   formatScientificForComputedNumber,
   formatMForNumericCellAvoidingGsRules,
@@ -23,6 +26,7 @@ import {
   is_date,
   isCurrencyLikeNumberFormat,
   isSixteenPlusDigitIntegerString,
+  leadingPlusNumber,
   refreshGeneralNumericDisplay,
   shouldUseScientificForComputedNumber,
   update,
@@ -64,6 +68,7 @@ import { storeCryptoResult } from './formula-common';
 import { getCellTextInfo } from './text';
 import { locale } from '../locale';
 import { spillSortResult } from './sort';
+import { isSpacedPercentText, parseTypedPercent } from './percent-entry';
 
 // TODO put these in context ref
 // let rangestart = false;
@@ -122,6 +127,14 @@ export function recalcAutoRowHeightForRow(
   ctx.config = cfg;
 }
 
+/**
+ * Spaces and nothing else, typed into a cell. Google keeps `" "` as text
+ * (LEN is 1, ISBLANK is FALSE); the blank check would drop it.
+ */
+export function isSpaceOnlyText(value: unknown): value is string {
+  return typeof value === 'string' && /^[ \u00a0]+$/.test(value);
+}
+
 export function normalizedCellAttr(
   cell: Cell,
   attr: keyof Cell,
@@ -145,15 +158,37 @@ export function normalizedCellAttr(
     // Spreadsheet-style default alignment:
     // - text: left
     // - number/date-time-like numeric cells: right
-    const isExplicitPlainText = (cell as Cell)?.ct?.fa === '@';
+    // A quote-prefixed cell is text even when it holds digits.
+    const isExplicitPlainText =
+      (cell as Cell)?.ct?.fa === '@' || (cell as Cell)?.qp === 1;
+    // 16+ digits typed as an integer are held as text, so they sit on the left.
+    const isLongDigitText =
+      typeof (cell as Cell)?.v === 'string' &&
+      (cell as Cell).ct?.t !== 'n' &&
+      isSixteenPlusDigitIntegerString((cell as Cell).v);
     const isNumericCell =
       !!cell &&
       !isExplicitPlainText &&
+      !isLongDigitText &&
       ((cell as Cell).ct?.t === 'n' ||
         typeof (cell as Cell).v === 'number' ||
         isRealNum((cell as Cell).v) ||
         isRealNum((cell as Cell).m));
-    const defaultValue = attr === 'ht' ? (isNumericCell ? '2' : '1') : '0';
+    // Google centres TRUE and FALSE.
+    // A boolean in a Plain text cell stays on the left.
+    const isBooleanCell =
+      !!cell &&
+      !isExplicitPlainText &&
+      ((cell as Cell).ct?.t === 'b' || typeof (cell as Cell).v === 'boolean');
+    // Google centres an error, a formula's or typed (#DIV/0!), but a Plain
+    // text cell keeps it on the left.
+    const isFormulaErrorCell =
+      !!cell &&
+      !isExplicitPlainText &&
+      valueIsError(String((cell as Cell).v));
+    const horizontalDefault =
+      isBooleanCell || isFormulaErrorCell ? '0' : isNumericCell ? '2' : '1';
+    const defaultValue = attr === 'ht' ? horizontalDefault : '0';
     value = !_.isNil(value) ? value.toString() : defaultValue;
     if (['0', '1', '2'].indexOf(value.toString()) === -1) {
       value = defaultValue;
@@ -281,6 +316,18 @@ function normalizeEditorChildrenToSpans(editor: HTMLDivElement) {
   editor.innerHTML = out.innerHTML;
 }
 
+// The editor holds a number in plain digits (1e-7 is 0.0000001), as Google does.
+// A number too small to write in 20 decimals keeps its exponent.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function plainNumberText(v: any): any {
+  if (typeof v !== 'number' || !/e/i.test(String(v))) return v;
+  const plain = v.toLocaleString('en-US', {
+    useGrouping: false,
+    maximumFractionDigits: 20,
+  });
+  return Number(plain) === v ? plain : v;
+}
+
 export function getCellValue(
   r: number,
   c: number,
@@ -346,7 +393,7 @@ export function getCellValue(
           (d as Cell).v as any,
         );
       } else {
-        retv = (d as Cell).v;
+        retv = plainNumberText((d as Cell).v);
       }
     } else if (d && d.ct && d.ct.t === 'd') {
       retv = d.m;
@@ -362,6 +409,23 @@ export function getCellValue(
   }
 
   return retv;
+}
+
+// Text held by a quote prefix has no number format (Google shows Automatic),
+// unless the cell is formatted as Plain text, which it keeps.
+// Google keeps a Number format under a typed TRUE or FALSE and draws it in the
+// centre; a percent or other format is dropped, as for typed text.
+function booleanCt(cell: Cell): Cell['ct'] {
+  const fa = cell.ct?.fa;
+  return cell.ct?.t === 'n' && fa && fa !== 'General' && !fa.includes('%')
+    ? { fa, t: 'b' }
+    : { fa: 'General', t: 'b' };
+}
+
+function quotePrefixedCt(cell: Cell): Cell['ct'] {
+  return cell.ct?.fa === '@'
+    ? { fa: '@', t: 's' }
+    : { fa: 'General', t: 's' };
 }
 
 export function setCellValue(
@@ -449,6 +513,17 @@ export function setCellValue(
   }
 
   const cellObj = _.isPlainObject(cell) ? (cell as Cell) : null;
+  // A thousand-grouped number typed into a number-formatted cell is that number
+  // (1,234.5 is 1234.5), shown in the cell's own format.
+  if (
+    typeof vupdate === 'string' &&
+    cellObj?.ct?.t === 'n' &&
+    cellObj.ct.fa !== 'General' &&
+    /^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(vupdate)
+  ) {
+    vupdate = Number(vupdate.replace(/,/g, ''));
+    commaPresent = false;
+  }
   const isTextFormattedCell =
     cellObj != null && (cellObj.ct?.fa === '@' || cellObj.qp === 1);
   if (
@@ -464,11 +539,17 @@ export function setCellValue(
     }
   }
 
-  if (isRealNull(vupdate)) {
+  if (isSpaceOnlyText(vupdate)) vupdate = vupdate.replace(/\u00a0/g, ' ');
+
+  if (isRealNull(vupdate) && !isSpaceOnlyText(vupdate)) {
     if (_.isPlainObject(cell)) {
       delete cell!.m;
       // @ts-ignore
       delete cell.v;
+      // A value cleared over an error is no longer one, and a formula that
+      // returns nothing sits on the left, not on a number format's right edge.
+      if (cell!.ct?.t === 'e') cell!.ct = { ...cell!.ct, t: 'g' };
+      if (!_.isNil(cell!.f) && String(cell!.ht) === '2') delete cell!.ht;
     } else {
       cell = null;
     }
@@ -515,8 +596,16 @@ export function setCellValue(
   }
 
   const vupdateStr = vupdate.toString();
+  let typedPercent: ReturnType<typeof parseTypedPercent> = null;
   const isCryptoResult =
     !_.isNil((cell as Cell).f) && parseCryptoShown(vupdate) != null;
+
+  // The apostrophe belongs to the entry that typed it: a value typed over a
+  // quote-prefixed cell without one is read afresh (True, 1), as in Google.
+  if (cell.qp === 1 && vupdateStr.substr(0, 1) !== "'") {
+    delete cell.qp;
+    cell.ct = cell.ct?.fa === '@' ? cell.ct : { fa: 'General', t: 'g' };
+  }
 
   // A value written over an error is no longer one.
   if (cell.ct?.t === 'e' && !valueIsError(vupdate))
@@ -524,13 +613,10 @@ export function setCellValue(
 
   if (vupdateStr.substr(0, 1) === "'") {
     cell.m = vupdateStr.substr(1);
-    cell.ct = { fa: '@', t: 's' };
+    cell.ct = quotePrefixedCt(cell);
     cell.v = vupdateStr.substr(1);
     cell.qp = 1;
-  } else if (cell.qp === 1) {
-    cell.m = vupdateStr;
-    cell.ct = { fa: '@', t: 's' };
-    cell.v = vupdateStr;
+    if (String(cell.ht) === '2') delete cell.ht;
   } else if (isCryptoResult && cell.ct?.fa !== '@') {
     cell.v = vupdateStr;
     storeCryptoResult(cell);
@@ -539,23 +625,52 @@ export function setCellValue(
     (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')
   ) {
     cell.m = 'TRUE';
-    cell.ct = { fa: 'General', t: 'b' };
+    cell.ct = booleanCt(cell);
     cell.v = true;
+    if (String(cell.ht) === '2') delete cell.ht;
   } else if (
     vupdateStr.toUpperCase() === 'FALSE' &&
     (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')
   ) {
     cell.m = 'FALSE';
-    cell.ct = { fa: 'General', t: 'b' };
+    cell.ct = booleanCt(cell);
     cell.v = false;
+    if (String(cell.ht) === '2') delete cell.ht;
   } else if (
-    vupdateStr.substr(-1) === '%' &&
-    isRealNum(vupdateStr.substring(0, vupdateStr.length - 1)) &&
+    (typedPercent = parseTypedPercent(vupdateStr)) != null &&
     (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')
   ) {
-    cell.ct = { fa: '0%', t: 'n' };
-    cell.v = vupdateStr.substring(0, vupdateStr.length - 1) / 100;
-    cell.m = vupdate;
+    // 0.5% shows 0.50%, (10%) is -10%, 1e2% is 1.00E+00: see percent-entry.ts.
+    const destFa = cell.ct?.t === 'n' ? cell.ct.fa : undefined;
+    const ownFormat = !!destFa && destFa !== 'General';
+    // Google keeps a Number format under 1e2%, and a percent format under (10%).
+    const keepDest =
+      ownFormat &&
+      ((typedPercent.fa === '0.00E+00' && !destFa.includes('%')) ||
+        (vupdateStr.trim().startsWith('(') && destFa.includes('%')));
+    if (keepDest) {
+      cell.ct = { fa: destFa, t: 'n' };
+      cell.v = typedPercent.v;
+      cell.m = String(update(destFa, typedPercent.v));
+    } else {
+      cell.ct = { fa: typedPercent.fa, t: 'n' };
+      cell.v = typedPercent.v;
+      cell.m = typedPercent.m;
+    }
+  } else if (
+    isSpacedPercentText(vupdateStr) &&
+    (_.isNil(cell.ct?.fa) || cell.ct?.fa !== '@')
+  ) {
+    // 50 % (a space before the sign) is text in Google, left, in any format.
+    const keep =
+      cell.ct?.t === 'n' &&
+      cell.ct.fa &&
+      cell.ct.fa !== 'General' &&
+      !cell.ct.fa.includes('%');
+    cell.v = vupdateStr;
+    cell.m = vupdateStr;
+    cell.ct = { fa: keep ? cell.ct!.fa : 'General', t: 's' };
+    if (String(cell.ht) === '2') delete cell.ht;
   } else if (valueIsError(vupdate)) {
     cell.m = vupdateStr;
     // cell.ct = { "fa": "General", "t": "e" };
@@ -565,13 +680,26 @@ export function setCellValue(
       cell.ct = { fa: 'General', t: 'e' };
     }
     cell.v = vupdate;
+    // A number format puts ht 2 on a blank cell; an error sits in the middle,
+    // not on that right edge.
+    if (String(cell.ht) === '2') delete cell.ht;
   } else {
     if (isSixteenPlusDigitIntegerString(vupdateStr) && _.isNil(cell.f)) {
       const raw = vupdateStr.trim().replace(/,/g, '');
       cell.m = raw;
       cell.v = raw;
+      // A number format puts ht 2 (right) on a blank cell. These digits are text
+      // and sit on the left, so that default goes; left and center stay.
+      if (String(cell.ht) === '2') delete cell.ht;
       if (cell.ct?.fa === '@') {
         cell.ct = { fa: '@', t: 's' };
+      } else if (
+        cell.ct?.t === 'n' &&
+        cell.ct.fa &&
+        cell.ct.fa !== 'General'
+      ) {
+        // Google keeps the cell's number format and shows the digits as text.
+        cell.ct = { fa: cell.ct.fa, t: 's' };
       } else {
         cell.ct = { fa: 'General', t: 'g' };
       }
@@ -670,7 +798,9 @@ export function setCellValue(
         cell.m = String(update(fa, vRound));
       }
     } else if (!_.isNil(cell.ct) && cell.ct.fa === '@') {
-      cell.m = vupdateStr;
+      // A boolean result shows as TRUE or FALSE, not true or false.
+      cell.m =
+        typeof vupdate === 'boolean' ? vupdateStr.toUpperCase() : vupdateStr;
       cell.v = vupdate;
     } else if (cell.ct != null && cell.ct.t === 'd' && _.isString(vupdate)) {
       const mask = genarate(vupdate) as any;
@@ -779,7 +909,7 @@ export function setCellValue(
         if (commaPresent && !fa.includes(',')) {
           fa = getNumberFormat(String(vupdate), commaPresent);
         }
-        vupdate = parseFloat(vupdate);
+        vupdate = roundToFifteenSignificant(parseFloat(vupdate));
         if (
           fa.includes('%') &&
           !vupdateStr.includes('%') &&
@@ -828,10 +958,13 @@ export function setCellValue(
         cell.v = vupdateStr;
         cell.m = vupdateStr;
         cell.ct = { fa, t: 's' };
+        // Text sits on the left; the format's right alignment goes with the number.
+        if (String(cell.ht) === '2') delete cell.ht;
       } else {
         const mask: any = update(fa, vupdate);
 
-        if (mask === vupdate) {
+        // A string the format cannot take (1,23.5) is text, not NaN.00.
+        if (mask === vupdate || /NaN/.test(String(mask))) {
           // 若原来单元格格式 应用不了 要更新的值，则获取更新值的 格式
           const gen = genarateOrCurrencyPrefixed(
             vupdateStr,
@@ -840,9 +973,35 @@ export function setCellValue(
           );
           if (gen) {
             const [m, ct, v] = gen;
-            cell.m = m == null ? '' : String(m);
-            cell.ct = ct as Cell['ct'];
-            cell.v = v as Cell['v'];
+            if (
+              typeof vupdate === 'string' &&
+              cell.ct?.t === 'n' &&
+              ct?.t !== 'n' &&
+              ct?.t !== 'd' &&
+              ct?.t !== 'b' &&
+              ct?.t !== 'e' &&
+              !fa.includes('%')
+            ) {
+              // Google keeps the cell's number format under typed text, so the
+              // next number still takes it, and shows the text on the left.
+              cell.v = vupdateStr;
+              cell.m = vupdateStr;
+              cell.ct = { fa, t: 's' };
+              if (String(cell.ht) === '2') delete cell.ht;
+            } else {
+              cell.m = m == null ? '' : String(m);
+              cell.ct = ct as Cell['ct'];
+              cell.v = v as Cell['v'];
+              // Text typed into a percent cell is on the left: the format's
+              // explicit right alignment goes with the format.
+              if (
+                typeof cell.v === 'string' &&
+                !isRealNum(cell.v) &&
+                String(cell.ht) === '2'
+              ) {
+                delete cell.ht;
+              }
+            }
           }
         } else {
           if (v.m) {
@@ -860,26 +1019,30 @@ export function setCellValue(
           vupdate,
         )
       ) {
+        // A typed number is a number, held to 15 significant digits (Google).
+        const typedText = typeof vupdate === 'string' ? vupdate : null;
         if (typeof vupdate === 'string') {
-          const flag = vupdate
-            .split('')
-            .every((ele) => ele === '0' || ele === '.');
-          // Convert to number if: all zeros/dots, or has leading zeros that should be stripped
-          if (flag || /^0+\d/.test(vupdate)) {
-            vupdate = parseFloat(vupdate);
+          const typedNumber = Number(vupdate.trim());
+          if (Number.isFinite(typedNumber)) {
+            vupdate = roundToFifteenSignificant(typedNumber);
           }
         }
-        cell.v =
-          vupdate; /* 备注：如果使用parseFloat，1.1111111111111111会转换为1.1111111111111112 ? */
+        cell.v = vupdate;
         const preserveDp = cell.ct?.dp;
-        cell.ct = { fa: 'General', t: 'g' };
-        if (preserveDp != null && typeof preserveDp === 'number') {
-          cell.ct.dp = preserveDp;
-        }
-        if (v.m) {
-          cell.m = v.m;
+        if (needsAutoScientific(typedText, vupdate as number)) {
+          // 1e15 and 1E-7 take the scientific format, as in Google.
+          cell.ct = { fa: AUTO_SCIENTIFIC_FORMAT, t: 'n' };
+          cell.m = String(update(AUTO_SCIENTIFIC_FORMAT, vupdate));
         } else {
-          refreshGeneralNumericDisplay(cell as Cell);
+          cell.ct = { fa: 'General', t: 'g' };
+          if (preserveDp != null && typeof preserveDp === 'number') {
+            cell.ct.dp = preserveDp;
+          }
+          if (v.m) {
+            cell.m = v.m;
+          } else {
+            refreshGeneralNumericDisplay(cell as Cell);
+          }
         }
       } else {
         const mask = genarateOrCurrencyPrefixed(
@@ -1487,6 +1650,9 @@ export function updateCell(
       }
 
       curv.ct.t = 'inlineStr';
+      // Rich text that is not a number sits on the left; a number format put
+      // ht 2 on the blank cell.
+      if (String(curv.ht) === '2' && !isRealNum(inputText)) delete curv.ht;
 
       normalizeEditorChildrenToSpans($input!);
       curv.ct.s = convertSpanToShareString(
@@ -1512,6 +1678,9 @@ export function updateCell(
 
     // API, we get value from user
     value = value || inputText;
+    // Google reads a leading + before a number as a formula: +5 is =5.
+    const typedPlusNumber = _.isString(value) ? leadingPlusNumber(value) : null;
+    if (typedPlusNumber != null) value = `=${typedPlusNumber}`;
     if (_.isString(value) && value.startsWith('=')) {
       value = quoteSheetNamesInFormula(
         normalizeFormulaExecText(value),
@@ -1579,7 +1748,7 @@ export function updateCell(
     }
 
     if (!isCurInline) {
-      if (isRealNull(value) && !isPrevInline) {
+      if (isRealNull(value) && !isSpaceOnlyText(value) && !isPrevInline) {
         if (!curv || (isRealNull(curv.v) && !curv.spl && !curv.f)) {
           cancelNormalSelected(ctx);
           return;

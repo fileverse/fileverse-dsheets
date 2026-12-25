@@ -173,7 +173,7 @@ describe('SheetBinding', () => {
     });
     sync();
     await b.binding.idle();
-    expect(cellOf(b, 0, 0)).toMatchObject({ v: '10', mc: marked });
+    expect(cellOf(b, 0, 0)).toMatchObject({ v: 10, mc: marked });
     expect(cellOf(b, 0, 0)).not.toHaveProperty('error');
     expect(cellOf(b, 0, 1)).toMatchObject({
       bl: 1,
@@ -188,7 +188,7 @@ describe('SheetBinding', () => {
     a.edit((d) => updateCell(d, 0, 0, null, '5'));
     expect(cellOf(a, 1, 0)).toMatchObject({ v: 10 });
     a.store.undo();
-    expect(cellOf(a, 0, 0)).toMatchObject({ v: '1' });
+    expect(cellOf(a, 0, 0)).toMatchObject({ v: 1 });
     expect(cellOf(a, 1, 0)).toMatchObject({ v: 2 });
     expect(a.doc.getMap('t/s1/results').get('r1:c0')).toMatchObject({
       v: 2,

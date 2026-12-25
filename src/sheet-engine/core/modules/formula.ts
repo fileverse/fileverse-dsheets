@@ -2116,6 +2116,9 @@ export function execfunction(
         c,
         _.isNil(formulaError) ? output.shown : formulaError,
         id,
+        undefined,
+        false,
+        true,
       );
     }
 
@@ -2625,6 +2628,7 @@ export function execFunctionGroup(
   id?: string,
   data?: any,
   isForce = false,
+  skipOrigin = false,
 ) {
   if (_.isNil(data)) {
     data = getFlowdata(ctx);
@@ -3144,6 +3148,16 @@ export function execFunctionGroup(
   }
 
   formulaRunList.reverse();
+
+  // The cell being typed is written by the caller. Its stored formula is still
+  // the old one, so a formula that reads its own cell (=A9 in A9) would run
+  // the old text and put it back over the new one.
+  if (skipOrigin) {
+    const at = formulaRunList.findIndex(
+      (f: any) => f.r === origin_r && f.c === origin_c && f.id === id,
+    );
+    if (at > -1) formulaRunList.splice(at, 1);
+  }
 
   const calcChainSet = new Set<string>();
   calcChains.forEach((item) => {

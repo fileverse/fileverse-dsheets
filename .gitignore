@@ -24,5 +24,9 @@ dist-ssr
 *.sw?
 .env
 /graphify-out
+e2e/node_modules/
+e2e/.targets/
+e2e/results/
+e2e/.gsheets/
 # local agent notes and internal docs
 .superpowers/

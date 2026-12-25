@@ -90,7 +90,7 @@ function isCellEligibleForDecimalAdjust(
 ): boolean {
   // Empty / unset cell is Automatic — allow so +/- can store ct.dp for later values.
   if (cell == null) return true;
-  if (cell.ct?.fa === '@') return false;
+  if (cell.ct?.fa === '@' || cell.qp === 1) return false;
   if (cell.ct?.t === 'n') return true;
   if (isGeneralFormatCell(cell) && isCellValueEmpty(cell)) return true;
   return typeof cell.v === 'number' || isRealNum(cell.v) || isRealNum(cell.m);

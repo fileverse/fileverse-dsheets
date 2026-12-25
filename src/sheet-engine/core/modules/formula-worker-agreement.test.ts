@@ -276,7 +276,7 @@ describe('a crypto result read by a formula in the same pass', () => {
 
 describe("the main thread's results the shared helpers give", () => {
   for (const [what, formula, expected] of [
-    ['an unknown function shows #ERROR', '=NOSUCHFUNCTION(1)', '#ERROR'],
+    ['an unknown function shows #NAME?', '=NOSUCHFUNCTION(1)', '#NAME?'],
     ['inline rich text reads as its text', '=A3', 'abc'],
     ['inline rich text is text', '=ISTEXT(A3)', true],
     ['a missing closing bracket is added', '=SUM(A4,1', 5],

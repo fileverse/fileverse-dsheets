@@ -187,7 +187,7 @@ describe('engine row and column IDs', () => {
       sortSelection(d, true, 0);
     }).ctx;
     expect(sheet(part).rowIds).toEqual(['r0', 'r1', 'r2', 'r3', 'r4']);
-    expect(sheet(part).data![0][0]).toMatchObject({ v: '1' });
+    expect(sheet(part).data![0][0]).toMatchObject({ v: 1 });
     expect(sheet(part).data![0][1]).toMatchObject({ v: 'x3' });
   });
 

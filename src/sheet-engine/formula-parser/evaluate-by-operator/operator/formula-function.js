@@ -3,6 +3,11 @@ import SUPPORTED_FORMULAS from "./../../supported-formulas";
 import { ERROR_NAME } from "./../../error";
 import en from "./../../../core/locale/en";
 import { coerceBlankArgs } from "./blank";
+import {
+  NUM_ERROR_VALUE,
+  REF_ERROR_VALUE,
+  VALUE_ERROR_VALUE,
+} from "./../../helper/error-values";
 
 export const SYMBOL = SUPPORTED_FORMULAS;
 
@@ -20,6 +25,16 @@ export default function func(symbol) {
     // formulajs parses a blank as date serial 0; a blank is not a date.
     if (symbol === "ISDATE" && params[0] == null) {
       return false;
+    }
+    // formulajs reads VALUE("x") as 0 (it strips up to three non-digits from
+    // each end). Text with no digit at all is #VALUE!.
+    if (
+      symbol === "VALUE" &&
+      typeof params[0] === "string" &&
+      params[0].trim() !== "" &&
+      !/\d/.test(params[0])
+    ) {
+      return VALUE_ERROR_VALUE;
     }
     params = coerceBlankArgs(symbol, params);
 
@@ -56,6 +71,11 @@ export default function func(symbol) {
 
     if (!foundFormula) {
       throw Error(ERROR_NAME);
+    }
+
+    // formulajs gives #REF! for an index past the range; Google gives #NUM!.
+    if (symbol === "INDEX" && result === REF_ERROR_VALUE) {
+      return NUM_ERROR_VALUE;
     }
 
     return result;

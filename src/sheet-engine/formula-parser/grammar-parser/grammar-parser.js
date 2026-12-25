@@ -351,6 +351,13 @@ var parser = {
 
         break;
       case 19:
+        // An error stays the result: -(1/0) is #DIV/0!, not 0.
+        if ($$[$0] instanceof Error) {
+          this.$ = $$[$0];
+
+          break;
+        }
+
         var n1 = yy.invertNumber($$[$0]);
 
         this.$ = n1;
@@ -361,6 +368,12 @@ var parser = {
 
         break;
       case 20:
+        if ($$[$0] instanceof Error) {
+          this.$ = $$[$0];
+
+          break;
+        }
+
         var n1 = yy.toNumber($$[$0]);
 
         this.$ = n1;

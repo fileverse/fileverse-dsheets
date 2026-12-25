@@ -1,3 +1,4 @@
+import { percentEditorText } from './percent-entry';
 import numeral from 'numeral';
 import _ from 'lodash';
 import { isRealNum, valueIsError, detectDateFormat } from './validation';
@@ -5,7 +6,7 @@ import { getCanonicalDateDisplayFormat } from './date-base-locale';
 // @ts-ignore
 import SSF from './ssf';
 import { Cell, CellMatrix } from '../types';
-import { getCellValue } from './cell';
+import { getCellValue, plainNumberText } from './cell';
 
 const base1904 = new Date(1900, 2, 1, 0, 0, 0);
 
@@ -133,6 +134,59 @@ export function formatGeneralAutoDecimalWithTenDigitRule(
   return fixed.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '');
 }
 
+/** Number format Google applies to a typed exponent such as 1e15 or 1E-7. */
+export const AUTO_SCIENTIFIC_FORMAT = '0.00E+00';
+
+/** Google keeps 15 significant digits of a typed number: 0.30000000000000004 is 0.3. */
+export function roundToFifteenSignificant(n: number): number {
+  if (!Number.isFinite(n) || n === 0) return n;
+  return Number(n.toPrecision(15));
+}
+
+/**
+ * A typed exponent (1e15, 1E-7) whose size would not read well as plain digits
+ * gets the scientific format. Plain digits never do, and exponents in the
+ * ordinary range (1e3) stay General.
+ * [Inference] The 1e-6 lower bound is a guess; Google was only seen at 1e-7 and 1e15.
+ */
+export function needsAutoScientific(typed: unknown, n: number): boolean {
+  if (typeof typed !== 'string' || !Number.isFinite(n) || n === 0) return false;
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)e[+-]?\d+$/i.test(typed.trim())) return false;
+  const av = Math.abs(n);
+  return av >= GS_SIXTEEN_DIGIT_MIN_ABS || av < 1e-6;
+}
+
+/**
+ * The number in a lone "+5": Google reads it as a formula. Null for anything
+ * else (a minus sign, words, several numbers, more than one line).
+ */
+export function leadingPlusNumber(text: string): string | null {
+  const m = /^\+\s*((?:\d+\.?\d*|\.\d+))$/.exec(text.trim());
+  return m ? m[1] : null;
+}
+
+/**
+ * What the cell editor holds for a quote-prefixed cell (stored without its
+ * apostrophe). Google shows the apostrophe whenever the text would otherwise
+ * read as a number, a formula, a boolean or a percentage, so committing the
+ * editor unchanged keeps the cell as text.
+ */
+export function quotePrefixedEditorText(text: string): string {
+  if (!text) return text;
+  const upper = text.toUpperCase();
+  const percent =
+    text.endsWith('%') && isRealNum(text.substring(0, text.length - 1));
+  if (
+    text.startsWith('=') ||
+    isRealNum(text) ||
+    upper === 'TRUE' ||
+    upper === 'FALSE' ||
+    percent
+  )
+    return `'${text}`;
+  return text;
+}
+
 export function datenum_local(v: Date, date1904?: number) {
   let epoch = Date.UTC(
     v.getFullYear(),
@@ -169,10 +223,9 @@ export function genarate(value: string | number | boolean) {
     v = Number(value.replace(/,/g, ''));
     let fa = '#,##0';
     if (value.split('.')[1]) {
-      fa = '#,##0.';
-      for (let i = 0; i < value.split('.')[1].length; i += 1) {
-        fa += 0;
-      }
+      // Google shows a grouped decimal with at least two decimals: 1,234.5 is 1,234.50.
+      fa = `#,##0.${'0'.repeat(Math.max(2, value.split('.')[1].length))}`;
+      m = SSF.format(fa, v);
     }
     ct = { fa, t: 'n' };
   } else if (value.toString().substring(0, 1) === "'") {
@@ -201,6 +254,13 @@ export function genarate(value: string | number | boolean) {
     m = raw;
     v = raw;
     ct = { fa: 'General', t: 'g' };
+  } else if (
+    isRealNum(value) &&
+    needsAutoScientific(value, Number(value))
+  ) {
+    v = roundToFifteenSignificant(Number(value));
+    ct = { fa: AUTO_SCIENTIFIC_FORMAT, t: 'n' };
+    m = SSF.format(AUTO_SCIENTIFIC_FORMAT, v);
   } else if (
     isRealNum(value) &&
     Math.abs(parseFloat(value as string)) > 0 &&
@@ -253,7 +313,7 @@ export function genarate(value: string | number | boolean) {
               m = SSF.format(ct.fa, v);
             } else {
               m = value.toString();
-              ct = { fa: '@', t: 's' };
+              ct = { fa: 'General', t: 'g' };
             }
           } else {
             ct = { fa: `0.${new Array(len + 1).join('0')}%`, t: 'n' };
@@ -262,7 +322,7 @@ export function genarate(value: string | number | boolean) {
           }
         } else {
           m = value.toString();
-          ct = { fa: '@', t: 's' };
+          ct = { fa: 'General', t: 'g' };
         }
       } else if (value2.indexOf(',') > -1) {
         let isThousands = true;
@@ -281,7 +341,7 @@ export function genarate(value: string | number | boolean) {
           m = SSF.format(ct.fa, v);
         } else {
           m = value.toString();
-          ct = { fa: '@', t: 's' };
+          ct = { fa: 'General', t: 'g' };
         }
       } else {
         ct = { fa: '0%', t: 'n' };
@@ -290,7 +350,7 @@ export function genarate(value: string | number | boolean) {
       }
     } else {
       m = value.toString();
-      ct = { fa: '@', t: 's' };
+      ct = { fa: 'General', t: 'g' };
     }
   } else if (value.toString().indexOf('.') > -1) {
     if (value.toString().indexOf('.') === value.toString().lastIndexOf('.')) {
@@ -314,29 +374,36 @@ export function genarate(value: string | number | boolean) {
         }
 
         if (isThousands) {
-          ct = { fa: `#,##0.${new Array(len + 1).join('0')}`, t: 'n' };
+          ct = {
+            fa: `#,##0.${new Array(Math.max(2, len) + 1).join('0')}`,
+            t: 'n',
+          };
           v = numeral(value).value();
           m = SSF.format(ct.fa, v);
         } else {
           m = value.toString();
-          ct = { fa: '@', t: 's' };
+          ct = { fa: 'General', t: 'g' };
         }
       } else {
-        if (isRealNum(value1) && isRealNum(value2)) {
-          ct = { fa: `0.${new Array(len + 1).join('0')}`, t: 'n' };
-          v = numeral(value).value();
-          m = SSF.format(ct.fa, v);
+        if (
+          (isRealNum(value1) || /^[+-]?$/.test(value1)) &&
+          isRealNum(value2)
+        ) {
+          // A plain decimal is a General number: the digits typed pick no format.
+          v = roundToFifteenSignificant(numeral(value).value() as number);
+          ct = { fa: 'General', t: 'n' };
+          m = String(v);
         } else {
           m = value.toString();
-          ct = { fa: '@', t: 's' };
+          ct = { fa: 'General', t: 'g' };
         }
       }
     } else {
       m = value.toString();
-      ct = { fa: '@', t: 's' };
+      ct = { fa: 'General', t: 'g' };
     }
   } else if (isRealNum(value)) {
-    const pv = parseFloat(value as string);
+    const pv = roundToFifteenSignificant(parseFloat(value as string));
     const av = Math.abs(pv);
     v = pv;
     ct = { fa: 'General', t: 'n' };
@@ -734,6 +801,15 @@ function fuzzynum(s: string | number) {
 }
 
 export function valueShowEs(r: number, c: number, d: CellMatrix) {
+  // A percent cell opens as the shortest number: 0.005 is 0.5%, not 0.50%.
+  const pc = d[r]?.[c];
+  if (
+    typeof pc?.v === 'number' &&
+    pc.ct?.t === 'n' &&
+    /^0(\.0+)?%$/.test(pc.ct.fa ?? '')
+  ) {
+    return percentEditorText(pc.v);
+  }
   let value = getCellValue(r, c, d, 'm');
   if (value == null) {
     value = getCellValue(r, c, d, 'v');
@@ -751,5 +827,6 @@ export function valueShowEs(r: number, c: number, d: CellMatrix) {
       value = getCellValue(r, c, d, 'v');
     }
   }
-  return value;
+  // The editor holds 1e-7 as 0.0000001, as Google does.
+  return plainNumberText(value);
 }
