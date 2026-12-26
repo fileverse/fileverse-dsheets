@@ -76,8 +76,7 @@ describe('insert and delete cells with shift keep no stale dependency edges', ()
     commit(ctx, 0, 4, '=SUM(B1:C1)');
 
     expect(shown(ctx, 0, 4)).toBe(5);
-    // Not asserted: the moved D1 itself. Cell shift does not move its calc
-    // chain entry, so D1 is not recalculated when E1 changes (K63).
+    expect(shown(ctx, 0, 3)).toBe(5);
   });
 
   it('insert, shift down: a formula moved down does not look like a cycle', () => {
@@ -91,7 +90,7 @@ describe('insert and delete cells with shift keep no stale dependency edges', ()
     commit(ctx, 3, 1, '=SUM(B1:B2)');
 
     expect(shown(ctx, 3, 1)).toBe(5);
-    // Not asserted: the moved B3 itself (calc chain not moved, K63).
+    expect(shown(ctx, 2, 1)).toBe(5);
   });
 
   it('delete, shift left: a formula moved left does not look like a cycle', () => {

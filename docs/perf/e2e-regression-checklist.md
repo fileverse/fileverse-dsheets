@@ -328,7 +328,7 @@ Not run in a browser yet. Use a fresh sheet, one tab.
 3. Repeat 1 and 2 with a row insert and a row delete (formulas down column B). [rows]
 4. Repeat 1 and 2 with a second window in the same room → the second window shows the same values, never `#CIRC!`. [collaboration: the false value was saved to Yjs]
 5. After 1, press Ctrl+Z (undo the insert) and type `7` in B1 again → C1 shows `0` and D1 shows `7`. [undo]
-6. B1 `5`, C1 `=E1`. Right-click C1, insert cells and shift right. Type `=SUM(B1:C1)` in E1 → `5`, no `#CIRC!`. Repeat with shift down, and with delete cells shift left and up. [cell shift, K62] Known and not fixed: the moved formula (D1 `=E1`) stays `0` instead of following E1 (K63). Not probed: sort a range of formulas, or drag-move a formula, and then type a SUM over the vacated cell (K62).
+6. B1 `5`, C1 `=E1`. Right-click C1, insert cells and shift right. Type `=SUM(B1:C1)` in E1 → `5`, no `#CIRC!`. Repeat with shift down, and with delete cells shift left and up. [cell shift, K62] The moved formula (D1 `=E1`) follows E1 and shows `5`; reload and a second window show the same [K63]. Not probed: sort a range of formulas, or drag-move a formula, and then type a SUM over the vacated cell (K62).
 7. Try to insert into a read-only column, then edit an unrelated cell → refused, and the edit is instant. [N9, unchanged]
 
 ### 1.25 Known bugs to retest when their tickets are done [K64, K65]
